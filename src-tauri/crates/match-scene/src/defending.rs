@@ -98,6 +98,11 @@ impl<R: Rng> Scene<'_, R> {
         let Some(man) = self.man_to_mark(index) else {
             return self.hold_the_line(index);
         };
+        // Marking is done together: one who does not play for the others watches the ball a moment too
+        // long, and stays where he was going.
+        if !chance(self.rng, 0.85 + 0.5 * self.agents[index].skills.teamwork) {
+            return;
+        }
         let (man_at, running) = (self.agents[man].at, self.agents[man].velocity);
         // Tighter the closer the man is to scoring.
         let gap = (3.2 - 9.0 * threat(man_at)).clamp(0.9, 3.2);

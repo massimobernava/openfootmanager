@@ -30,9 +30,11 @@ impl<R: Rng> Scene<'_, R> {
                 continue;
             }
             // How far the ball is from the carrier's feet: the moment to go in. A good defender
-            // waits for it, an aggressive one goes anyway.
+            // waits for it, one with judgement knows it, an aggressive one goes anyway.
             let exposed = (self.ball.at.distance(self.agents[carrier].at) - 0.5).clamp(0.0, 1.0);
-            let patience = (0.5 + 0.4 * defender.skills.defending).clamp(0.0, 1.0);
+            let patience =
+                (0.5 + 0.4 * defender.skills.defending + 0.6 * defender.skills.decisions)
+                    .clamp(0.0, 1.0);
             let goes_in = (0.19 + 0.1 * defender.skills.aggression)
                 * (1.0 - patience + patience * 2.0 * exposed)
                 * self.reach_from_behind(index, carrier);
@@ -65,9 +67,9 @@ impl<R: Rng> Scene<'_, R> {
         let holds_it = if shielding {
             1.1 * c.skills.strength + 0.4 * c.skills.dribbling
         } else {
-            0.9 * c.skills.dribbling + 0.7 * c.skills.agility + 0.9 * c.skills.strength
+            0.9 * c.skills.dribbling + 0.5 * c.skills.agility + 0.7 * c.skills.strength
         };
-        let takes_it = 1.6 * d.tackling + 0.9 * d.defending + 0.9 * d.strength;
+        let takes_it = 1.6 * d.tackling + 0.9 * d.defending + 0.6 * d.strength;
         let wins = logistic(-0.35 + takes_it - holds_it + 0.9 * exposed);
         if chance(self.rng, wins) {
             self.mark_moment(MomentKind::Tackled, defender);
@@ -83,7 +85,7 @@ impl<R: Rng> Scene<'_, R> {
         self.stats.men_beaten += 1;
         self.mark_moment(MomentKind::BeatHisMan, carrier);
         let agent = &mut self.agents[defender];
-        agent.recovers_at = self.now + 0.8 - 0.25 * agent.skills.agility;
+        agent.recovers_at = self.now + 0.8 - 0.18 * agent.skills.agility;
         None
     }
 

@@ -2,7 +2,7 @@
 
 use rand::Rng;
 
-use crate::ball::passing_speed;
+use crate::ball::{firmness, passing_speed};
 use crate::math::{chance, logistic, normal, Vec2};
 use crate::model::{GOAL, PITCH_LENGTH, PITCH_WIDTH};
 use crate::movement::top_speed;
@@ -218,7 +218,7 @@ impl<R: Rng> Scene<'_, R> {
             if distance < 4.0 {
                 continue;
             }
-            let speed = passing_speed(distance);
+            let speed = passing_speed(distance) * firmness(self.agents[index].skills.passing);
             let arrives = lane_open(self.ball.at, at, speed, self.opponents().map(|a| a.at))
                 * self.first_to(mate, at)
                 * if offside { 0.15 } else { 1.0 };

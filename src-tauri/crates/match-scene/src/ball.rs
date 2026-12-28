@@ -56,6 +56,12 @@ pub(crate) fn passing_speed(metres: f64) -> f64 {
     (25.0 + 2.0 * ROLLING_DRAG * metres).sqrt().clamp(8.0, 21.0)
 }
 
+/// How hard a player can hit a pass and still have it arrive playable, against `passing_speed`: a
+/// firm pass gives the defenders on its way less time.
+pub(crate) fn firmness(passing: f64) -> f64 {
+    1.0 + 0.4 * passing
+}
+
 impl<R: Rng> Scene<'_, R> {
     /// How much a kick by this player strays, against an ordinary unpressed one's 1.0.
     pub(crate) fn unsteadiness(&self, index: usize, towards: Vec2) -> f64 {
@@ -84,10 +90,11 @@ impl<R: Rng> Scene<'_, R> {
         let from = self.ball.at;
         let along = to - from;
         let skill = self.agents[index].skills.passing;
-        let stray = 0.065 * (1.0 - 1.3 * skill) * self.unsteadiness(index, along);
+        let stray = 0.065 * (1.0 - 1.9 * skill) * self.unsteadiness(index, along);
         let angle = normal(self.rng) * stray;
         let weight = 1.0 + normal(self.rng) * stray * 1.6;
-        let velocity = along.unit().rotated(angle) * (passing_speed(along.length()) * weight);
+        let velocity = along.unit().rotated(angle)
+            * (passing_speed(along.length()) * firmness(skill) * weight);
         self.set_travel(Travel::Rolling {
             velocity,
             passer: Some(index),
@@ -109,15 +116,17 @@ impl<R: Rng> Scene<'_, R> {
         let receiver = &mut self.agents[mate];
         receiver.thinks_at = self.now + 0.25 - 0.22 * receiver.skills.teamwork;
         self.agents[index].thinks_at = self.now + 0.4;
-        self.catch_out_the_defence();
+        self.catch_out_the_defence(index);
     }
 
     /// The ball moves faster than a defence does: each defender needs a moment to see where it is
-    /// going, less when he reads the game. It is what a quick pass is for.
-    fn catch_out_the_defence(&mut self) {
+    /// going, less when he reads the game, more when the passer saw it before anyone else did. It is
+    /// what a quick pass is for.
+    fn catch_out_the_defence(&mut self, passer: usize) {
         let now = self.now;
+        let unexpected = 0.6 * self.agents[passer].skills.vision;
         for agent in self.agents.iter_mut().filter(|a| a.side == Side::Defence) {
-            let reads_it = 0.3 - 0.3 * agent.skills.positioning;
+            let reads_it = (0.3 + unexpected - 0.3 * agent.skills.positioning).max(0.0);
             agent.thinks_at = agent.thinks_at.max(now + reads_it);
         }
     }

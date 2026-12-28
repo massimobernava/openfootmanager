@@ -2,7 +2,7 @@
 //! attribute shows in the part of the play it is there for.
 
 use match_scene::lab::{rate, with_attribute, Totals, Whose};
-use match_scene::model::{Attribute, Role};
+use match_scene::model::{Attribute, Player, Role};
 use match_scene::record::MomentKind;
 use match_scene::squads::{counter, even_side, setup, won_at};
 use match_scene::{play, play_recorded, Outcome};
@@ -283,5 +283,43 @@ fn a_wide_forward_stays_wider_than_an_inside_forward() {
     assert!(
         wide > inside + 5.0,
         "wide {wide:.1} m, inside {inside:.1} m"
+    );
+}
+
+/// The quality of the chances one side makes against the other over many settled attacks.
+fn chances(attack: &[Player], defence: &[Player]) -> f64 {
+    (0..12_000)
+        .map(|seed| {
+            let scene = setup(attack, defence, seed as usize);
+            play(&scene, &mut StdRng::seed_from_u64(seed))
+                .stats
+                .chance_quality
+        })
+        .sum()
+}
+
+/// Given two sides of the same average, one built on running and one on reading the game,
+/// When each attacks the other,
+/// Then neither makes far better chances: a scene does not prefer a kind of player.
+#[test]
+fn runners_and_readers_of_the_same_average_are_a_match_for_each_other() {
+    use Attribute::{Agility, Decisions, Pace, Passing, Stamina, Strength, Teamwork, Vision};
+    let shaped = |running: f64, reading: f64| {
+        let mut side = even_side(70.0);
+        for player in &mut side {
+            for attribute in [Pace, Agility, Strength, Stamina] {
+                player.attributes = player.attributes.with(attribute, running);
+            }
+            for attribute in [Vision, Decisions, Teamwork, Passing] {
+                player.attributes = player.attributes.with(attribute, reading);
+            }
+        }
+        side
+    };
+    let (runners, readers) = (shaped(80.0, 60.0), shaped(60.0, 80.0));
+    let ratio = chances(&runners, &readers) / chances(&readers, &runners);
+    assert!(
+        (0.75..1.33).contains(&ratio),
+        "runners to readers {ratio:.2}"
     );
 }
