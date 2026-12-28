@@ -177,6 +177,10 @@ fn a_flat_league_world_is_rejected_before_a_day_is_played() {
     );
 }
 
+/// A seed whose opening results get that manager sacked. In most seeds he wins enough early on to
+/// save his job, so a change to how matches play out can call for another one.
+const SACKED_SEED: u64 = 6;
+
 /// A manager the board is about to sack: satisfaction gone and a warning
 /// already given. Left alone, the game fires them on the first day and every
 /// later rollover does nothing.
@@ -189,7 +193,7 @@ fn about_to_be_sacked(seed: u64) -> ofm_core::game::Game {
 
 #[test]
 fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
-    let mut game = about_to_be_sacked(1);
+    let mut game = about_to_be_sacked(SACKED_SEED);
     let mut invariants = Invariants::new(&game);
     let options = RunOptions {
         keep_manager_employed: false,
@@ -204,7 +208,7 @@ fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
 
 #[test]
 fn the_tenure_guard_keeps_that_manager_in_the_job_for_the_season() {
-    let mut game = about_to_be_sacked(1);
+    let mut game = about_to_be_sacked(SACKED_SEED);
     let mut invariants = Invariants::new(&game);
 
     run_seasons(&mut game, RunOptions::seasons(1), &mut invariants)
