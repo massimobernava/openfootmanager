@@ -19,6 +19,7 @@ pub mod model;
 mod movement;
 mod off_ball;
 pub mod record;
+mod shape;
 mod shot;
 mod sim;
 pub mod squads;

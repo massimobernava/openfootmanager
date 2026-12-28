@@ -33,8 +33,9 @@ impl<R: Rng> Scene<'_, R> {
             // waits for it, an aggressive one goes anyway.
             let exposed = (self.ball.at.distance(self.agents[carrier].at) - 0.5).clamp(0.0, 1.0);
             let patience = (0.5 + 0.4 * defender.skills.defending).clamp(0.0, 1.0);
-            let goes_in = (0.14 + 0.08 * defender.skills.aggression)
-                * (1.0 - patience + patience * 2.0 * exposed);
+            let goes_in = (0.19 + 0.1 * defender.skills.aggression)
+                * (1.0 - patience + patience * 2.0 * exposed)
+                * self.reach_from_behind(index, carrier);
             if chance(self.rng, goes_in) {
                 if let Some(outcome) = self.tackle(index, carrier, exposed) {
                     return Some(outcome);
@@ -42,6 +43,18 @@ impl<R: Rng> Scene<'_, R> {
             }
         }
         None
+    }
+
+    /// Chasing a man who runs away from him, a defender is seldom near enough to the ball to go in.
+    fn reach_from_behind(&self, defender: usize, carrier: usize) -> f64 {
+        let man = &self.agents[carrier];
+        let to_defender = self.agents[defender].at - man.at;
+        let running_away = man.velocity.length() > 4.0 && to_defender.dot(man.velocity) < 0.0;
+        if running_away {
+            0.35
+        } else {
+            1.0
+        }
     }
 
     fn tackle(&mut self, defender: usize, carrier: usize, exposed: f64) -> Option<Outcome> {
@@ -105,7 +118,7 @@ impl<R: Rng> Scene<'_, R> {
                     // A fast ball goes past a leg; a player who reads the game is set for it.
                     let skills = &self.agents[index].skills;
                     let reads =
-                        0.62 - speed * 0.022 + 0.16 * skills.positioning + 0.12 * skills.defending;
+                        0.54 - speed * 0.022 + 0.16 * skills.positioning + 0.12 * skills.defending;
                     if chance(self.rng, reads.clamp(0.1, 0.95)) {
                         let (moment, outcome) = if meant_for.is_some() {
                             (MomentKind::Intercepted, Outcome::Intercepted)
@@ -152,7 +165,7 @@ impl<R: Rng> Scene<'_, R> {
         let agent = &mut self.agents[index];
         agent.running_behind = false;
         // Getting it out of his feet takes a moment, less for an agile player.
-        agent.thinks_at = self.now + (0.3 - 0.07 * agent.skills.agility);
+        agent.thinks_at = self.now + (0.2 - 0.07 * agent.skills.agility);
     }
 
     /// The header after a cross, among everyone who got near it.

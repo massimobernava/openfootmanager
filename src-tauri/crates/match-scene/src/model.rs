@@ -222,25 +222,41 @@ impl Default for Tactics {
     }
 }
 
-/// An attack arriving in the final third: the players in it and where the ball enters.
+/// How the scene begins.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Opening {
+    /// The ball arrives in the final third, both sides in their shape.
+    Settled,
+    /// The attack has just won the ball at `at`, and the other side is caught in its own attack.
+    Turnover { at: Vec2 },
+}
+
+/// Two whole sides and how the scene begins.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Setup {
+    /// The outfield attackers, the most advanced first.
     pub attackers: Vec<Player>,
-    /// The outfield defenders.
+    pub attacking_goalkeeper: Player,
+    /// The outfield defenders, the deepest first.
     pub defenders: Vec<Player>,
     pub goalkeeper: Player,
-    /// Index into `attackers` of the player on the ball.
+    pub opening: Opening,
+    /// Index into `attackers` of the player on the ball. After a turnover it is whoever is nearest
+    /// to where it was won, and this is not read.
     pub carrier: usize,
+    /// How many outfield players a side think for themselves at a time; the others keep the shape.
+    pub thinking: usize,
     pub attack: Tactics,
     pub defence: Tactics,
 }
 
-/// Picks the players of a side nearest the scene: the most advanced `count` when it attacks, the
-/// deepest when it defends. Goalkeepers are left out; the order in a line is kept.
-pub fn nearest_to_the_scene(side: &[Player], count: usize, attacking: bool) -> Vec<Player> {
-    let mut outfield: Vec<&Player> = side
+/// The outfield players of a side, the most advanced first when it attacks and the deepest first
+/// when it defends. The order in a line is kept.
+pub(crate) fn outfield(side: &[Player], attacking: bool) -> Vec<Player> {
+    let mut outfield: Vec<Player> = side
         .iter()
         .filter(|player| player.line != Line::Goalkeeper)
+        .cloned()
         .collect();
     outfield.sort_by_key(|player| {
         let line = player.line as i8;
@@ -250,5 +266,5 @@ pub fn nearest_to_the_scene(side: &[Player], count: usize, attacking: bool) -> V
             line
         }
     });
-    outfield.into_iter().take(count).cloned().collect()
+    outfield
 }

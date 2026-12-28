@@ -36,7 +36,7 @@ impl<R: Rng> Scene<'_, R> {
             let mut pace = agent.urgency;
             if carrier == Some(index) {
                 // Running with the ball costs speed, less for a better dribbler.
-                pace *= 0.84 + 0.03 * agent.skills.dribbling;
+                pace *= 0.78 + 0.05 * agent.skills.dribbling;
             }
             if agent.recovers_at > now {
                 pace *= 0.4;

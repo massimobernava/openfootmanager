@@ -7,7 +7,7 @@
   :root { color-scheme: dark; --bg:#0f1720; --panel:#17222e; --line:#2b3a49; --fg:#e8eef4; --soft:#9fb0c0; --attack:#ffd23f; --defence:#6fb7ff; --keeper:#ff8fa3; --chosen:#7ee787; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui,sans-serif; }
-  main { max-width:1280px; margin:auto; padding:16px; display:grid; gap:16px; grid-template-columns:minmax(0,1fr) 340px; }
+  main { max-width:1560px; margin:auto; padding:16px; display:grid; gap:16px; grid-template-columns:minmax(0,1fr) 340px; }
   header { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; }
   h1 { font-size:18px; margin:0 auto 0 0; }
   h2 { font-size:14px; margin:0 0 6px; }
@@ -15,7 +15,8 @@
   button, select { background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:7px 12px; font:inherit; }
   button[aria-pressed=true] { border-color:var(--attack); color:var(--attack); }
   :focus-visible { outline:2px solid var(--attack); outline-offset:2px; }
-  canvas { width:100%; display:block; border-radius:8px; }
+  /* The whole pitch on the screen, with the controls. */
+  canvas { width:min(100%, calc((100vh - 170px) * 1.557)); display:block; border-radius:8px; }
   .controls { display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap; }
   input[type=range] { flex:1; min-width:160px; accent-color:var(--attack); }
   aside > section { background:var(--panel); border-radius:8px; padding:12px; margin-bottom:12px; }
@@ -37,7 +38,7 @@
   </header>
   <div>
     <p id="about"></p>
-    <canvas id="pitch" width="1120" height="1340" role="img"></canvas>
+    <canvas id="pitch" width="1280" height="822" role="img"></canvas>
     <div class="controls">
       <button id="play" type="button"></button>
       <input id="time" type="range" min="0" step="0.01">
@@ -54,20 +55,22 @@
 const EXAMPLES = /*EXAMPLES*/[];
 const TEXT = {
   en: { title:"Match scene prototype", scene:"Scene", speed:"Speed", play:"Play", pause:"Pause", moments:"What happened",
-    legend:"Worth is the chance of a goal, in percent. In italics, what he did not notice. Green is his choice.",
+    legend:"Worth is the chance of a goal, in percent. In italics, what he did not notice. Green is his choice. Faint players only keep their shape until the play reaches them.",
     fast:"Fast winger", fastAbout:"RW: pace 88, vision 50, told to stay wide.",
     reader:"Reading winger", readerAbout:"RW: pace 62, vision 90, passing 86, decisions 84, told to play inside and pass.",
     dribbler:"Dribbling winger", dribblerAbout:"RW: agility 90, dribbling 90, teamwork 45, told to cut in.",
-    onBall:"on the ball", nobody:"Ball loose", decided:"His choice at", missed:"not seen", noTraits:"70 in everything", pitch:"Pitch from above, attack going up",
+    counter:"Counter-attack", counterAbout:"The ball has just been won in the attack's own half and the other side is out of shape. Six of these twelve were picked because they end in a shot: on average one in ten does.",
+    nobody:"Ball loose", decided:"His choice at", missed:"not seen", noTraits:"70 in everything", pitch:"Pitch from above, attack going right",
     Shoot:"Shoot", Pass:"Pass to", ThroughBall:"Ball ahead of", Cross:"Cross to", Dribble:"Carry it", Hold:"Shield it",
     k:{Pass:"passes",ThroughBall:"plays it into space",Cross:"crosses",Received:"controls it",Miscontrolled:"loses his touch",BeatHisMan:"rides the tackle",Tackled:"wins the tackle",Intercepted:"cuts it out",Cleared:"clears",HeaderWon:"wins the header",Shot:"shoots",Blocked:"blocks",Saved:"saves",Spilled:"spills it",Goal:"scores",OffTarget:"misses the target",Offside:"is offside",Foul:"commits a foul"},
     o:{Goal:"Goal",Saved:"Saved",OffTarget:"Off target",Tackled:"Tackled",Intercepted:"Intercepted",Cleared:"Cleared",Corner:"Corner",Offside:"Offside",Foul:"Foul",OutOfPlay:"Out of play",Recycled:"Turned back"} },
   it: { title:"Prototipo delle scene di gioco", scene:"Scena", speed:"Velocità", play:"Avvia", pause:"Pausa", moments:"Che cosa è successo",
-    legend:"Il valore è la probabilità di arrivare al gol, in percentuale. In corsivo ciò che non ha notato. In verde la sua scelta.",
+    legend:"Il valore è la probabilità di arrivare al gol, in percentuale. In corsivo ciò che non ha notato. In verde la sua scelta. I giocatori sfumati tengono solo la posizione, finché il gioco non arriva da loro.",
     fast:"Ala veloce", fastAbout:"RW: velocità 88, visione 50, deve restare larga.",
     reader:"Ala che legge il gioco", readerAbout:"RW: velocità 62, visione 90, passaggio 86, decisioni 84, deve accentrarsi e passare.",
     dribbler:"Ala dribblatrice", dribblerAbout:"RW: agilità 90, dribbling 90, gioco di squadra 45, deve tagliare verso la porta.",
-    onBall:"con la palla", nobody:"Palla libera", decided:"La sua scelta a", missed:"non visto", noTraits:"70 in tutto", pitch:"Campo dall'alto, attacco verso l'alto",
+    counter:"Contropiede", counterAbout:"Palla appena recuperata nella propria metà campo, avversari sbilanciati. Sei di queste dodici sono scelte perché finiscono con un tiro: in media ci arriva una su dieci.",
+    nobody:"Palla libera", decided:"La sua scelta a", missed:"non visto", noTraits:"70 in tutto", pitch:"Campo dall'alto, attacco verso destra",
     Shoot:"Tiro", Pass:"Passaggio a", ThroughBall:"Palla in profondità per", Cross:"Cross per", Dribble:"Avanza palla al piede", Hold:"Protegge palla",
     k:{Pass:"passa",ThroughBall:"serve nello spazio",Cross:"crossa",Received:"controlla",Miscontrolled:"sbaglia il controllo",BeatHisMan:"resiste al contrasto",Tackled:"vince il contrasto",Intercepted:"intercetta",Cleared:"allontana",HeaderWon:"vince il duello aereo",Shot:"tira",Blocked:"respinge il tiro",Saved:"para",Spilled:"non trattiene",Goal:"segna",OffTarget:"manca la porta",Offside:"è in fuorigioco",Foul:"commette fallo"},
     o:{Goal:"Gol",Saved:"Parata",OffTarget:"Fuori",Tackled:"Contrasto perso",Intercepted:"Intercettato",Cleared:"Allontanata",Corner:"Angolo",Offside:"Fuorigioco",Foul:"Fallo",OutOfPlay:"Palla fuori",Recycled:"Azione rallentata"},
@@ -80,10 +83,10 @@ document.querySelectorAll("[data-t]").forEach((node) => { node.textContent = T[n
 document.title = T.title;
 const canvas = $("pitch"), pen = canvas.getContext("2d");
 canvas.setAttribute("aria-label", T.pitch);
-// The attack goes up the page: x is up, y (from the attack's left) is to the right.
-const NEAR = 47, SCALE = canvas.width / 70;
-const at = (p) => [(p.y + 1) * SCALE, (107 - p.x) * SCALE];
-canvas.height = Math.round((107 - NEAR) * SCALE);
+// The whole pitch, the attack going right: y grows from the attack's left, the top of the page.
+const SCALE = canvas.width / 109;
+const at = (p) => [(p.x + 2) * SCALE, (p.y + 1) * SCALE];
+canvas.height = Math.round(70 * SCALE);
 let example = 0, scene = null, time = 0, playing = false, last = 0, shownChoice = null;
 
 function el(tag, text, className) { const n = document.createElement(tag); n.textContent = text; if (className) n.className = className; return n; }
@@ -111,13 +114,15 @@ function moment() {
   const mix = (p, q) => ({ x: p.x + (q.x - p.x) * s, y: p.y + (q.y - p.y) * s });
   return { frame: a, ball: mix(a.ball, b.ball), players: a.players.map((p, n) => mix(p, b.players[n])) };
 }
-function rect(x1, x2, y1, y2) { const [l, b] = at({ x: x1, y: y1 }), [r, t] = at({ x: x2, y: y2 }); pen.strokeRect(l, t, r - l, b - t); }
+function rect(x1, x2, y1, y2) { const [l, t] = at({ x: x1, y: y1 }), [r, b] = at({ x: x2, y: y2 }); pen.strokeRect(l, t, r - l, b - t); }
+function arc(x, from, to, radius = 9.15) { const [cx, cy] = at({ x, y: 34 }); pen.beginPath(); pen.arc(cx, cy, radius * SCALE, from, to); pen.stroke(); }
 function pitch() {
-  for (let x = NEAR; x < 107; x += 6) { pen.fillStyle = (x / 6 | 0) % 2 ? "#1f6b41" : "#23754a"; const [, y] = at({ x: x + 6, y: 0 }); pen.fillRect(0, y, canvas.width, 6 * SCALE + 1); }
+  for (let x = -2, stripe = 0; x < 107; x += 7, stripe++) { pen.fillStyle = stripe % 2 ? "#1f6b41" : "#23754a"; pen.fillRect(at({ x, y: 0 })[0], 0, 7 * SCALE + 1, canvas.height); }
   pen.strokeStyle = "rgba(255,255,255,.65)"; pen.lineWidth = 2;
   rect(0, 105, 0, 68); rect(88.5, 105, 13.84, 54.16); rect(99.5, 105, 24.84, 43.16); rect(105, 106.6, 30.34, 37.66);
-  const [l, y] = at({ x: 52.5, y: 0 }), [r] = at({ x: 52.5, y: 68 }); pen.beginPath(); pen.moveTo(l, y); pen.lineTo(r, y); pen.stroke();
-  const [cx, cy] = at({ x: 94, y: 34 }); pen.beginPath(); pen.arc(cx, cy, 9.15 * SCALE, 0.21 * Math.PI, 0.79 * Math.PI); pen.stroke();
+  rect(0, 16.5, 13.84, 54.16); rect(0, 5.5, 24.84, 43.16); rect(-1.6, 0, 30.34, 37.66);
+  arc(52.5, 0, 2 * Math.PI); arc(94, 0.705 * Math.PI, 1.295 * Math.PI); arc(11, -0.295 * Math.PI, 0.295 * Math.PI);
+  const [x, t] = at({ x: 52.5, y: 0 }), [, b] = at({ x: 52.5, y: 68 }); pen.beginPath(); pen.moveTo(x, t); pen.lineTo(x, b); pen.stroke();
 }
 /** The best option of each kind and mate: what he weighed, then what he never saw. */
 function weighed(choice) {
@@ -148,11 +153,14 @@ function draw() {
   now.players.forEach((p, i) => {
     const side = scene.players[i].side, [x, y] = at(p);
     pen.fillStyle = { attack: "#ffd23f", defence: "#6fb7ff", goalkeeper: "#ff8fa3" }[side];
-    pen.beginPath(); side === "attack" ? pen.arc(x, y, 15, 0, 7) : pen.rect(x - 13, y - 13, 26, 26); pen.fill();
+    // Fainter while he only keeps the shape.
+    pen.globalAlpha = side === "goalkeeper" || now.frame.involved[i] ? 1 : 0.55;
+    pen.beginPath(); side === "attack" ? pen.arc(x, y, 14, 0, 7) : pen.rect(x - 12, y - 12, 24, 24); pen.fill();
+    pen.globalAlpha = 1;
     if (i === carrier) { pen.strokeStyle = "#fff"; pen.lineWidth = 4; pen.stroke(); }
-    pen.fillStyle = "#10202c"; pen.font = "bold 13px system-ui"; pen.textAlign = "center"; pen.fillText(scene.players[i].name, x, y + 5);
+    pen.fillStyle = "#10202c"; pen.font = "bold 11px system-ui"; pen.textAlign = "center"; pen.fillText(scene.players[i].name, x, y + 4);
     const speed = now.frame.speeds[i] * 3.6;
-    if (speed > 12) { pen.fillStyle = "#fff"; pen.font = "13px system-ui"; pen.fillText(`${speed.toFixed(0)} km/h`, x, y + 32); }
+    if (speed > 12) { pen.fillStyle = "#fff"; pen.font = "13px system-ui"; pen.fillText(`${speed.toFixed(0)} km/h`, x, y + 28); }
   });
   const [bx, by] = at(now.ball); pen.fillStyle = "#fff"; pen.strokeStyle = "#10202c"; pen.lineWidth = 2; pen.beginPath(); pen.arc(bx, by, 7, 0, 7); pen.fill(); pen.stroke();
   $("time").value = time; $("clock").textContent = `${time.toFixed(1)}s`; $("play").textContent = playing ? T.pause : T.play;

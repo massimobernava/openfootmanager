@@ -12,7 +12,7 @@ use engine::{
     EventType, LiveMatchState, MatchConfig, MatchEvent, PlayStyle, PlayerData, PlayerRole,
     Position, Side, TeamData, Zone,
 };
-use match_scene::model::{Attributes, Foot, Line, Player, Role};
+use match_scene::model::{Attributes, Foot, Line, Player, Role, Setup};
 use match_scene::squads::setup;
 use match_scene::{play, Outcome};
 use rand::rngs::StdRng;
@@ -217,7 +217,10 @@ fn play_both(home: &TeamData, away: &TeamData, seed: u64, a_side: usize) -> Both
                 tired(attacking, attack.minute),
                 tired(defending, attack.minute),
             );
-            let scene = setup(&attacking, &defending, a_side, carrier);
+            let scene = Setup {
+                thinking: a_side,
+                ..setup(&attacking, &defending, carrier)
+            };
             u32::from(play(&scene, &mut rng).outcome == Outcome::Goal)
         };
         match attack.side {

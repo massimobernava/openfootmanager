@@ -19,8 +19,9 @@ pub fn shot_quality(from: Vec2) -> f64 {
 
 /// What having the ball here is worth to the attack, before asking who is near.
 pub fn threat(at: Vec2) -> f64 {
-    let progress = ((at.x - 55.0) / 50.0).clamp(0.0, 1.0);
-    0.01 + 0.04 * progress + 0.75 * shot_quality(at)
+    // Nearer the goal, not the goal line: the corner flag is a poor place to have the ball.
+    let progress = (1.0 - at.distance(GOAL) / 52.0).clamp(0.0, 1.0);
+    0.01 + 0.06 * progress + 0.75 * shot_quality(at)
 }
 
 /// The share of a position's threat left with the nearest opponent this many metres away.
@@ -42,10 +43,16 @@ pub fn lane_open(
     opponents: impl Iterator<Item = Vec2>,
 ) -> f64 {
     let mut open = 1.0;
+    // Nobody further off than this can be in time, and most of them are.
+    let near_enough = from.distance(to) + 12.0;
     for opponent in opponents {
+        let away = opponent - from;
+        if away.dot(away) > near_enough * near_enough {
+            continue;
+        }
         let meeting = closest_on_segment(from, to, opponent);
         let ball_time = from.distance(meeting) / ball_speed;
-        let opponent_time = 0.25 + (opponent.distance(meeting) - 1.0).max(0.0) / 6.0;
+        let opponent_time = 0.25 + (opponent.distance(meeting) - 1.0).max(0.0) / 7.2;
         let margin = opponent_time - ball_time;
         // Past this he is too late to matter, and most opponents are.
         if margin < 1.2 {

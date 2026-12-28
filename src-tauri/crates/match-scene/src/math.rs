@@ -9,9 +9,19 @@ pub struct Vec2 {
     pub y: f64,
 }
 
+/// To two decimals.
+pub(crate) fn rounded(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
+}
+
 impl Vec2 {
     pub const fn new(x: f64, y: f64) -> Self {
         Self { x, y }
+    }
+
+    /// To the centimetre, which is all the viewer shows.
+    pub(crate) fn rounded(self) -> Self {
+        Self::new(rounded(self.x), rounded(self.y))
     }
 
     pub fn length(self) -> f64 {

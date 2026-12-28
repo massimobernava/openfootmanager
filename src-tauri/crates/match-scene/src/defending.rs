@@ -59,12 +59,30 @@ impl<R: Rng> Scene<'_, R> {
             .ball
             .carrier()
             .map_or(0.0, |man| self.agents[man].velocity.dot(goal_side).max(0.0));
-        let target = ball + goal_side * (stand_off + 0.16 * coming) + self.misplaced(index, 0.7);
+        let delays = if self.is_outnumbered() { 3.0 } else { 0.0 };
+        let target =
+            ball + goal_side * (stand_off + delays + 0.16 * coming) + self.misplaced(index, 0.7);
         let agent = &mut self.agents[index];
         agent.target = target;
         agent.urgency = 1.0;
         // He watches the man's feet: he answers each change of direction sooner.
         agent.thinks_at = self.now + 0.2 - 0.07 * agent.skills.defending;
+    }
+
+    /// A counter-attack with as many attackers up as there are defenders behind the ball: going in
+    /// and missing would leave the goal open, so he backs off and lets the others get home.
+    fn is_outnumbered(&self) -> bool {
+        let ball = self.ball.at;
+        if ball.x > 78.0 {
+            return false;
+        }
+        let ahead = |side: Side| {
+            self.agents
+                .iter()
+                .filter(|a| a.side == side && !a.goalkeeper && a.at.x > ball.x - 4.0)
+                .count()
+        };
+        ahead(Side::Attack) >= ahead(Side::Defence)
     }
 
     /// Behind the man who went to the ball, on the way to goal.

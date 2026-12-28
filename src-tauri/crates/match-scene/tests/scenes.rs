@@ -4,7 +4,7 @@
 use match_scene::lab::{rate, with_attribute, Totals, Whose};
 use match_scene::model::{Attribute, Role};
 use match_scene::record::MomentKind;
-use match_scene::squads::{even_side, setup, PLAYERS_A_SIDE};
+use match_scene::squads::{counter, even_side, setup, won_at};
 use match_scene::{play, play_recorded, Outcome};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
@@ -26,7 +26,7 @@ fn low_and_high(whose: Whose, attribute: Attribute, measure: fn(&Totals) -> f64)
 fn recording_a_scene_does_not_change_it() {
     let side = even_side(70.0);
     for seed in 0..200 {
-        let scene = setup(&side, &side, PLAYERS_A_SIDE, seed as usize);
+        let scene = setup(&side, &side, seed as usize);
         let unwatched = play(&scene, &mut StdRng::seed_from_u64(seed));
         let (watched, recording) = play_recorded(&scene, &mut StdRng::seed_from_u64(seed));
         assert_eq!(unwatched, watched, "seed {seed}");
@@ -42,7 +42,7 @@ fn nobody_outruns_a_sprinter() {
     let side = even_side(95.0);
     let mut fastest = 0.0f64;
     for seed in 0..100 {
-        let scene = setup(&side, &side, PLAYERS_A_SIDE, seed as usize);
+        let scene = setup(&side, &side, seed as usize);
         let (_, recording) = play_recorded(&scene, &mut StdRng::seed_from_u64(seed));
         for frame in &recording.frames {
             fastest = frame.speeds.iter().copied().fold(fastest, f64::max);
@@ -50,6 +50,77 @@ fn nobody_outruns_a_sprinter() {
     }
     // 27 to 38 km/h: they do sprint, and not faster than the quickest professionals.
     assert!((7.5..10.5).contains(&fastest), "{fastest} m/s");
+}
+
+/// Given a counter-attack,
+/// When it opens,
+/// Then all twenty-two are on the pitch and there are more attackers than defenders ahead of the
+/// ball: the other side was attacking.
+#[test]
+fn a_counter_attack_opens_against_a_side_out_of_shape() {
+    let side = even_side(70.0);
+    for seed in 0..100 {
+        let setup = counter(&side, &side, won_at(seed as usize));
+        let (_, recording) = play_recorded(&setup, &mut StdRng::seed_from_u64(seed));
+        let opening = &recording.frames[0];
+        assert_eq!(opening.players.len(), 22);
+        let ahead = |players: std::ops::Range<usize>| {
+            let players = opening.players[players].iter();
+            players.filter(|at| at.x > opening.ball.x + 3.0).count()
+        };
+        // The ten attackers come first, then their goalkeeper, then the other side.
+        assert!(ahead(0..10) >= ahead(11..21), "seed {seed}");
+    }
+}
+
+/// Given settled attacks,
+/// When the defenders between the ball and the goal are counted,
+/// Then there are twice as many as when a counter-attack opens.
+#[test]
+fn a_settled_defence_has_more_players_behind_the_ball_than_one_caught_out() {
+    let side = even_side(70.0);
+    let behind_the_ball = |setup_of: &dyn Fn(usize) -> match_scene::model::Setup| {
+        let mut count = 0;
+        for seed in 0..100 {
+            let setup = setup_of(seed);
+            let (_, recording) = play_recorded(&setup, &mut StdRng::seed_from_u64(seed as u64));
+            let opening = &recording.frames[0];
+            let defenders = opening.players[11..21].iter();
+            count += defenders.filter(|at| at.x > opening.ball.x).count();
+        }
+        count
+    };
+    let settled = behind_the_ball(&|index| setup(&side, &side, index));
+    let caught_out = behind_the_ball(&|index| counter(&side, &side, won_at(index)));
+    assert!(settled > 2 * caught_out, "{settled} against {caught_out}");
+}
+
+/// Given scenes on the whole pitch,
+/// When they are watched to the end,
+/// Then the play never has the whole side thinking, and it reaches players who began outside it.
+#[test]
+fn players_join_the_play_as_it_reaches_them() {
+    let side = even_side(70.0);
+    let mut joined = 0;
+    for seed in 0..100 {
+        let setup = counter(&side, &side, won_at(seed as usize));
+        let (_, recording) = play_recorded(&setup, &mut StdRng::seed_from_u64(seed));
+        let (first, last) = (
+            &recording.frames[0],
+            &recording.frames[recording.frames.len() - 1],
+        );
+        let thinking = |frame: &match_scene::record::Frame| {
+            frame.involved[0..10]
+                .iter()
+                .filter(|involved| **involved)
+                .count()
+        };
+        assert!(thinking(first) >= 6 && thinking(first) < 10, "seed {seed}");
+        joined += (0..10)
+            .filter(|player| !first.involved[*player] && last.involved[*player])
+            .count();
+    }
+    assert!(joined > 50, "only {joined} players joined in");
 }
 
 /// Given many recorded scenes,
@@ -60,7 +131,7 @@ fn a_goal_always_comes_from_a_shot() {
     let side = even_side(70.0);
     let mut goals = 0;
     for seed in 0..600 {
-        let scene = setup(&side, &side, PLAYERS_A_SIDE, seed as usize);
+        let scene = setup(&side, &side, seed as usize);
         let (result, recording) = play_recorded(&scene, &mut StdRng::seed_from_u64(seed));
         if result.outcome == Outcome::Goal {
             goals += 1;
@@ -198,7 +269,7 @@ fn a_wide_forward_stays_wider_than_an_inside_forward() {
         let (mut metres, mut frames) = (0.0, 0.0);
         for seed in 0..300 {
             // Carrier 1 is the striker; the right winger is the third of the attack line.
-            let scene = setup(&attack, &defence, PLAYERS_A_SIDE, 1);
+            let scene = setup(&attack, &defence, 1);
             let (_, recording) = play_recorded(&scene, &mut StdRng::seed_from_u64(seed));
             for frame in &recording.frames {
                 metres += (frame.players[2].y - 34.0).abs();

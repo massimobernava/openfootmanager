@@ -4,7 +4,7 @@ use rand::Rng;
 
 use crate::math::{normal, Vec2};
 use crate::record::MomentKind;
-use crate::sim::{Outcome, Scene, TICK};
+use crate::sim::{Outcome, Scene, Side, TICK};
 use crate::value::on_the_pitch;
 
 /// How much a rolling ball slows, in metres a second squared.
@@ -109,6 +109,17 @@ impl<R: Rng> Scene<'_, R> {
         let receiver = &mut self.agents[mate];
         receiver.thinks_at = self.now + 0.25 - 0.22 * receiver.skills.teamwork;
         self.agents[index].thinks_at = self.now + 0.4;
+        self.catch_out_the_defence();
+    }
+
+    /// The ball moves faster than a defence does: each defender needs a moment to see where it is
+    /// going, less when he reads the game. It is what a quick pass is for.
+    fn catch_out_the_defence(&mut self) {
+        let now = self.now;
+        for agent in self.agents.iter_mut().filter(|a| a.side == Side::Defence) {
+            let reads_it = 0.3 - 0.3 * agent.skills.positioning;
+            agent.thinks_at = agent.thinks_at.max(now + reads_it);
+        }
     }
 
     pub(crate) fn cross(&mut self, index: usize, to: Vec2) {

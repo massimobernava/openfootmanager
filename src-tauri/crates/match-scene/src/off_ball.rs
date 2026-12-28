@@ -4,8 +4,9 @@ use rand::{Rng, RngExt};
 
 use crate::ball::{passing_speed, Travel};
 use crate::math::{chance, normal, Vec2};
+use crate::shape::ENTRY;
 use crate::sim::{Scene, Side};
-use crate::value::{freedom, kept_on_the_pitch, lane_open, threat};
+use crate::value::{freedom, kept_on_the_pitch, lane_open};
 
 impl<R: Rng> Scene<'_, R> {
     pub(crate) fn move_off_the_ball(&mut self, index: usize) {
@@ -99,7 +100,15 @@ impl<R: Rng> Scene<'_, R> {
         let agent = &self.agents[index];
         let misreads = 0.5 - 0.35 * agent.skills.positioning;
         // The shape moves up with the ball.
-        let place = agent.anchor + Vec2::new((self.ball.at.x - 72.0).max(0.0) * 0.8, 0.0);
+        let moved = self.ball.at.x - ENTRY;
+        // On the break they go ahead of the ball rather than wait for it, and flat out.
+        let breaking = self.hurry() > 0.3;
+        let up = if moved > 0.0 {
+            0.8 * moved
+        } else {
+            moved + 14.0 * self.hurry()
+        };
+        let place = agent.anchor + Vec2::new(up, 0.0);
         let mut best = (agent.at, f64::NEG_INFINITY);
         // A reader of the game has more of it in his head to choose from.
         let considers = (6.0 + 4.0 * agent.skills.positioning).round().max(2.0) as usize;
@@ -127,7 +136,9 @@ impl<R: Rng> Scene<'_, R> {
         let agent = &mut self.agents[index];
         agent.running_behind = false;
         agent.target = best.0;
-        agent.urgency = if agent.at.distance(best.0) > 5.0 {
+        agent.urgency = if breaking && agent.at.x < best.0.x {
+            1.0
+        } else if agent.at.distance(best.0) > 5.0 {
             0.8
         } else {
             0.55
@@ -154,7 +165,7 @@ impl<R: Rng> Scene<'_, R> {
             .fold(f64::INFINITY, f64::min);
         let spacing = (crowded / 8.0).clamp(0.2, 1.0);
         let out_of_place = 1.0 / (1.0 + (at.distance(place) / 14.0).powi(2));
-        threat(at)
+        self.prospect(at)
             * freedom(self.nearest_defender(at))
             * (0.3 + 0.7 * open)
             * spacing

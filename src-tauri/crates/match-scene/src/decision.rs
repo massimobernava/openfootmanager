@@ -4,7 +4,7 @@ use rand::Rng;
 
 use crate::ball::passing_speed;
 use crate::math::{chance, logistic, normal, Vec2};
-use crate::model::PITCH_WIDTH;
+use crate::model::{GOAL, PITCH_LENGTH, PITCH_WIDTH};
 use crate::movement::top_speed;
 use crate::record::{Choice, Considered, OptionKind};
 use crate::sim::{Outcome, Scene, Side};
@@ -12,6 +12,10 @@ use crate::value::{freedom, kept_on_the_pitch, lane_open, pressure, shot_quality
 
 /// What losing the ball costs, in the same unit as `threat`.
 const COST_OF_LOSING_IT: f64 = 0.03;
+/// Metres from goal within which a shot is an option at all.
+const SHOOTING_RANGE: f64 = 35.0;
+/// What an open field ahead adds to a position, at most.
+const OPEN_FIELD: f64 = 0.12;
 
 #[derive(Clone, Copy)]
 struct Play {
@@ -33,11 +37,14 @@ impl<R: Rng> Scene<'_, R> {
     pub(crate) fn decide_on_the_ball(&mut self, index: usize) -> Option<Outcome> {
         self.stats.decisions += 1;
         self.look_around(index);
-        let mut seen = vec![self.shooting(index), self.shielding(index)];
+        let mut seen = vec![self.shielding(index)];
+        if self.ball.at.distance(GOAL) < SHOOTING_RANGE {
+            seen.push(self.shooting(index));
+        }
         self.add_dribbles(index, &mut seen);
         let mut unseen = Vec::new();
         for mate in 0..self.agents.len() {
-            if mate == index || self.agents[mate].side != Side::Attack {
+            if mate == index || !self.is_a_mate_in_play(mate) {
                 continue;
             }
             self.stats.mates += 1;
@@ -67,7 +74,7 @@ impl<R: Rng> Scene<'_, R> {
     fn look_around(&mut self, index: usize) {
         let pressure = self.felt_pressure(index);
         for mate in 0..self.agents.len() {
-            if mate == index || self.agents[mate].side != Side::Attack {
+            if mate == index || !self.is_a_mate_in_play(mate) {
                 continue;
             }
             let me = &self.agents[index];
@@ -86,6 +93,45 @@ impl<R: Rng> Scene<'_, R> {
         }
     }
 
+    fn is_a_mate_in_play(&self, index: usize) -> bool {
+        let agent = &self.agents[index];
+        agent.side == Side::Attack && agent.involved
+    }
+
+    /// What having the ball at `at` is worth, open field included: with few opponents left between
+    /// the ball and the goal an attack is worth finishing now, however far away it is.
+    pub(crate) fn prospect(&self, at: Vec2) -> f64 {
+        let away = at.distance(GOAL);
+        let to_beat = self
+            .opponents()
+            .filter(|a| !a.goalkeeper && a.at.distance(GOAL) < away + 1.0)
+            .count();
+        let open_field = (1.0 - to_beat as f64 / 7.0).max(0.0);
+        // Near the goal `threat` says it all.
+        let far_enough = ((away - 18.0) / 22.0).clamp(0.0, 1.0);
+        let near_enough = 1.0 - away / (1.15 * PITCH_LENGTH);
+        threat(at) + OPEN_FIELD * open_field * far_enough * near_enough
+    }
+
+    /// How much is at stake where the ball is, against the final third's 1.0. Losing the ball and
+    /// misjudging an option are both measured in it, so that far from goal, where every option is
+    /// worth little, neither drowns the difference between them.
+    fn stakes(&self) -> f64 {
+        (self.prospect(self.ball.at) / 0.035).clamp(0.5, 1.0)
+    }
+
+    fn cost_of_losing_it(&self) -> f64 {
+        COST_OF_LOSING_IT * self.stakes()
+    }
+
+    /// The share of the other side caught behind the ball, 0 to 1: how much there is to lose by
+    /// waiting.
+    pub(crate) fn hurry(&self) -> f64 {
+        let ball = self.ball.at.x;
+        let caught = self.opponents().filter(|a| a.at.x < ball - 2.0).count();
+        (caught as f64 / 6.0).min(1.0)
+    }
+
     fn shooting(&self, index: usize) -> Play {
         let agent = &self.agents[index];
         let pressure = self.felt_pressure(index);
@@ -96,7 +142,7 @@ impl<R: Rng> Scene<'_, R> {
             * 0.72f64.powf(blocked);
         Play {
             kind: OptionKind::Shoot,
-            at: crate::model::GOAL,
+            at: GOAL,
             mate: None,
             worth,
             arrives: 1.0,
@@ -111,18 +157,24 @@ impl<R: Rng> Scene<'_, R> {
             kind: OptionKind::Hold,
             at: agent.at,
             mate: None,
-            worth: keeps * threat(agent.at) * freedom(near) - (1.0 - keeps) * COST_OF_LOSING_IT,
+            worth: keeps * self.prospect(agent.at) * freedom(near) * (1.0 - 0.5 * self.hurry())
+                - (1.0 - keeps) * self.cost_of_losing_it(),
             arrives: 1.0,
         }
     }
 
-    /// Carrying it five metres, one way or another: can he be there before the nearest defender?
+    /// Carrying it a few metres, one way or another: can he be there before the nearest defender?
     fn add_dribbles(&self, index: usize, plays: &mut Vec<Play>) {
         let agent = &self.agents[index];
-        let speed = top_speed(agent) * (0.8 + 0.03 * agent.skills.dribbling);
-        for turn in [-1.6, -0.9, -0.4, 0.0, 0.4, 0.9, 1.6] {
-            let towards = Vec2::new(1.0, 0.0).rotated(turn);
-            let at = kept_on_the_pitch(agent.at + towards * 5.0);
+        let speed = top_speed(agent) * (0.76 + 0.05 * agent.skills.dribbling);
+        // With nobody near he looks further ahead.
+        let stride = (0.6 * self.nearest_defender(agent.at)).clamp(5.0, 12.0);
+        // A settled attack has a few opponents behind the ball too, and time.
+        let hurry = ((self.hurry() - 0.4) / 0.6).max(0.0);
+        let upfield = Vec2::new(1.0, 0.0);
+        let turned = [-1.6, -0.9, -0.4, 0.0, 0.4, 0.9, 1.6].map(|turn| upfield.rotated(turn));
+        for towards in turned.into_iter().chain([(GOAL - agent.at).unit()]) {
+            let at = kept_on_the_pitch(agent.at + towards * stride);
             // Turning away from where he faces takes time, less for an agile player.
             let turning = agent.facing.angle_to(towards) * (0.22 - 0.05 * agent.skills.agility);
             let my_time = turning + agent.at.distance(at) / speed;
@@ -131,11 +183,15 @@ impl<R: Rng> Scene<'_, R> {
                 .filter(|a| a.recovers_at <= self.now)
                 .map(|a| {
                     let theirs = 0.2 + (a.at.distance(at) - 0.8).max(0.0) / 7.0;
-                    logistic((theirs - my_time) * 3.0 + 0.9 + 0.1 * agent.skills.dribbling)
+                    logistic((theirs - my_time) * 3.0 + 0.7 + 0.1 * agent.skills.dribbling)
                 })
                 .fold(1.0, f64::min);
-            let worth = keeps * threat(at) * freedom(self.nearest_defender(at).max(2.5))
-                - (1.0 - keeps) * COST_OF_LOSING_IT;
+            // On the break, ground not made is an advantage lost.
+            let gained = (agent.at.distance(GOAL) - at.distance(GOAL)) / stride;
+            let in_time = 1.0 - 0.45 * hurry * (1.0 - gained).clamp(0.0, 1.0);
+            let worth =
+                keeps * self.prospect(at) * freedom(self.nearest_defender(at).max(2.5)) * in_time
+                    - (1.0 - keeps) * self.cost_of_losing_it();
             plays.push(Play {
                 kind: OptionKind::Dribble,
                 at,
@@ -174,8 +230,8 @@ impl<R: Rng> Scene<'_, R> {
                 },
                 at,
                 mate: Some(mate),
-                worth: arrives * threat(at) * freedom(self.nearest_defender(at))
-                    - (1.0 - arrives) * COST_OF_LOSING_IT,
+                worth: arrives * self.prospect(at) * freedom(self.nearest_defender(at))
+                    - (1.0 - arrives) * self.cost_of_losing_it(),
                 arrives,
             });
         }
@@ -207,7 +263,7 @@ impl<R: Rng> Scene<'_, R> {
             kind: OptionKind::Cross,
             at,
             mate: Some(mate),
-            worth: wins * shot_quality(at) * 0.6,
+            worth: wins * shot_quality(at) * 0.4,
             arrives: wins,
         });
     }
@@ -224,6 +280,7 @@ impl<R: Rng> Scene<'_, R> {
     /// error that grows with poor judgement and, without composure, with pressure.
     fn judge(&mut self, index: usize, play: &Play) -> f64 {
         let pressure = self.felt_pressure(index);
+        let stakes = self.stakes();
         let agent = &self.agents[index];
         let error = (1.0 - 0.9 * agent.skills.decisions)
             * (1.0 + pressure * (0.5 - 0.8 * agent.skills.composure));
@@ -237,8 +294,16 @@ impl<R: Rng> Scene<'_, R> {
             OptionKind::Cross => role.cross,
             OptionKind::Pass | OptionKind::ThroughBall => role.pass,
         };
-        play.worth * leaning * (1.0 + 0.3 * error * normal(self.rng))
-            + 0.008 * error * normal(self.rng)
+        // Without vision he takes a mate for free who is not, or misses that he is.
+        let sees_it_clearly = match play.kind {
+            OptionKind::Pass | OptionKind::ThroughBall | OptionKind::Cross => {
+                1.4 - 2.6 * agent.skills.vision
+            }
+            OptionKind::Shoot | OptionKind::Dribble | OptionKind::Hold => 1.0,
+        };
+        let misjudged = 0.3 * error * sees_it_clearly;
+        play.worth * leaning * (1.0 + misjudged * normal(self.rng))
+            + 0.008 * stakes * error * normal(self.rng)
     }
 
     fn carry_out(&mut self, index: usize, play: Play) -> Option<Outcome> {

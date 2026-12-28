@@ -141,12 +141,5 @@ pub fn with_attribute(scenes: u32, whose: Whose, attribute: Attribute, rating: f
         Whose::Defence => change(&mut defence, false),
         Whose::Goalkeeper => change(&mut defence, true),
     }
-    run(scenes, 1, |scene| {
-        setup(
-            &attack,
-            &defence,
-            crate::squads::PLAYERS_A_SIDE,
-            scene as usize,
-        )
-    })
+    run(scenes, 1, |scene| setup(&attack, &defence, scene as usize))
 }

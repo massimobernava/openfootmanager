@@ -4,16 +4,17 @@ use rand::Rng;
 use serde::Serialize;
 
 use crate::ball::Ball;
-use crate::math::{normal, Vec2};
-use crate::model::{Attributes, Foot, Line, Player, Role, Setup, Tactics, GOAL, PITCH_WIDTH};
+use crate::math::{normal, rounded, Vec2};
+use crate::model::{
+    Attributes, Foot, Line, Opening, Player, Role, Setup, Tactics, GOAL, PITCH_LENGTH,
+};
 use crate::record::{Frame, Moment, MomentKind, RecordedPlayer, Recording};
+use crate::shape::{self, ENTRY};
 use crate::value::kept_on_the_pitch;
 
 pub(crate) const TICK: f64 = 0.1;
 /// An attack that has made nothing of the final third by now has been turned back.
 const LONGEST_SCENE: f64 = 25.0;
-/// Where the ball enters the scene, metres from the attack's own goal line.
-const ENTRY: f64 = 72.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub enum Outcome {
@@ -98,6 +99,8 @@ pub(crate) struct Agent {
     /// Shielding the ball rather than moving with it.
     pub shielding: bool,
     pub running_behind: bool,
+    /// Near enough to the play to think for himself; the others keep the shape.
+    pub involved: bool,
     /// Until when he keeps in mind each player he noticed.
     pub noticed_until: Vec<f64>,
 }
@@ -106,6 +109,9 @@ pub(crate) struct Scene<'a, R: Rng> {
     pub agents: Vec<Agent>,
     pub ball: Ball,
     pub now: f64,
+    /// When the players the play is near are next picked, and how many a side.
+    pub looks_again_at: f64,
+    pub thinking: usize,
     pub defence: Tactics,
     pub stats: SceneStats,
     pub rng: &'a mut R,
@@ -142,99 +148,136 @@ fn recorded_players(setup: &Setup) -> Vec<RecordedPlayer> {
             strengths,
         }
     };
-    let attackers = setup.attackers.iter().map(|p| recorded(p, "attack"));
-    let defenders = setup.defenders.iter().map(|p| recorded(p, "defence"));
-    attackers
-        .chain(defenders)
-        .chain([recorded(&setup.goalkeeper, "goalkeeper")])
+    in_order(setup)
+        .map(|(player, side)| {
+            let side = match (side, player.line) {
+                (_, Line::Goalkeeper) if side == Side::Defence => "goalkeeper",
+                (Side::Attack, _) => "attack",
+                (Side::Defence, _) => "defence",
+            };
+            recorded(player, side)
+        })
         .collect()
 }
 
-/// Where a player's place in the shape puts him as the ball enters the final third.
-fn anchor(player: &Player, side: Side, tactics: &Tactics) -> Vec2 {
-    let centre = PITCH_WIDTH / 2.0;
-    match side {
-        Side::Attack => {
-            let ahead = match player.line {
-                Line::Attack => 13.0,
-                Line::Midfield => 1.0,
-                Line::Defence | Line::Goalkeeper => -9.0,
-            };
-            let across = player.lane * 25.0 * player.role.width * tactics.width;
-            Vec2::new(ENTRY + ahead + player.role.depth, centre + across)
+impl Agent {
+    fn new(
+        player: &Player,
+        side: Side,
+        anchor: Vec2,
+        at: Vec2,
+        thinks_at: f64,
+        count: usize,
+    ) -> Self {
+        let forward = if side == Side::Attack { 1.0 } else { -1.0 };
+        Self {
+            side,
+            goalkeeper: player.line == Line::Goalkeeper,
+            skills: player.skills(),
+            role: player.role,
+            foot: player.foot,
+            line: player.line,
+            anchor,
+            at,
+            velocity: Vec2::default(),
+            facing: Vec2::new(forward, 0.0),
+            target: at,
+            urgency: 0.5,
+            energy: 0.5 + 0.5 * player.condition / 100.0,
+            thinks_at,
+            recovers_at: 0.0,
+            shielding: false,
+            running_behind: false,
+            involved: false,
+            noticed_until: vec![-1.0; count],
         }
-        Side::Defence => {
-            let depth = match player.line {
-                Line::Goalkeeper => 101.5,
-                Line::Defence => 88.0 - tactics.line_height,
-                Line::Midfield => 79.0 - tactics.line_height,
-                Line::Attack => 68.0,
-            };
-            Vec2::new(depth, centre + player.lane * 19.0)
-        }
+    }
+}
+
+/// Everybody on the pitch in the order of `Scene::agents`: the attackers, their goalkeeper, the
+/// defenders and, last, the goalkeeper shot at.
+fn in_order(setup: &Setup) -> impl Iterator<Item = (&Player, Side)> {
+    let attack = setup.attackers.iter().chain([&setup.attacking_goalkeeper]);
+    let defence = setup.defenders.iter().chain([&setup.goalkeeper]);
+    attack
+        .map(|player| (player, Side::Attack))
+        .chain(defence.map(|player| (player, Side::Defence)))
+}
+
+fn opening_carrier(setup: &Setup, agents: &[Agent]) -> usize {
+    let last = setup.attackers.len().saturating_sub(1);
+    match setup.opening {
+        Opening::Settled => setup.carrier.min(last),
+        Opening::Turnover { at } => (0..=last)
+            .min_by(|a, b| {
+                let far = |index: usize| agents[index].at.distance(at);
+                far(*a).total_cmp(&far(*b))
+            })
+            .unwrap_or(0),
     }
 }
 
 impl<'a, R: Rng> Scene<'a, R> {
     fn new(setup: &Setup, rng: &'a mut R, recording: Option<&'a mut Recording>) -> Self {
-        let count = setup.attackers.len() + setup.defenders.len() + 1;
-        let attackers = setup.attackers.iter().map(|p| (p, Side::Attack));
-        let defenders = setup.defenders.iter().map(|p| (p, Side::Defence));
-        let mut agents = Vec::with_capacity(count);
-        for (player, side) in attackers
-            .chain(defenders)
-            .chain([(&setup.goalkeeper, Side::Defence)])
-        {
+        let count = setup.attackers.len() + setup.defenders.len() + 2;
+        let mut agents: Vec<Agent> = Vec::with_capacity(count);
+        for (player, side) in in_order(setup) {
             let tactics = match side {
                 Side::Attack => &setup.attack,
                 Side::Defence => &setup.defence,
             };
-            let anchor = anchor(player, side, tactics);
+            let opens = shape::opening(player, side, tactics, setup.opening);
             let scatter = if player.line == Line::Goalkeeper {
                 0.0
             } else {
                 2.0
             };
             let at =
-                kept_on_the_pitch(anchor + Vec2::new(normal(rng) * scatter, normal(rng) * scatter));
-            let forward = if side == Side::Attack { 1.0 } else { -1.0 };
-            agents.push(Agent {
-                side,
-                goalkeeper: player.line == Line::Goalkeeper,
-                skills: player.skills(),
-                role: player.role,
-                foot: player.foot,
-                line: player.line,
-                anchor,
-                at,
-                velocity: Vec2::default(),
-                facing: Vec2::new(forward, 0.0),
-                target: at,
-                urgency: 0.5,
-                energy: 0.5 + 0.5 * player.condition / 100.0,
-                thinks_at: 0.03 * agents.len() as f64,
-                recovers_at: 0.0,
-                shielding: false,
-                running_behind: false,
-                noticed_until: vec![-1.0; count],
-            });
+                kept_on_the_pitch(opens + Vec2::new(normal(rng) * scatter, normal(rng) * scatter));
+            let anchor = shape::settled(player, side, tactics);
+            let thinks_at = 0.03 * (agents.len() % 13) as f64;
+            agents.push(Agent::new(player, side, anchor, at, thinks_at, count));
         }
-        let carrier = setup.carrier.min(setup.attackers.len().saturating_sub(1));
-        if let Some(agent) = agents.get_mut(carrier) {
-            // He receives where play has reached, not where his place in the shape will take him.
-            agent.at.x = agent.at.x.min(ENTRY + 4.0);
-            agent.target = agent.at;
-        }
+        let carrier = opening_carrier(setup, &agents);
         let ball = Ball::held_by(carrier, agents[carrier].at);
-        Self {
+        let mut scene = Self {
             agents,
             ball,
             now: 0.0,
+            looks_again_at: 0.0,
+            thinking: setup.thinking,
             defence: setup.defence,
             stats: SceneStats::default(),
             rng,
             recording,
+        };
+        scene.open(setup.opening, carrier);
+        scene
+    }
+
+    /// Puts the player on the ball where it is, and after a turnover catches the other side going
+    /// the wrong way.
+    fn open(&mut self, opening: Opening, carrier: usize) {
+        match opening {
+            Opening::Settled => {
+                // He receives where play has reached, not where his place in the shape will take him.
+                let agent = &mut self.agents[carrier];
+                agent.at.x = agent.at.x.min(ENTRY + 4.0);
+            }
+            Opening::Turnover { at } => {
+                self.agents[carrier].at = at;
+                for agent in self.agents.iter_mut().filter(|a| a.side == Side::Defence) {
+                    if !agent.goalkeeper {
+                        agent.velocity = Vec2::new(-2.0, 0.0);
+                        // How soon he sees that it is lost.
+                        agent.thinks_at += 0.9 - 0.7 * agent.skills.decisions;
+                    }
+                }
+            }
         }
+        self.agents[carrier].target = self.agents[carrier].at;
+        self.ball.at = self.agents[carrier].at;
+        self.find_who_is_involved();
     }
 
     fn run(mut self) -> SceneResult {
@@ -263,6 +306,7 @@ impl<'a, R: Rng> Scene<'a, R> {
 
     fn tick(&mut self) -> Option<Outcome> {
         self.now += TICK;
+        self.find_who_is_involved();
         for index in 0..self.agents.len() {
             if self.agents[index].thinks_at <= self.now {
                 if let Some(outcome) = self.think(index) {
@@ -281,6 +325,11 @@ impl<'a, R: Rng> Scene<'a, R> {
         let agent = &self.agents[index];
         if self.ball.carrier() == Some(index) {
             return self.decide_on_the_ball(index);
+        }
+        let keeps_goal = agent.goalkeeper && agent.side == Side::Defence;
+        if !agent.involved && !keeps_goal {
+            self.keep_shape(index);
+            return None;
         }
         match (agent.side, agent.goalkeeper) {
             (Side::Attack, _) => self.move_off_the_ball(index),
@@ -303,7 +352,8 @@ impl<'a, R: Rng> Scene<'a, R> {
             .fold(f64::INFINITY, f64::min)
     }
 
-    /// How far up an attacker may stand: level with the second last opponent, or with the ball.
+    /// How far up an attacker may stand: level with the second last opponent or with the ball, and
+    /// anywhere in his own half.
     pub(crate) fn offside_line(&self) -> f64 {
         let (mut last, mut second) = (0.0f64, 0.0f64);
         for opponent in self.opponents() {
@@ -314,7 +364,7 @@ impl<'a, R: Rng> Scene<'a, R> {
                 second = second.max(opponent.at.x);
             }
         }
-        second.max(self.ball.at.x)
+        second.max(self.ball.at.x).max(PITCH_LENGTH / 2.0)
     }
 
     /// The best leader's hold on the team-mates around him, 0 for an ordinary one.
@@ -339,11 +389,16 @@ impl<'a, R: Rng> Scene<'a, R> {
             return;
         };
         recording.frames.push(Frame {
-            time: self.now,
-            ball: self.ball.at,
+            time: rounded(self.now),
+            ball: self.ball.at.rounded(),
             carrier: self.ball.carrier(),
-            players: self.agents.iter().map(|a| a.at).collect(),
-            speeds: self.agents.iter().map(|a| a.velocity.length()).collect(),
+            players: self.agents.iter().map(|a| a.at.rounded()).collect(),
+            speeds: self
+                .agents
+                .iter()
+                .map(|a| rounded(a.velocity.length()))
+                .collect(),
+            involved: self.agents.iter().map(|a| a.involved).collect(),
         });
     }
 

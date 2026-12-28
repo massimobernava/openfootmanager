@@ -34,7 +34,7 @@ impl<R: Rng> Scene<'_, R> {
         let towards = GOAL - self.ball.at;
         let strike = Strike {
             speed: 23.0 + 7.0 * skill,
-            stray: 0.135 * (1.0 - 0.95 * skill) * self.unsteadiness(index, towards),
+            stray: 0.15 * (1.0 - 0.95 * skill) * self.unsteadiness(index, towards),
         };
         self.strike(index, strike)
     }
@@ -113,7 +113,7 @@ impl<R: Rng> Scene<'_, R> {
         let seconds = from.distance(passes) / speed;
         let sees_it = 0.27 - 0.12 * agent.skills.reflexes;
         let dives = 5.0 + 0.7 * agent.skills.agility + 0.9 * agent.skills.reflexes;
-        let reach = 1.15 + (seconds - sees_it).max(0.0) * dives;
+        let reach = 1.35 + (seconds - sees_it).max(0.0) * dives;
         chance(self.rng, logistic((reach - away) * 2.6).min(0.96))
     }
 

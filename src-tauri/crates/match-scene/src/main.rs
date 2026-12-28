@@ -7,7 +7,7 @@ use clap::{Parser, Subcommand};
 use match_scene::lab::{rate, run, with_attribute, Totals, Whose};
 use match_scene::model::{Attribute, Player, Role};
 use match_scene::record::Recording;
-use match_scene::squads::{even_side, example_attack, setup, winger, PLAYERS_A_SIDE};
+use match_scene::squads::{counter, even_side, example_attack, setup, winger, won_at};
 use match_scene::{play_recorded, Outcome};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
@@ -34,6 +34,11 @@ enum Command {
         scenes: u32,
         #[arg(long, default_value_t = 1)]
         seed: u64,
+    },
+    /// Compare settled attacks with counter-attacks
+    Openings {
+        #[arg(short = 'n', long, default_value_t = 10_000)]
+        scenes: u32,
     },
     /// Raise one attribute at a time from 70 to 88 and report what changes
     Attributes {
@@ -62,6 +67,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::fs::write(&out, page)?;
             eprintln!("viewer: {}", out.display());
         }
+        Command::Openings { scenes } => report_openings(scenes),
         Command::Attributes { scenes, only } => report_attributes(scenes, only.as_deref()),
     }
     Ok(())
@@ -74,7 +80,7 @@ fn examples(scenes: u32, seed: u64) -> Vec<Example> {
         let recorded = (0..scenes)
             .map(|scene| {
                 let mut rng = StdRng::seed_from_u64(seed.wrapping_add(u64::from(scene)));
-                play_recorded(&setup(&attack, &defence, PLAYERS_A_SIDE, 2), &mut rng).1
+                play_recorded(&setup(&attack, &defence, 2), &mut rng).1
             })
             .collect();
         Example {
@@ -85,6 +91,7 @@ fn examples(scenes: u32, seed: u64) -> Vec<Example> {
     };
     use Attribute::{Agility, Decisions, Dribbling, Pace, Passing, Teamwork, Vision};
     vec![
+        counters(scenes, seed),
         of(
             "fast",
             "fastAbout",
@@ -114,6 +121,37 @@ fn examples(scenes: u32, seed: u64) -> Vec<Example> {
             ),
         ),
     ]
+}
+
+/// Counter-attacks: half of them as they come, half the next that end in a shot, because most
+/// break down before one.
+fn counters(scenes: u32, seed: u64) -> Example {
+    let winger = winger("RW", Role::WIDE_FORWARD, &[(Attribute::Pace, 88.0)]);
+    let (attack, defence) = (example_attack(winger), even_side(70.0));
+    let mut played = (0u32..).map(|scene| {
+        let mut rng = StdRng::seed_from_u64(seed.wrapping_add(u64::from(scene)));
+        play_recorded(
+            &counter(&attack, &defence, won_at(scene as usize)),
+            &mut rng,
+        )
+    });
+    let as_they_come = scenes / 2;
+    let mut recorded: Vec<Recording> = played
+        .by_ref()
+        .take(as_they_come as usize)
+        .map(|(_, recording)| recording)
+        .collect();
+    recorded.extend(
+        played
+            .filter(|(result, _)| result.stats.shots > 0)
+            .take((scenes - as_they_come) as usize)
+            .map(|(_, recording)| recording),
+    );
+    Example {
+        title: "counter",
+        about: "counterAbout",
+        scenes: recorded,
+    }
 }
 
 /// What each attribute is there to change, read off the scenes.
@@ -154,9 +192,7 @@ fn signature(attribute: Attribute, whose: Whose) -> (&'static str, fn(&Totals) -
 
 fn report_attributes(scenes: u32, only: Option<&str>) {
     let (attack, defence) = (even_side(70.0), even_side(70.0));
-    let base = run(scenes, 1, |scene| {
-        setup(&attack, &defence, PLAYERS_A_SIDE, scene as usize)
-    });
+    let base = run(scenes, 1, |scene| setup(&attack, &defence, scene as usize));
     describe(&base);
     println!(
         "\n{:<11} {:<12} {:>8} {:>8}   {:<22} {:>7} {:>7}",
@@ -214,6 +250,16 @@ fn report_attributes(scenes: u32, only: Option<&str>) {
             );
         }
     }
+}
+
+fn report_openings(scenes: u32) {
+    let side = even_side(70.0);
+    println!("SETTLED");
+    describe(&run(scenes, 1, |scene| setup(&side, &side, scene as usize)));
+    println!("\nCOUNTER-ATTACKS from a side's own half");
+    describe(&run(scenes, 1, |scene| {
+        counter(&side, &side, won_at(scene as usize))
+    }));
 }
 
 fn describe(totals: &Totals) {

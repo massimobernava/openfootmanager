@@ -1,11 +1,12 @@
 //! Elevens to play scenes with: a flat one to measure against, and a pair with characters.
 
+use crate::math::Vec2;
 use crate::model::{
-    nearest_to_the_scene, Attribute, Attributes, Foot, Line, Player, Role, Setup, Tactics,
+    outfield, Attribute, Attributes, Foot, Line, Opening, Player, Role, Setup, Tactics,
 };
 
-/// Outfield players a side the scene is played with unless told otherwise.
-pub const PLAYERS_A_SIDE: usize = 6;
+/// Outfield players a side who think for themselves at a time, unless told otherwise.
+pub const PLAYERS_THINKING: usize = 6;
 
 const FOUR_THREE_THREE: [(&str, Line, f64, Role); 11] = [
     ("GK", Line::Goalkeeper, 0.0, Role::STANDARD),
@@ -37,23 +38,43 @@ pub fn even_side(rating: f64) -> Vec<Player> {
         .collect()
 }
 
-/// One side attacking another with `count` outfield players each. A side without a goalkeeper
-/// has its first player in goal.
-pub fn setup(attack: &[Player], defence: &[Player], count: usize, carrier: usize) -> Setup {
-    let attackers = nearest_to_the_scene(attack, count, true);
-    let goalkeeper = defence
-        .iter()
-        .find(|player| player.line == Line::Goalkeeper)
-        .unwrap_or(&defence[0])
-        .clone();
+/// One side bringing the ball into the final third against another, both in their shape. `carrier`
+/// goes round the players who may have it. A side without a goalkeeper has its first player in goal.
+pub fn setup(attack: &[Player], defence: &[Player], carrier: usize) -> Setup {
+    let goalkeeper = |side: &[Player]| {
+        side.iter()
+            .find(|player| player.line == Line::Goalkeeper)
+            .unwrap_or(&side[0])
+            .clone()
+    };
     Setup {
-        carrier: carrier % attackers.len(),
-        attackers,
-        defenders: nearest_to_the_scene(defence, count, false),
-        goalkeeper,
+        attackers: outfield(attack, true),
+        attacking_goalkeeper: goalkeeper(attack),
+        defenders: outfield(defence, false),
+        goalkeeper: goalkeeper(defence),
+        opening: Opening::Settled,
+        carrier: carrier % PLAYERS_THINKING,
+        thinking: PLAYERS_THINKING,
         attack: Tactics::default(),
         defence: Tactics::default(),
     }
+}
+
+/// One side breaking from where it has just won the ball.
+pub fn counter(attack: &[Player], defence: &[Player], at: Vec2) -> Setup {
+    Setup {
+        opening: Opening::Turnover { at },
+        ..setup(attack, defence, 0)
+    }
+}
+
+/// Where the ball is won in the `index`th of many turnovers: spread over the ground from a side's
+/// own box to the halfway line.
+pub fn won_at(index: usize) -> Vec2 {
+    Vec2::new(
+        24.0 + (index * 7 % 27) as f64,
+        14.0 + (index * 11 % 41) as f64,
+    )
 }
 
 /// The attacking side of the viewer's examples, with `winger` on the right.

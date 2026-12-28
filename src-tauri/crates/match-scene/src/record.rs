@@ -32,6 +32,8 @@ pub struct Frame {
     pub players: Vec<Vec2>,
     /// Metres a second, player by player.
     pub speeds: Vec<f64>,
+    /// Who thinks for himself at this moment; the others keep the shape.
+    pub involved: Vec<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
