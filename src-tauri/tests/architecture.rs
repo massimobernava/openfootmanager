@@ -50,6 +50,11 @@ const ISOLATED: &[(&str, &str)] = &[
          must not depend on a game crate, or editing a game type would silently change what agents \
          read.",
     ),
+    (
+        "match-scene",
+        "The prototype of the spatial attack scene is measured against the engine by `sim-bench`. \
+         That comparison means something only while neither side can lean on the other.",
+    ),
 ];
 
 fn metadata() -> Value {

@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match scene prototype</title>
+<style>
+  :root { color-scheme: dark; --bg:#0f1720; --panel:#17222e; --line:#2b3a49; --fg:#e8eef4; --soft:#9fb0c0; --attack:#ffd23f; --defence:#6fb7ff; --keeper:#ff8fa3; --chosen:#7ee787; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui,sans-serif; }
+  main { max-width:1280px; margin:auto; padding:16px; display:grid; gap:16px; grid-template-columns:minmax(0,1fr) 340px; }
+  header { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; }
+  h1 { font-size:18px; margin:0 auto 0 0; }
+  h2 { font-size:14px; margin:0 0 6px; }
+  p { margin:0 0 8px; color:var(--soft); }
+  button, select { background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:7px 12px; font:inherit; }
+  button[aria-pressed=true] { border-color:var(--attack); color:var(--attack); }
+  :focus-visible { outline:2px solid var(--attack); outline-offset:2px; }
+  canvas { width:100%; display:block; border-radius:8px; }
+  .controls { display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+  input[type=range] { flex:1; min-width:160px; accent-color:var(--attack); }
+  aside > section { background:var(--panel); border-radius:8px; padding:12px; margin-bottom:12px; }
+  ol,ul { list-style:none; margin:0; padding:0; }
+  li { display:flex; justify-content:space-between; gap:8px; padding:3px 0; }
+  li.chosen { color:var(--chosen); font-weight:600; }
+  li.unseen { color:var(--soft); font-style:italic; }
+  li.now { color:var(--attack); }
+  .num { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  #log button { all:unset; cursor:pointer; flex:1; }
+  #log button:focus-visible { outline:2px solid var(--attack); }
+  @media (max-width:900px) { main { grid-template-columns:minmax(0,1fr); } }
+</style>
+<main>
+  <header>
+    <h1 data-t="title"></h1>
+    <div id="examples" role="group"></div>
+    <label><span data-t="scene"></span> <select id="scene"></select></label>
+  </header>
+  <div>
+    <p id="about"></p>
+    <canvas id="pitch" width="1120" height="1340" role="img"></canvas>
+    <div class="controls">
+      <button id="play" type="button"></button>
+      <input id="time" type="range" min="0" step="0.01">
+      <span id="clock" class="num"></span>
+      <label><span data-t="speed"></span> <select id="speed"><option value="0.25">0.25×</option><option value="0.5" selected>0.5×</option><option value="1">1×</option></select></label>
+    </div>
+  </div>
+  <aside>
+    <section><h2 id="who"></h2><p id="traits"></p><ul id="options"></ul><p id="legend" data-t="legend"></p></section>
+    <section><h2 data-t="moments"></h2><ol id="log"></ol></section>
+  </aside>
+</main>
+<script>
+const EXAMPLES = /*EXAMPLES*/[];
+const TEXT = {
+  en: { title:"Match scene prototype", scene:"Scene", speed:"Speed", play:"Play", pause:"Pause", moments:"What happened",
+    legend:"Worth is the chance of a goal, in percent. In italics, what he did not notice. Green is his choice.",
+    fast:"Fast winger", fastAbout:"RW: pace 88, vision 50, told to stay wide.",
+    reader:"Reading winger", readerAbout:"RW: pace 62, vision 90, passing 86, decisions 84, told to play inside and pass.",
+    dribbler:"Dribbling winger", dribblerAbout:"RW: agility 90, dribbling 90, teamwork 45, told to cut in.",
+    onBall:"on the ball", nobody:"Ball loose", decided:"His choice at", missed:"not seen", noTraits:"70 in everything", pitch:"Pitch from above, attack going up",
+    Shoot:"Shoot", Pass:"Pass to", ThroughBall:"Ball ahead of", Cross:"Cross to", Dribble:"Carry it", Hold:"Shield it",
+    k:{Pass:"passes",ThroughBall:"plays it into space",Cross:"crosses",Received:"controls it",Miscontrolled:"loses his touch",BeatHisMan:"rides the tackle",Tackled:"wins the tackle",Intercepted:"cuts it out",Cleared:"clears",HeaderWon:"wins the header",Shot:"shoots",Blocked:"blocks",Saved:"saves",Spilled:"spills it",Goal:"scores",OffTarget:"misses the target",Offside:"is offside",Foul:"commits a foul"},
+    o:{Goal:"Goal",Saved:"Saved",OffTarget:"Off target",Tackled:"Tackled",Intercepted:"Intercepted",Cleared:"Cleared",Corner:"Corner",Offside:"Offside",Foul:"Foul",OutOfPlay:"Out of play",Recycled:"Turned back"} },
+  it: { title:"Prototipo delle scene di gioco", scene:"Scena", speed:"Velocità", play:"Avvia", pause:"Pausa", moments:"Che cosa è successo",
+    legend:"Il valore è la probabilità di arrivare al gol, in percentuale. In corsivo ciò che non ha notato. In verde la sua scelta.",
+    fast:"Ala veloce", fastAbout:"RW: velocità 88, visione 50, deve restare larga.",
+    reader:"Ala che legge il gioco", readerAbout:"RW: velocità 62, visione 90, passaggio 86, decisioni 84, deve accentrarsi e passare.",
+    dribbler:"Ala dribblatrice", dribblerAbout:"RW: agilità 90, dribbling 90, gioco di squadra 45, deve tagliare verso la porta.",
+    onBall:"con la palla", nobody:"Palla libera", decided:"La sua scelta a", missed:"non visto", noTraits:"70 in tutto", pitch:"Campo dall'alto, attacco verso l'alto",
+    Shoot:"Tiro", Pass:"Passaggio a", ThroughBall:"Palla in profondità per", Cross:"Cross per", Dribble:"Avanza palla al piede", Hold:"Protegge palla",
+    k:{Pass:"passa",ThroughBall:"serve nello spazio",Cross:"crossa",Received:"controlla",Miscontrolled:"sbaglia il controllo",BeatHisMan:"resiste al contrasto",Tackled:"vince il contrasto",Intercepted:"intercetta",Cleared:"allontana",HeaderWon:"vince il duello aereo",Shot:"tira",Blocked:"respinge il tiro",Saved:"para",Spilled:"non trattiene",Goal:"segna",OffTarget:"manca la porta",Offside:"è in fuorigioco",Foul:"commette fallo"},
+    o:{Goal:"Gol",Saved:"Parata",OffTarget:"Fuori",Tackled:"Contrasto perso",Intercepted:"Intercettato",Cleared:"Allontanata",Corner:"Angolo",Offside:"Fuorigioco",Foul:"Fallo",OutOfPlay:"Palla fuori",Recycled:"Azione rallentata"},
+    a:{pace:"velocità",stamina:"resistenza",strength:"forza",agility:"agilità",passing:"passaggio",shooting:"tiro",tackling:"contrasto",dribbling:"dribbling",defending:"difesa",positioning:"posizionamento",vision:"visione",decisions:"decisioni",composure:"freddezza",aggression:"aggressività",teamwork:"gioco di squadra",leadership:"leadership",handling:"presa",reflexes:"riflessi",aerial:"gioco aereo"} },
+};
+const lang = navigator.language.startsWith("it") ? "it" : "en", T = TEXT[lang];
+document.documentElement.lang = lang;
+const $ = (id) => document.getElementById(id);
+document.querySelectorAll("[data-t]").forEach((node) => { node.textContent = T[node.dataset.t]; });
+document.title = T.title;
+const canvas = $("pitch"), pen = canvas.getContext("2d");
+canvas.setAttribute("aria-label", T.pitch);
+// The attack goes up the page: x is up, y (from the attack's left) is to the right.
+const NEAR = 47, SCALE = canvas.width / 70;
+const at = (p) => [(p.y + 1) * SCALE, (107 - p.x) * SCALE];
+canvas.height = Math.round((107 - NEAR) * SCALE);
+let example = 0, scene = null, time = 0, playing = false, last = 0, shownChoice = null;
+
+function el(tag, text, className) { const n = document.createElement(tag); n.textContent = text; if (className) n.className = className; return n; }
+function choose(index) {
+  example = index;
+  [...$("examples").children].forEach((b, i) => b.setAttribute("aria-pressed", i === index));
+  $("about").textContent = T[EXAMPLES[index].about];
+  $("scene").replaceChildren(...EXAMPLES[index].scenes.map((s, i) => { const o = el("option", `${i + 1} · ${T.o[s.outcome]}`); o.value = i; return o; }));
+  open(0);
+}
+function open(index) {
+  scene = EXAMPLES[example].scenes[index]; time = 0; shownChoice = undefined;
+  $("time").max = scene.frames.at(-1).time;
+  $("log").replaceChildren(...scene.moments.map((m) => {
+    const li = document.createElement("li"), b = el("button", `${scene.players[m.player].name} ${T.k[m.kind]}`);
+    b.type = "button"; b.onclick = () => { time = m.time; draw(); };
+    li.append(b, el("span", `${m.time.toFixed(1)}s`, "num")); return li;
+  }));
+  draw();
+}
+function moment() {
+  const f = scene.frames; let i = 0;
+  while (i < f.length - 2 && f[i + 1].time <= time) i++;
+  const a = f[i], b = f[i + 1] ?? a, s = b.time > a.time ? Math.min(1, Math.max(0, (time - a.time) / (b.time - a.time))) : 0;
+  const mix = (p, q) => ({ x: p.x + (q.x - p.x) * s, y: p.y + (q.y - p.y) * s });
+  return { frame: a, ball: mix(a.ball, b.ball), players: a.players.map((p, n) => mix(p, b.players[n])) };
+}
+function rect(x1, x2, y1, y2) { const [l, b] = at({ x: x1, y: y1 }), [r, t] = at({ x: x2, y: y2 }); pen.strokeRect(l, t, r - l, b - t); }
+function pitch() {
+  for (let x = NEAR; x < 107; x += 6) { pen.fillStyle = (x / 6 | 0) % 2 ? "#1f6b41" : "#23754a"; const [, y] = at({ x: x + 6, y: 0 }); pen.fillRect(0, y, canvas.width, 6 * SCALE + 1); }
+  pen.strokeStyle = "rgba(255,255,255,.65)"; pen.lineWidth = 2;
+  rect(0, 105, 0, 68); rect(88.5, 105, 13.84, 54.16); rect(99.5, 105, 24.84, 43.16); rect(105, 106.6, 30.34, 37.66);
+  const [l, y] = at({ x: 52.5, y: 0 }), [r] = at({ x: 52.5, y: 68 }); pen.beginPath(); pen.moveTo(l, y); pen.lineTo(r, y); pen.stroke();
+  const [cx, cy] = at({ x: 94, y: 34 }); pen.beginPath(); pen.arc(cx, cy, 9.15 * SCALE, 0.21 * Math.PI, 0.79 * Math.PI); pen.stroke();
+}
+/** The best option of each kind and mate: what he weighed, then what he never saw. */
+function weighed(choice) {
+  const best = new Map();
+  choice.options.forEach((o, i) => {
+    const key = `${o.kind}/${o.mate}/${o.judged === null}`, value = o.judged ?? o.worth, held = best.get(key);
+    if (i === choice.chosen || !held || (held.i !== choice.chosen && value > held.value)) best.set(key, { ...o, i, value });
+  });
+  const all = [...best.values()].sort((a, b) => b.value - a.value);
+  const seen = all.filter((o) => o.judged !== null), chosen = seen.find((o) => o.i === choice.chosen);
+  const top = seen.slice(0, 5); if (!top.includes(chosen)) top.push(chosen);
+  return { seen: top, unseen: all.filter((o) => o.judged === null && o.worth > 0).slice(0, 2), chosen };
+}
+function line(from, to, colour, width, dash) {
+  pen.strokeStyle = colour; pen.lineWidth = width; pen.setLineDash(dash);
+  pen.beginPath(); pen.moveTo(...at(from)); pen.lineTo(...at(to)); pen.stroke(); pen.setLineDash([]);
+}
+function draw() {
+  const now = moment(), carrier = now.frame.carrier;
+  const choice = [...scene.choices].reverse().find((c) => c.time <= time + 1e-6) ?? null;
+  pitch();
+  if (choice && time - choice.time < 0.7) {
+    const from = now.players[choice.player], w = weighed(choice);
+    w.unseen.forEach((o) => line(from, o.at, "rgba(255,255,255,.35)", 2, [3, 9]));
+    w.seen.filter((o) => o !== w.chosen).forEach((o) => line(from, o.at, "rgba(255,255,255,.7)", 2, []));
+    line(from, w.chosen.at, "#7ee787", 6, []);
+  }
+  now.players.forEach((p, i) => {
+    const side = scene.players[i].side, [x, y] = at(p);
+    pen.fillStyle = { attack: "#ffd23f", defence: "#6fb7ff", goalkeeper: "#ff8fa3" }[side];
+    pen.beginPath(); side === "attack" ? pen.arc(x, y, 15, 0, 7) : pen.rect(x - 13, y - 13, 26, 26); pen.fill();
+    if (i === carrier) { pen.strokeStyle = "#fff"; pen.lineWidth = 4; pen.stroke(); }
+    pen.fillStyle = "#10202c"; pen.font = "bold 13px system-ui"; pen.textAlign = "center"; pen.fillText(scene.players[i].name, x, y + 5);
+    const speed = now.frame.speeds[i] * 3.6;
+    if (speed > 12) { pen.fillStyle = "#fff"; pen.font = "13px system-ui"; pen.fillText(`${speed.toFixed(0)} km/h`, x, y + 32); }
+  });
+  const [bx, by] = at(now.ball); pen.fillStyle = "#fff"; pen.strokeStyle = "#10202c"; pen.lineWidth = 2; pen.beginPath(); pen.arc(bx, by, 7, 0, 7); pen.fill(); pen.stroke();
+  $("time").value = time; $("clock").textContent = `${time.toFixed(1)}s`; $("play").textContent = playing ? T.pause : T.play;
+  [...$("log").children].forEach((li, i) => li.classList.toggle("now", Math.abs(scene.moments[i].time - time) < 0.25));
+  if (choice !== shownChoice) { shownChoice = choice; panel(choice); }
+}
+function panel(choice) {
+  if (!choice) { $("who").textContent = T.nobody; $("traits").textContent = ""; $("options").replaceChildren(); return; }
+  const player = scene.players[choice.player], w = weighed(choice);
+  $("who").textContent = `${player.name} · ${T.decided} ${choice.time.toFixed(1)}s`;
+  $("traits").textContent = player.strengths.map(([name, value]) => `${T.a?.[name] ?? name} ${value}`).join(", ") || T.noTraits;
+  const row = (o, className) => {
+    const li = document.createElement("li"); li.className = className;
+    li.append(el("span", T[o.kind] + (o.mate === null ? "" : ` ${scene.players[o.mate].name}`) + (className === "unseen" ? ` (${T.missed})` : "")), el("span", `${(Math.max(0, o.worth) * 100).toFixed(1)}%`, "num"));
+    return li;
+  };
+  $("options").replaceChildren(...w.seen.map((o) => row(o, o === w.chosen ? "chosen" : "")), ...w.unseen.map((o) => row(o, "unseen")));
+}
+function tick(stamp) {
+  if (!playing) return;
+  time += Math.min(0.1, (stamp - last) / 1000) * $("speed").value; last = stamp;
+  const end = scene.frames.at(-1).time;
+  if (time >= end) { time = end; playing = false; }
+  draw(); requestAnimationFrame(tick);
+}
+$("play").onclick = () => { playing = !playing; if (playing) { if (time >= scene.frames.at(-1).time) time = 0; last = performance.now(); requestAnimationFrame(tick); } draw(); };
+$("time").oninput = (e) => { playing = false; time = +e.target.value; draw(); };
+$("scene").onchange = (e) => open(+e.target.value);
+$("examples").append(...EXAMPLES.map((e, i) => { const b = el("button", T[e.title]); b.type = "button"; b.onclick = () => choose(i); return b; }));
+choose(0);
+</script>
+</html>

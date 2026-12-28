@@ -34,7 +34,8 @@ ofm_core          -> domain, engine
 engine            -> []
 domain            -> []
 ofm-cli           -> ofm_core
-sim-bench         -> engine
+sim-bench         -> engine, match-scene
+match-scene       -> nothing (prototype; only sim-bench may depend on it)
 ```
 
 This is an allowlist of workspace dependencies, including dev, build, optional and target-specific

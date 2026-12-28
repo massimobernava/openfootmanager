@@ -423,6 +423,25 @@ For live matches, `live_match_manager.rs` provides:
 
 ---
 
+## Prototype: Attack Scenes
+
+`crates/match-scene` is a prototype of a spatial simulation; the game does not use it. It plays one
+attack in the final third with six outfield players a side and a goalkeeper, in tenths of a second.
+Each player notices, chooses, moves, executes and contests, and each attribute acts at its own step.
+From `src-tauri/`:
+
+- `cargo run --release -p match-scene -- view --out scenes.html` writes a page to watch scenes in,
+  with what the player on the ball saw, missed and chose.
+- `cargo run --release -p match-scene -- attributes` raises one attribute at a time and shows what it
+  changes.
+- `cargo run --release -p sim-bench -- --scene-ab -n 2500` plays the zone engine's attacks again as
+  scenes and compares cost, results by strength, scorelines and season tables.
+
+`--scene-ab` is what the scene's constants were set against. Not modelled yet: build-up and midfield,
+set pieces, traits, morale, familiarity, and the tactical dials.
+
+---
+
 ## Test Coverage
 
 The simulation has **69 dedicated tests**:

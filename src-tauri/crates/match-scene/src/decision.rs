@@ -1,0 +1,305 @@
+//! The player on the ball: what he notices, what he makes of it, what he does.
+
+use rand::Rng;
+
+use crate::ball::passing_speed;
+use crate::math::{chance, logistic, normal, Vec2};
+use crate::model::PITCH_WIDTH;
+use crate::movement::top_speed;
+use crate::record::{Choice, Considered, OptionKind};
+use crate::sim::{Outcome, Scene, Side};
+use crate::value::{freedom, kept_on_the_pitch, lane_open, pressure, shot_quality, threat};
+
+/// What losing the ball costs, in the same unit as `threat`.
+const COST_OF_LOSING_IT: f64 = 0.03;
+
+#[derive(Clone, Copy)]
+struct Play {
+    kind: OptionKind,
+    at: Vec2,
+    mate: Option<usize>,
+    worth: f64,
+    /// The chance the ball is still the attack's after it, for a pass.
+    arrives: f64,
+}
+
+impl<R: Rng> Scene<'_, R> {
+    /// How pressed a player feels: the nearest opponent, eased by a leader close by.
+    pub(crate) fn felt_pressure(&self, index: usize) -> f64 {
+        let nearest = self.nearest_defender(self.agents[index].at);
+        (pressure(nearest) * (1.0 - 0.35 * self.leadership_around(index))).clamp(0.0, 1.0)
+    }
+
+    pub(crate) fn decide_on_the_ball(&mut self, index: usize) -> Option<Outcome> {
+        self.stats.decisions += 1;
+        self.look_around(index);
+        let mut seen = vec![self.shooting(index), self.shielding(index)];
+        self.add_dribbles(index, &mut seen);
+        let mut unseen = Vec::new();
+        for mate in 0..self.agents.len() {
+            if mate == index || self.agents[mate].side != Side::Attack {
+                continue;
+            }
+            self.stats.mates += 1;
+            let noticed = self.agents[index].noticed_until[mate] >= self.now;
+            self.stats.mates_seen += u32::from(noticed);
+            let plays = if noticed { &mut seen } else { &mut unseen };
+            self.add_passes(index, mate, plays);
+        }
+        let judged: Vec<f64> = (0..seen.len())
+            .map(|option| self.judge(index, &seen[option]))
+            .collect();
+        let chosen = (0..seen.len()).fold(0, |best, option| {
+            if judged[option] > judged[best] {
+                option
+            } else {
+                best
+            }
+        });
+        let best = seen.iter().map(|play| play.worth);
+        self.stats.worth_missed += best.fold(0.0, f64::max) - seen[chosen].worth;
+        self.record_choice(index, &seen, &unseen, &judged, chosen);
+        self.carry_out(index, seen[chosen])
+    }
+
+    /// Notices some of the team-mates: near ones and those in front of him easily, the far and the
+    /// wide only with vision, and fewer of them with an opponent on him.
+    fn look_around(&mut self, index: usize) {
+        let pressure = self.felt_pressure(index);
+        for mate in 0..self.agents.len() {
+            if mate == index || self.agents[mate].side != Side::Attack {
+                continue;
+            }
+            let me = &self.agents[index];
+            let to_mate = self.agents[mate].at - me.at;
+            let range = 24.0 + 26.0 * me.skills.vision;
+            // Wider than where he runs: he looks over his shoulder.
+            let field = 1.75 + 1.0 * me.skills.vision;
+            let distracted = pressure * (0.35 - 0.35 * me.skills.composure);
+            let notices = logistic((range - to_mate.length()) / 4.0)
+                * logistic((field - me.facing.angle_to(to_mate)) * 4.0)
+                * (1.0 - distracted);
+            let remembers = 1.0 + 0.6 * me.skills.vision;
+            if chance(self.rng, notices) {
+                self.agents[index].noticed_until[mate] = self.now + remembers;
+            }
+        }
+    }
+
+    fn shooting(&self, index: usize) -> Play {
+        let agent = &self.agents[index];
+        let pressure = self.felt_pressure(index);
+        let blocked = self.shot_blockers(self.ball.at).count() as f64;
+        let worth = shot_quality(self.ball.at)
+            * (1.0 + 0.6 * agent.skills.shooting)
+            * (1.25 - 0.4 * pressure)
+            * 0.72f64.powf(blocked);
+        Play {
+            kind: OptionKind::Shoot,
+            at: crate::model::GOAL,
+            mate: None,
+            worth,
+            arrives: 1.0,
+        }
+    }
+
+    fn shielding(&self, index: usize) -> Play {
+        let agent = &self.agents[index];
+        let near = self.nearest_defender(agent.at);
+        let keeps = 0.88 - 0.22 * pressure(near) + 0.08 * agent.skills.strength;
+        Play {
+            kind: OptionKind::Hold,
+            at: agent.at,
+            mate: None,
+            worth: keeps * threat(agent.at) * freedom(near) - (1.0 - keeps) * COST_OF_LOSING_IT,
+            arrives: 1.0,
+        }
+    }
+
+    /// Carrying it five metres, one way or another: can he be there before the nearest defender?
+    fn add_dribbles(&self, index: usize, plays: &mut Vec<Play>) {
+        let agent = &self.agents[index];
+        let speed = top_speed(agent) * (0.8 + 0.03 * agent.skills.dribbling);
+        for turn in [-1.6, -0.9, -0.4, 0.0, 0.4, 0.9, 1.6] {
+            let towards = Vec2::new(1.0, 0.0).rotated(turn);
+            let at = kept_on_the_pitch(agent.at + towards * 5.0);
+            // Turning away from where he faces takes time, less for an agile player.
+            let turning = agent.facing.angle_to(towards) * (0.22 - 0.05 * agent.skills.agility);
+            let my_time = turning + agent.at.distance(at) / speed;
+            let keeps = self
+                .opponents()
+                .filter(|a| a.recovers_at <= self.now)
+                .map(|a| {
+                    let theirs = 0.2 + (a.at.distance(at) - 0.8).max(0.0) / 7.0;
+                    logistic((theirs - my_time) * 3.0 + 0.9 + 0.1 * agent.skills.dribbling)
+                })
+                .fold(1.0, f64::min);
+            let worth = keeps * threat(at) * freedom(self.nearest_defender(at).max(2.5))
+                - (1.0 - keeps) * COST_OF_LOSING_IT;
+            plays.push(Play {
+                kind: OptionKind::Dribble,
+                at,
+                mate: None,
+                worth,
+                arrives: 1.0,
+            });
+        }
+    }
+
+    /// The passes to one mate: to feet, ahead of his run if the passer reads that far, and a cross.
+    fn add_passes(&self, index: usize, mate: usize, plays: &mut Vec<Play>) {
+        let receiver = &self.agents[mate];
+        let offside = receiver.at.x > self.offside_line() + 0.2;
+        // How far ahead of the play he thinks. A passer without it plays to where the mate is now.
+        let reads = (1.05 + 1.9 * self.agents[index].skills.vision).max(0.0);
+        let run = self.run_of(mate);
+        for lead in [0.0, 0.5, 1.0, 1.6] {
+            if lead > reads || (lead > 0.0 && run.length() < 3.0) {
+                break;
+            }
+            let at = kept_on_the_pitch(receiver.at + run * lead);
+            let distance = self.ball.at.distance(at);
+            if distance < 4.0 {
+                continue;
+            }
+            let speed = passing_speed(distance);
+            let arrives = lane_open(self.ball.at, at, speed, self.opponents().map(|a| a.at))
+                * self.first_to(mate, at)
+                * if offside { 0.15 } else { 1.0 };
+            plays.push(Play {
+                kind: if lead >= 1.0 {
+                    OptionKind::ThroughBall
+                } else {
+                    OptionKind::Pass
+                },
+                at,
+                mate: Some(mate),
+                worth: arrives * threat(at) * freedom(self.nearest_defender(at))
+                    - (1.0 - arrives) * COST_OF_LOSING_IT,
+                arrives,
+            });
+        }
+        self.add_cross(mate, offside, plays);
+    }
+
+    /// How a mate is moving, or about to: a run in behind waits for the ball at the offside line,
+    /// and a passer who sees it plays the ball where it is going.
+    fn run_of(&self, mate: usize) -> Vec2 {
+        let receiver = &self.agents[mate];
+        if receiver.running_behind {
+            Vec2::new(1.0, 0.25 * (receiver.velocity.y / 6.0)).unit() * (0.85 * top_speed(receiver))
+        } else {
+            receiver.velocity
+        }
+    }
+
+    fn add_cross(&self, mate: usize, offside: bool, plays: &mut Vec<Play>) {
+        let from = self.ball.at;
+        let receiver = &self.agents[mate];
+        let wide = (from.y - PITCH_WIDTH / 2.0).abs() > 14.0;
+        let in_the_box = receiver.at.x > 87.0 && (receiver.at.y - PITCH_WIDTH / 2.0).abs() < 14.0;
+        if !wide || from.x < 80.0 || !in_the_box || offside {
+            return;
+        }
+        let at = kept_on_the_pitch(receiver.at + receiver.velocity * 0.6);
+        let wins = 0.3 + 0.25 * (self.nearest_defender(at) / 4.0).min(1.0);
+        plays.push(Play {
+            kind: OptionKind::Cross,
+            at,
+            mate: Some(mate),
+            worth: wins * shot_quality(at) * 0.6,
+            arrives: wins,
+        });
+    }
+
+    /// The chance the mate gets to `at` ahead of the defenders.
+    fn first_to(&self, mate: usize, at: Vec2) -> f64 {
+        let receiver = &self.agents[mate];
+        let mine = receiver.at.distance(at) / top_speed(receiver);
+        let theirs = self.nearest_defender(at) / 7.5 + 0.35;
+        logistic((theirs - mine) * 3.5 + 1.0)
+    }
+
+    /// What he takes an option to be worth: its worth, his role's and his own leanings, and an
+    /// error that grows with poor judgement and, without composure, with pressure.
+    fn judge(&mut self, index: usize, play: &Play) -> f64 {
+        let pressure = self.felt_pressure(index);
+        let agent = &self.agents[index];
+        let error = (1.0 - 0.9 * agent.skills.decisions)
+            * (1.0 + pressure * (0.5 - 0.8 * agent.skills.composure));
+        let role = &agent.role;
+        // A selfish player sees more in going alone than there is; a team player sees it as it is.
+        let selfish = -agent.skills.teamwork.min(0.0);
+        let leaning = match play.kind {
+            OptionKind::Shoot => role.shoot * (1.0 + 0.3 * selfish),
+            OptionKind::Dribble => role.dribble * (1.0 + 0.3 * selfish),
+            OptionKind::Hold => 1.0,
+            OptionKind::Cross => role.cross,
+            OptionKind::Pass | OptionKind::ThroughBall => role.pass,
+        };
+        play.worth * leaning * (1.0 + 0.3 * error * normal(self.rng))
+            + 0.008 * error * normal(self.rng)
+    }
+
+    fn carry_out(&mut self, index: usize, play: Play) -> Option<Outcome> {
+        let agent = &mut self.agents[index];
+        agent.shielding = play.kind == OptionKind::Hold;
+        agent.thinks_at = self.now + 0.45 - 0.12 * agent.skills.decisions;
+        match play.kind {
+            OptionKind::Shoot => return self.shoot(index),
+            OptionKind::Dribble => {
+                agent.target = agent.at + (play.at - agent.at) * 1.6;
+                agent.urgency = 1.0;
+            }
+            OptionKind::Hold => {
+                agent.target = agent.at + Vec2::new(-1.0, 0.0);
+                agent.urgency = 0.3;
+            }
+            OptionKind::Cross => self.cross(index, play.at),
+            OptionKind::Pass | OptionKind::ThroughBall => {
+                if let Some(mate) = play.mate {
+                    if self.agents[mate].at.x > self.offside_line() + 0.2 {
+                        self.mark_moment(crate::record::MomentKind::Offside, mate);
+                        return Some(Outcome::Offside);
+                    }
+                    self.stats.passes_expected += play.arrives;
+                    self.pass(index, mate, play.at, play.kind == OptionKind::ThroughBall);
+                }
+            }
+        }
+        None
+    }
+
+    fn record_choice(
+        &mut self,
+        player: usize,
+        seen: &[Play],
+        unseen: &[Play],
+        judged: &[f64],
+        chosen: usize,
+    ) {
+        let time = self.now;
+        let Some(recording) = self.recording.as_deref_mut() else {
+            return;
+        };
+        let considered = |play: &Play, judged: Option<f64>| Considered {
+            kind: play.kind,
+            at: play.at,
+            mate: play.mate,
+            worth: play.worth,
+            judged,
+        };
+        let options = seen
+            .iter()
+            .zip(judged)
+            .map(|(play, judged)| considered(play, Some(*judged)))
+            .chain(unseen.iter().map(|play| considered(play, None)))
+            .collect();
+        recording.choices.push(Choice {
+            time,
+            player,
+            options,
+            chosen,
+        });
+    }
+}

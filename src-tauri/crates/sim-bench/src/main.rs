@@ -1,6 +1,7 @@
 mod ai_path;
 mod builder;
 mod html;
+mod scene_ab;
 mod stats;
 mod targets;
 mod terminal;
@@ -87,6 +88,12 @@ struct Cli {
     /// not apply, because an A/B of two paths wants the matchup held fixed.
     #[arg(long)]
     ai_path_ab: bool,
+
+    /// Zone engine against the `match-scene` prototype: play each match on the zone engine, play its
+    /// attacks again as spatial scenes, and compare cost, results by strength, scorelines and
+    /// season tables. `--games` is matches a row; the style and formation options do not apply.
+    #[arg(long)]
+    scene_ab: bool,
 
     // ── MatchConfig overrides ────────────────────────────────────────────────
     #[arg(long, help = "Home advantage multiplier (default 1.08)")]
@@ -185,6 +192,11 @@ fn main() {
 
     if cli.phase_sweep {
         run_phase_sweep(&config, &cli);
+        return;
+    }
+
+    if cli.scene_ab {
+        scene_ab::run(cli.games, cli.seed.unwrap_or(42));
         return;
     }
 

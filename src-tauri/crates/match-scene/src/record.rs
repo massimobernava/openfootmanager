@@ -1,0 +1,94 @@
+//! What a scene looked like, for the viewer: positions ten times a second, the player on the ball's
+//! choices with what he saw and what he missed, and the moments worth a line of text.
+
+use serde::Serialize;
+
+use crate::math::Vec2;
+use crate::sim::Outcome;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Recording {
+    pub players: Vec<RecordedPlayer>,
+    pub frames: Vec<Frame>,
+    pub choices: Vec<Choice>,
+    pub moments: Vec<Moment>,
+    pub outcome: Option<Outcome>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RecordedPlayer {
+    pub name: String,
+    pub side: &'static str,
+    pub role: &'static str,
+    /// The attributes that set him apart, as `(name, rating)`.
+    pub strengths: Vec<(&'static str, u8)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Frame {
+    pub time: f64,
+    pub ball: Vec2,
+    pub carrier: Option<usize>,
+    pub players: Vec<Vec2>,
+    /// Metres a second, player by player.
+    pub speeds: Vec<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum OptionKind {
+    Shoot,
+    Pass,
+    ThroughBall,
+    Cross,
+    Dribble,
+    Hold,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Considered {
+    pub kind: OptionKind,
+    pub at: Vec2,
+    pub mate: Option<usize>,
+    /// What it was worth, as a chance of a goal.
+    pub worth: f64,
+    /// What he took it to be worth; none for a mate he did not see.
+    pub judged: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Choice {
+    pub time: f64,
+    pub player: usize,
+    pub options: Vec<Considered>,
+    /// Index into `options`.
+    pub chosen: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum MomentKind {
+    Pass,
+    ThroughBall,
+    Cross,
+    Received,
+    Miscontrolled,
+    BeatHisMan,
+    Tackled,
+    Intercepted,
+    Cleared,
+    HeaderWon,
+    Shot,
+    Blocked,
+    Saved,
+    Spilled,
+    Goal,
+    OffTarget,
+    Offside,
+    Foul,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Moment {
+    pub time: f64,
+    pub kind: MomentKind,
+    pub player: usize,
+}

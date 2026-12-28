@@ -1,0 +1,137 @@
+//! The shot, the block and the save.
+
+use rand::{Rng, RngExt};
+
+use crate::math::{chance, closest_on_segment, logistic, normal, Vec2};
+use crate::model::{GOAL, PITCH_LENGTH};
+use crate::record::MomentKind;
+use crate::sim::{Agent, Outcome, Scene};
+use crate::value::{shot_quality, GOAL_HALF_WIDTH};
+
+const CROSSBAR: f64 = 2.44;
+
+/// How a ball is struck at goal: a header is slower and strays more, on another attribute.
+struct Strike {
+    speed: f64,
+    /// Metres it strays for each metre it travels.
+    stray: f64,
+}
+
+impl<R: Rng> Scene<'_, R> {
+    /// The defenders between a shot from here and the goal.
+    pub(crate) fn shot_blockers(&self, from: Vec2) -> impl Iterator<Item = (usize, &Agent)> {
+        self.agents.iter().enumerate().filter(move |(_, agent)| {
+            let in_front = agent.at.x > from.x && agent.at.distance(from) < 9.0;
+            agent.side == crate::sim::Side::Defence
+                && !agent.goalkeeper
+                && in_front
+                && closest_on_segment(from, GOAL, agent.at).distance(agent.at) < 0.9
+        })
+    }
+
+    pub(crate) fn shoot(&mut self, index: usize) -> Option<Outcome> {
+        let skill = self.agents[index].skills.shooting;
+        let towards = GOAL - self.ball.at;
+        let strike = Strike {
+            speed: 23.0 + 7.0 * skill,
+            stray: 0.135 * (1.0 - 0.95 * skill) * self.unsteadiness(index, towards),
+        };
+        self.strike(index, strike)
+    }
+
+    pub(crate) fn head_at_goal(&mut self, index: usize) -> Option<Outcome> {
+        let skills = &self.agents[index].skills;
+        let strike = Strike {
+            speed: 14.0 + 2.0 * skills.strength,
+            stray: 0.16 * (1.0 - 0.6 * skills.aerial - 0.3 * skills.shooting),
+        };
+        self.strike(index, strike)
+    }
+
+    fn strike(&mut self, index: usize, strike: Strike) -> Option<Outcome> {
+        let from = self.ball.at;
+        self.stats.shots += 1;
+        self.stats.chance_quality += shot_quality(from);
+        self.mark_moment(MomentKind::Shot, index);
+        let blockers: Vec<(usize, f64)> = self
+            .shot_blockers(from)
+            .map(|(blocker, a)| (blocker, 0.4 + 0.12 * a.skills.defending))
+            .collect();
+        for (blocker, blocks) in blockers {
+            if chance(self.rng, blocks) {
+                return self.block(blocker);
+            }
+        }
+        let distance = from.distance(GOAL);
+        let keeper = self.goalkeeper();
+        // He aims for the corner the goalkeeper leaves, inside the post.
+        let corner = if self.agents[keeper].at.y > GOAL.y {
+            -1.0
+        } else {
+            1.0
+        };
+        let off = strike.stray * distance;
+        let across = corner * (GOAL_HALF_WIDTH - 1.0) + normal(self.rng) * off;
+        let height = (self.rng.random_range(0.2..1.6f64) + normal(self.rng) * off * 0.6).max(0.0);
+        let to = Vec2::new(PITCH_LENGTH, GOAL.y + across);
+        self.record_flight(to, distance / strike.speed);
+        if across.abs() > GOAL_HALF_WIDTH || height > CROSSBAR {
+            self.mark_moment(MomentKind::OffTarget, index);
+            return Some(Outcome::OffTarget);
+        }
+        self.stats.on_target += 1;
+        if self.saves(keeper, from, to, strike.speed) {
+            return self.save(keeper, to);
+        }
+        self.mark_moment(MomentKind::Goal, index);
+        Some(Outcome::Goal)
+    }
+
+    fn block(&mut self, blocker: usize) -> Option<Outcome> {
+        self.stats.blocked += 1;
+        self.mark_moment(MomentKind::Blocked, blocker);
+        if chance(self.rng, 0.35) {
+            return Some(Outcome::Corner);
+        }
+        self.ball.at = self.agents[blocker].at;
+        let away = Vec2::new(-1.0, normal(self.rng));
+        self.let_loose(away, 6.0);
+        None
+    }
+
+    fn goalkeeper(&self) -> usize {
+        // `Scene::new` puts him last.
+        self.agents.len() - 1
+    }
+
+    /// Whether he gets to it: how far the ball passes from him against how far he can throw
+    /// himself in the time it takes, once he has seen it.
+    fn saves(&mut self, keeper: usize, from: Vec2, to: Vec2, speed: f64) -> bool {
+        let agent = &self.agents[keeper];
+        let passes = closest_on_segment(from, to, agent.at);
+        let away = passes.distance(agent.at);
+        let seconds = from.distance(passes) / speed;
+        let sees_it = 0.27 - 0.12 * agent.skills.reflexes;
+        let dives = 5.0 + 0.7 * agent.skills.agility + 0.9 * agent.skills.reflexes;
+        let reach = 1.15 + (seconds - sees_it).max(0.0) * dives;
+        chance(self.rng, logistic((reach - away) * 2.6).min(0.96))
+    }
+
+    fn save(&mut self, keeper: usize, to: Vec2) -> Option<Outcome> {
+        self.mark_moment(MomentKind::Saved, keeper);
+        let holds = 0.58 + 0.5 * self.agents[keeper].skills.handling;
+        if chance(self.rng, holds) {
+            return Some(Outcome::Saved);
+        }
+        if chance(self.rng, 0.6) {
+            return Some(Outcome::Corner);
+        }
+        self.stats.spilled += 1;
+        self.mark_moment(MomentKind::Spilled, keeper);
+        self.ball.at = Vec2::new(to.x - 2.0, to.y);
+        self.agents[keeper].recovers_at = self.now + 0.7;
+        let away = Vec2::new(-1.0, normal(self.rng) * 0.8);
+        self.let_loose(away, 7.0);
+        None
+    }
+}

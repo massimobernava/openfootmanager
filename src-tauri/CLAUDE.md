@@ -18,7 +18,8 @@ Read [`../CLAUDE.md`](../CLAUDE.md) first for the project-wide rules, and
   domain           pure data types           → nothing in this workspace
 
   ofm-cli          standalone CLI binary     → ofm_core
-  sim-bench        balance benchmark harness → engine
+  sim-bench        balance benchmark harness → engine, match-scene
+  match-scene      attack-scene prototype    → nothing in this workspace (the game does not use it)
   mcp-results      MCP tool result structs   → nothing in this workspace (serde only)
   mcp-e2e          MCP end-to-end suite      → mcp-results, db, ofm_core (dev)
   season-harness   multi-season invariants   → domain, ofm_core
@@ -36,8 +37,8 @@ Read [`../CLAUDE.md`](../CLAUDE.md) first for the project-wide rules, and
 
 > This section used to say `ofm_core` depends on `db`, and drew `engine` sitting on `domain`. Both
 > were wrong, and survived because the only thing checking the crate graph was a reviewer reading
-> this file. `src-tauri/tests/architecture.rs` now asserts the three leaf boundaries mechanically:
-> `engine`, `domain` and `mcp-results` declare no workspace dependency of any kind, so the edge that
+> this file. `src-tauri/tests/architecture.rs` now asserts the leaf boundaries mechanically:
+> `engine`, `domain`, `mcp-results` and `match-scene` declare no workspace dependency of any kind, so the edge that
 > matters most can no longer be added quietly. That is the whole of what the test defends — every other edge
 > above is still prose, and an edit that misstates `db → ofm_core` will fail nothing.
 
