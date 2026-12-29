@@ -112,7 +112,11 @@ impl<R: Rng> Scene<'_, R> {
             // A hard pass covers more than a stride between two looks: what counts is its path.
             let path = closest_on_segment(self.ball.at - velocity * TICK, self.ball.at, agent.at);
             let distance = agent.at.distance(path) - reads;
-            let may = agent.recovers_at <= self.now && (passer != Some(index) || let_go);
+            // The whistle goes for the man it was played to. Another beyond the line leaves it alone.
+            let leaves_it = agent.offside
+                && (agent.knows_he_is_offside || meant_for.is_some_and(|man| man != index));
+            let may =
+                agent.recovers_at <= self.now && (passer != Some(index) || let_go) && !leaves_it;
             // The man it is meant for is waiting for it, and stretches.
             let reach = if meant_for == Some(index) { 1.5 } else { REACH };
             if may && distance < reach {
@@ -138,6 +142,7 @@ impl<R: Rng> Scene<'_, R> {
                         return Some(outcome);
                     }
                 }
+                Side::Attack if self.agents[index].offside => return self.whistle_offside(index),
                 Side::Attack => {
                     self.take_a_touch(index, speed);
                     return None;
@@ -145,6 +150,11 @@ impl<R: Rng> Scene<'_, R> {
             }
         }
         None
+    }
+
+    fn whistle_offside(&mut self, index: usize) -> Option<Outcome> {
+        self.mark_moment(MomentKind::Offside, index);
+        Some(Outcome::Offside)
     }
 
     /// The first touch: a hard ball or an opponent close by makes it run away from him.
@@ -164,6 +174,7 @@ impl<R: Rng> Scene<'_, R> {
         if chance(self.rng, heavy) {
             self.stats.miscontrols += 1;
             self.mark_moment(MomentKind::Miscontrolled, index);
+            self.note_who_is_offside(index);
             let away = agent_heading(self.agents[index].facing, normal(self.rng));
             self.let_loose(away, 5.0);
             return;
@@ -243,6 +254,7 @@ impl<R: Rng> Scene<'_, R> {
             self.mark_moment(MomentKind::Cleared, winner);
             if at.x < UPFIELD && chance(self.rng, 0.6) {
                 // Upfield a header won is not yet the ball won: it drops for somebody else.
+                self.all_onside();
                 let down = Vec2::new(-1.0, normal(self.rng));
                 self.let_loose(down, 13.0);
                 self.ball.overhead_until = self.now + 0.8;
@@ -255,6 +267,9 @@ impl<R: Rng> Scene<'_, R> {
             } else {
                 Outcome::Cleared
             });
+        }
+        if self.agents[winner].offside {
+            return self.whistle_offside(winner);
         }
         self.stats.headers_won += 1;
         self.mark_moment(MomentKind::HeaderWon, winner);

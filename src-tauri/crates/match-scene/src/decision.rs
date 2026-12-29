@@ -32,8 +32,31 @@ struct Play {
     at: Vec2,
     mate: Option<usize>,
     worth: f64,
+    /// The same going by whom he takes to be onside, before he misjudges anything else.
+    seems: f64,
     /// The chance the ball is still the attack's after it, for a pass.
     arrives: f64,
+}
+
+impl Play {
+    fn new(kind: OptionKind, at: Vec2, worth: f64) -> Self {
+        Self {
+            kind,
+            at,
+            mate: None,
+            worth,
+            seems: worth,
+            arrives: 1.0,
+        }
+    }
+
+    fn to(mate: usize, kind: OptionKind, at: Vec2, worth: f64, arrives: f64) -> Self {
+        Self {
+            mate: Some(mate),
+            arrives,
+            ..Self::new(kind, at, worth)
+        }
+    }
 }
 
 impl<R: Rng> Scene<'_, R> {
@@ -61,7 +84,19 @@ impl<R: Rng> Scene<'_, R> {
             let noticed = self.agents[index].noticed_until[mate] >= self.now;
             self.stats.mates_seen += u32::from(noticed);
             let plays = if noticed { &mut seen } else { &mut unseen };
+            let already = plays.len();
             self.add_passes(index, mate, plays);
+            let offside = self.is_beyond_the_line(mate);
+            let looks_offside = self.takes_him_for_offside(index, mate);
+            let whistled = -self.cost_of_losing_it(self.agents[mate].at);
+            for play in &mut plays[already..] {
+                if looks_offside {
+                    play.seems = whistled;
+                }
+                if offside {
+                    play.worth = whistled;
+                }
+            }
         }
         let judged: Vec<f64> = (0..seen.len())
             .map(|option| self.judge(index, &seen[option]))
@@ -186,13 +221,7 @@ impl<R: Rng> Scene<'_, R> {
             * 0.72f64.powf(blocked)
             // A shot gives the ball away as well, if less dangerously than a tackle does.
             - 0.5 * self.cost_of_losing_it(self.ball.at);
-        Play {
-            kind: OptionKind::Shoot,
-            at: GOAL,
-            mate: None,
-            worth,
-            arrives: 1.0,
-        }
+        Play::new(OptionKind::Shoot, GOAL, worth)
     }
 
     fn shielding(&self, index: usize) -> Play {
@@ -202,14 +231,9 @@ impl<R: Rng> Scene<'_, R> {
         let alone = 0.11 * ((near - 6.0) / 8.0).clamp(0.0, 1.0);
         let keeps =
             (0.88 + alone - 0.22 * pressure(near) + 0.08 * agent.skills.strength).min(0.995);
-        Play {
-            kind: OptionKind::Hold,
-            at: agent.at,
-            mate: None,
-            worth: keeps * self.prospect(agent.at) * freedom(near) * (1.0 - 0.5 * self.hurry())
-                - (1.0 - keeps) * self.cost_of_losing_it(agent.at),
-            arrives: 1.0,
-        }
+        let worth = keeps * self.prospect(agent.at) * freedom(near) * (1.0 - 0.5 * self.hurry())
+            - (1.0 - keeps) * self.cost_of_losing_it(agent.at);
+        Play::new(OptionKind::Hold, agent.at, worth)
     }
 
     /// Carrying it a few metres, one way or another: can he be there before the nearest defender?
@@ -244,20 +268,13 @@ impl<R: Rng> Scene<'_, R> {
             let worth =
                 keeps * self.worth_to(index, at, self.nearest_defender(at).max(2.5)) * in_time
                     - (1.0 - keeps) * self.cost_of_losing_it(at);
-            plays.push(Play {
-                kind: OptionKind::Dribble,
-                at,
-                mate: None,
-                worth,
-                arrives: 1.0,
-            });
+            plays.push(Play::new(OptionKind::Dribble, at, worth));
         }
     }
 
     /// The passes to one mate: to feet, ahead of his run if the passer reads that far, and a cross.
     fn add_passes(&self, index: usize, mate: usize, plays: &mut Vec<Play>) {
         let receiver = &self.agents[mate];
-        let offside = receiver.at.x > self.offside_line() + 0.2;
         // How far ahead of the play he thinks. A passer without it plays behind a man who runs.
         let reads = (1.25 + 0.9 * self.agents[index].skills.vision).max(0.0);
         let run = self.run_of(mate);
@@ -275,32 +292,27 @@ impl<R: Rng> Scene<'_, R> {
             // Where it is cut out, more or less.
             let halfway = (self.ball.at + at) * 0.5;
             let arrives = lane_open(self.ball.at, at, speed, self.opponents().map(|a| a.at))
-                * self.first_to(mate, at)
-                * if offside { 0.15 } else { 1.0 };
-            plays.push(Play {
-                kind: if further > 0.0 {
-                    OptionKind::ThroughBall
-                } else {
-                    OptionKind::Pass
-                },
-                at,
-                mate: Some(mate),
-                worth: arrives * self.worth_to(mate, at, self.nearest_defender(at))
-                    - (1.0 - arrives) * self.cost_of_losing_it(halfway),
-                arrives,
-            });
+                * self.first_to(mate, at);
+            let kind = if further > 0.0 {
+                OptionKind::ThroughBall
+            } else {
+                OptionKind::Pass
+            };
+            let worth = arrives * self.worth_to(mate, at, self.nearest_defender(at))
+                - (1.0 - arrives) * self.cost_of_losing_it(halfway);
+            plays.push(Play::to(mate, kind, at, worth, arrives));
         }
-        self.add_loft(index, mate, offside, plays);
-        self.add_cross(mate, offside, plays);
+        self.add_loft(index, mate, plays);
+        self.add_cross(mate, plays);
     }
 
     /// Over whoever stands between them: what matters is who can be where it comes down.
-    fn add_loft(&self, index: usize, mate: usize, offside: bool, plays: &mut Vec<Play>) {
+    fn add_loft(&self, index: usize, mate: usize, plays: &mut Vec<Play>) {
         let receiver = &self.agents[mate];
         let away = self.ball.at.distance(receiver.at);
         // Into the box it is a cross, or nothing: there is no room left behind it.
         let near_goal = receiver.at.distance(GOAL) < 20.0;
-        if offside || near_goal || !(17.0..45.0).contains(&away) {
+        if near_goal || !(17.0..45.0).contains(&away) {
             return;
         }
         let reads = (1.25 + 0.9 * self.agents[index].skills.vision).max(0.0);
@@ -311,14 +323,9 @@ impl<R: Rng> Scene<'_, R> {
         let skill = self.technique(index, OptionKind::LoftedPass);
         let finds_him = (0.48 + 2.0 * skill - 0.012 * (away - 17.0)).clamp(0.1, 0.92);
         let arrives = finds_him * logistic((theirs - 0.8 * flight) * 3.5 + 0.8);
-        plays.push(Play {
-            kind: OptionKind::LoftedPass,
-            at,
-            mate: Some(mate),
-            worth: arrives * self.worth_to(mate, at, self.nearest_defender(at))
-                - (1.0 - arrives) * self.cost_of_losing_it(at),
-            arrives,
-        });
+        let worth = arrives * self.worth_to(mate, at, self.nearest_defender(at))
+            - (1.0 - arrives) * self.cost_of_losing_it(at);
+        plays.push(Play::to(mate, OptionKind::LoftedPass, at, worth, arrives));
     }
 
     /// Out of defence and up to a forward's head. He need not look for him: he knows where his
@@ -350,15 +357,10 @@ impl<R: Rng> Scene<'_, R> {
             let wins = comes_down_right * logistic(strong(forward) - against - 0.9);
             // Not at the touchline: a kick that long strays.
             let at = Vec2::new(forward.at.x, forward.at.y.clamp(14.0, PITCH_WIDTH - 14.0));
-            plays.push(Play {
-                kind: OptionKind::LongKick,
-                at,
-                mate: Some(mate),
-                // Winning it is not yet having it under control, let alone being away with it.
-                worth: wins * self.prospect(forward.at) * freedom(2.0)
-                    - (1.0 - wins) * self.cost_of_losing_it(forward.at),
-                arrives: wins,
-            });
+            // Winning it is not yet having it under control, let alone being away with it.
+            let worth = wins * self.prospect(forward.at) * freedom(2.0)
+                - (1.0 - wins) * self.cost_of_losing_it(forward.at);
+            plays.push(Play::to(mate, OptionKind::LongKick, at, worth, wins));
         }
     }
 
@@ -380,23 +382,18 @@ impl<R: Rng> Scene<'_, R> {
         }
     }
 
-    fn add_cross(&self, mate: usize, offside: bool, plays: &mut Vec<Play>) {
+    fn add_cross(&self, mate: usize, plays: &mut Vec<Play>) {
         let from = self.ball.at;
         let receiver = &self.agents[mate];
         let wide = (from.y - PITCH_WIDTH / 2.0).abs() > 14.0;
         let in_the_box = receiver.at.x > 87.0 && (receiver.at.y - PITCH_WIDTH / 2.0).abs() < 14.0;
-        if !wide || from.x < 80.0 || !in_the_box || offside {
+        if !wide || from.x < 80.0 || !in_the_box {
             return;
         }
         let at = kept_on_the_pitch(receiver.at + receiver.velocity * 0.6);
         let wins = 0.3 + 0.25 * (self.nearest_defender(at) / 4.0).min(1.0);
-        plays.push(Play {
-            kind: OptionKind::Cross,
-            at,
-            mate: Some(mate),
-            worth: wins * shot_quality(at) * 0.4,
-            arrives: wins,
-        });
+        let worth = wins * shot_quality(at) * 0.4;
+        plays.push(Play::to(mate, OptionKind::Cross, at, worth, wins));
     }
 
     /// The chance the mate gets to `at` ahead of the defenders.
@@ -443,7 +440,7 @@ impl<R: Rng> Scene<'_, R> {
             }
         };
         let misjudged = 0.3 * error * sees_it_clearly;
-        play.worth * leaning * (1.0 + misjudged * normal(self.rng))
+        play.seems * leaning * (1.0 + misjudged * normal(self.rng))
             + 0.008 * stakes * error * normal(self.rng)
     }
 
@@ -469,10 +466,6 @@ impl<R: Rng> Scene<'_, R> {
             }
             OptionKind::Pass | OptionKind::ThroughBall | OptionKind::LoftedPass => {
                 if let Some(mate) = play.mate {
-                    if self.agents[mate].at.x > self.offside_line() + 0.2 {
-                        self.mark_moment(crate::record::MomentKind::Offside, mate);
-                        return Some(Outcome::Offside);
-                    }
                     self.stats.passes_expected += play.arrives;
                     if play.kind == OptionKind::LoftedPass {
                         self.loft(index, mate, play.at);

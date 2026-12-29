@@ -433,10 +433,17 @@ with the side that lost the ball still in its attacking shape: that is a counter
 A third opening is from the back: the goalkeeper has the ball, his side spreads out to bring it up, and
 the other waits in its shape or presses (`Tactics::press_from`). Losing the ball costs more the nearer
 it is to one's own goal, so a pressed side kicks long.
+Offside is judged where everybody stood when the ball was played, and whistled when the man touches it.
+Passers and runners go by where the line was a moment before, so they get it wrong; a forward who
+reads the game sees sooner that he is beyond it, and runs back. The best leader of the back four calls
+the line up when the ball cannot be played behind it, and more often the higher it is told to stand;
+positioning and teamwork are whether the others go with him. A foul ends the scene: there are no cards, injuries or set pieces in it yet.
 Each player notices, chooses, moves, executes and contests, and each attribute acts at its own step.
 A pass draws on more than passing: a through ball on vision too, a long one over the top on vision
 and shooting, a first-time one on composure. Sprinting costs breath, and a player short of it sees
-less, judges worse and defends later. Leaders steady the players near them, the captain the whole side.
+less, judges worse and defends later. Leaders steady the players near them, the captain the whole side. A
+leader also passes on part of what he does better, to a team-mate of any line: a defender when the
+side defends, a forward when it attacks, a midfielder something of both (`leading.rs`).
 From `src-tauri/`:
 
 - `cargo run --release -p match-scene -- view --out scenes.html` writes a page to watch scenes in,

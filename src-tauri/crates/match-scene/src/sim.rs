@@ -92,6 +92,8 @@ pub(crate) struct Agent {
     pub side: Side,
     pub goalkeeper: bool,
     /// His attributes on `model::skill`'s scale: 0 is a 70.
+    pub own: Attributes,
+    /// The same with what the leaders around him add.
     pub skills: Attributes,
     pub role: Role,
     pub foot: Foot,
@@ -116,6 +118,10 @@ pub(crate) struct Agent {
     /// Shielding the ball rather than moving with it.
     pub shielding: bool,
     pub running_behind: bool,
+    /// Beyond the line when the ball was last played to his side: he may not touch it.
+    pub offside: bool,
+    /// He has seen that he is beyond the line, and is on his way back.
+    pub knows_he_is_offside: bool,
     /// Near enough to the play to think for himself; the others keep the shape.
     pub involved: bool,
     /// Until when he keeps in mind each player he noticed.
@@ -130,6 +136,8 @@ pub(crate) struct Scene<'a, R: Rng> {
     pub looks_again_at: f64,
     pub thinking: usize,
     pub from_the_back: bool,
+    /// How far up the back line has been told to be, until the next call.
+    pub line_called: Option<f64>,
     pub defence: Tactics,
     pub stats: SceneStats,
     pub rng: &'a mut R,
@@ -195,6 +203,7 @@ impl Agent {
         Self {
             side,
             goalkeeper: player.line == Line::Goalkeeper,
+            own: player.skills(),
             skills: player.skills(),
             role: player.role,
             foot: player.foot,
@@ -213,6 +222,8 @@ impl Agent {
             recovers_at: 0.0,
             shielding: false,
             running_behind: false,
+            offside: false,
+            knows_he_is_offside: false,
             involved: false,
             noticed_until: vec![-1.0; count],
         }
@@ -245,7 +256,7 @@ fn opening_carrier(setup: &Setup, agents: &[Agent]) -> usize {
 }
 
 impl<'a, R: Rng> Scene<'a, R> {
-    fn new(setup: &Setup, rng: &'a mut R, recording: Option<&'a mut Recording>) -> Self {
+    pub(crate) fn new(setup: &Setup, rng: &'a mut R, recording: Option<&'a mut Recording>) -> Self {
         let count = setup.attackers.len() + setup.defenders.len() + 2;
         let mut agents: Vec<Agent> = Vec::with_capacity(count);
         for (player, side) in in_order(setup) {
@@ -273,12 +284,14 @@ impl<'a, R: Rng> Scene<'a, R> {
             looks_again_at: 0.0,
             thinking: setup.thinking,
             from_the_back: setup.opening == Opening::FromTheBack,
+            line_called: None,
             defence: setup.defence,
             stats: SceneStats::default(),
             rng,
             recording,
         };
         scene.open(setup.opening, carrier);
+        scene.start_onside();
         scene
     }
 
@@ -405,46 +418,6 @@ impl<'a, R: Rng> Scene<'a, R> {
             .fold(f64::INFINITY, f64::min)
     }
 
-    /// How far up an attacker may stand: level with the second last opponent or with the ball, and
-    /// anywhere in his own half.
-    pub(crate) fn offside_line(&self) -> f64 {
-        let (mut last, mut second) = (0.0f64, 0.0f64);
-        for opponent in self.opponents() {
-            if opponent.at.x > last {
-                second = last;
-                last = opponent.at.x;
-            } else {
-                second = second.max(opponent.at.x);
-            }
-        }
-        second.max(self.ball.at.x).max(PITCH_LENGTH / 2.0)
-    }
-
-    /// How well led a player is, 0 for ordinarily: by whoever near him leads best, most of all in his
-    /// own line, and by the captain, wherever on the pitch he is.
-    pub(crate) fn leadership_around(&self, index: usize) -> f64 {
-        const WITHIN_EARSHOT: f64 = 20.0;
-        const OF_ANOTHER_LINE: f64 = 0.15;
-        let me = &self.agents[index];
-        let mates = self.agents.iter().filter(|a| a.side == me.side);
-        let mut near = -0.85f64;
-        let mut captain = 0.0;
-        for mate in mates {
-            if mate.captain {
-                captain = mate.skills.leadership;
-            }
-            if mate.at.distance(me.at) < WITHIN_EARSHOT {
-                let further = if mate.line == me.line {
-                    0.0
-                } else {
-                    OF_ANOTHER_LINE
-                };
-                near = near.max(mate.skills.leadership - further);
-            }
-        }
-        1.0 * near + 0.6 * captain
-    }
-
     /// How much a player's head has gone with his legs, 0 to 1: short of breath after a run or two,
     /// and worn down by the match. He sees less, judges worse and kicks less cleanly. Being well led
     /// keeps him at it.
@@ -462,6 +435,11 @@ impl<'a, R: Rng> Scene<'a, R> {
     }
 
     pub(crate) fn record_frame(&mut self) {
+        if self.recording.is_none() {
+            return;
+        }
+        let line = self.offside_line();
+        let in_flight = self.ball.carrier().is_none();
         let Some(recording) = self.recording.as_deref_mut() else {
             return;
         };
@@ -477,6 +455,10 @@ impl<'a, R: Rng> Scene<'a, R> {
                 .collect(),
             breath: self.agents.iter().map(|a| rounded(a.breath)).collect(),
             involved: self.agents.iter().map(|a| a.involved).collect(),
+            offside_line: rounded(line),
+            offside: (0..self.agents.len())
+                .filter(|index| in_flight && self.agents[*index].offside)
+                .collect(),
         });
     }
 

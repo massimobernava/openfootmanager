@@ -194,6 +194,12 @@ impl<R: Rng> Scene<'_, R> {
         let now = self.now;
         let hurry = self.hurry();
         let mut target = self.place_of(index, ball);
+        if self.agents[index].side == Side::Defence {
+            target = self.with_the_line(index, target);
+        }
+        if self.gets_back_onside(index) {
+            return;
+        }
         let agent = &mut self.agents[index];
         if agent.side == Side::Attack && !agent.goalkeeper {
             target.x = target.x.min(furthest);
@@ -220,6 +226,8 @@ impl<R: Rng> Scene<'_, R> {
         }
         self.looks_again_at = self.now + LOOK_AGAIN;
         self.is_the_goalkeeper_involved();
+        self.follow_the_leaders();
+        self.call_the_line();
         for side in [Side::Attack, Side::Defence] {
             let mut near: Vec<(usize, f64)> = self
                 .agents

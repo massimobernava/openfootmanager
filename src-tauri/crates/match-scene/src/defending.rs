@@ -161,6 +161,7 @@ impl<R: Rng> Scene<'_, R> {
             + (GOAL - expected).unit() * gap
             + towards_ball * (0.35 * (gap - drops))
             + self.misplaced(index, 1.3);
+        let target = self.with_the_line(index, target);
         let agent = &mut self.agents[index];
         agent.target = kept_on_the_pitch(target);
         agent.urgency = if agent.at.distance(target) > 3.0 || running.length() > 5.0 {
@@ -206,13 +207,13 @@ impl<R: Rng> Scene<'_, R> {
     fn hold_the_line(&mut self, index: usize) {
         let ball = self.ball.at;
         if self.from_the_back && ball.x < ENTRY {
-            let place = self.place_of(index, ball);
+            let place = self.with_the_line(index, self.place_of(index, ball));
             let agent = &mut self.agents[index];
             agent.target = place;
             agent.urgency = 0.7;
             return;
         }
-        let agent = &mut self.agents[index];
+        let agent = &self.agents[index];
         let back = if agent.line == Line::Defence {
             12.0
         } else {
@@ -220,7 +221,9 @@ impl<R: Rng> Scene<'_, R> {
         };
         let x = agent.anchor.x.max((ball.x + back).min(98.0));
         let y = agent.anchor.y + (ball.y - agent.anchor.y) * 0.35;
-        agent.target = Vec2::new(x, y);
+        let target = self.with_the_line(index, Vec2::new(x, y));
+        let agent = &mut self.agents[index];
+        agent.target = target;
         agent.urgency = 0.7;
     }
 

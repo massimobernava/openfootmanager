@@ -52,6 +52,7 @@ impl<R: Rng> Scene<'_, R> {
 
     fn strike(&mut self, index: usize, strike: Strike) -> Option<Outcome> {
         let from = self.ball.at;
+        self.note_who_is_offside(index);
         self.stats.shots += 1;
         self.stats.chance_quality += shot_quality(from);
         self.mark_moment(MomentKind::Shot, index);

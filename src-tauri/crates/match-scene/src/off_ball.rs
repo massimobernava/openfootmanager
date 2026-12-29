@@ -11,10 +11,16 @@ use crate::value::{freedom, kept_on_the_pitch, lane_open};
 impl<R: Rng> Scene<'_, R> {
     pub(crate) fn move_off_the_ball(&mut self, index: usize) {
         let agent = &self.agents[index];
-        let reads_again = 0.55 - 0.15 * agent.skills.positioning;
+        // Near the line he has to look at it more often, and one who reads the game does.
+        let reads_again = if (self.offside_line() - agent.at.x).abs() < 3.0 {
+            (0.4 - 0.9 * agent.skills.positioning).clamp(0.15, 0.7)
+        } else {
+            0.55 - 0.15 * agent.skills.positioning
+        };
         if let Travel::Rolling { meant_for, .. } = self.ball.travel {
             let out_of_his_goal = agent.goalkeeper && self.ball.at.distance(agent.at) > 12.0;
-            if meant_for.map_or(!out_of_his_goal, |mate| mate == index) {
+            let goes_for_it = meant_for.map_or(!out_of_his_goal, |mate| mate == index);
+            if goes_for_it && !self.leaves_it_to_a_mate(index) {
                 self.chase(index);
                 self.agents[index].thinks_at = self.now + 0.2;
                 return;
@@ -23,6 +29,10 @@ impl<R: Rng> Scene<'_, R> {
         if self.agents[index].goalkeeper {
             return self.offer_from_goal(index);
         }
+        if self.gets_back_onside(index) {
+            return;
+        }
+        let agent = &self.agents[index];
         // A team player works for the man on the ball each time he looks up; the others watch.
         let works = chance(self.rng, 0.82 + 0.2 * agent.skills.teamwork);
         self.agents[index].thinks_at = self.now + reads_again;
@@ -205,11 +215,13 @@ impl<R: Rng> Scene<'_, R> {
             * out_of_place
     }
 
-    /// Holds his run level with the line until the ball is played, more or less exactly.
+    /// Holds his run level with the line until the ball is played, more or less exactly: he goes by
+    /// where it was a moment ago, so that a line stepping up leaves him behind it.
     fn stay_onside(&mut self, index: usize) {
-        let line = self.offside_line();
+        let (line, line_pace) = self.line_and_its_pace();
+        let line = line - line_pace * self.looked_at_the_line_ago(index);
         let agent = &self.agents[index];
-        let misjudges = normal(self.rng) * (0.7 - 0.45 * agent.skills.positioning).max(0.1);
+        let misjudges = normal(self.rng) * (1.1 - 0.6 * agent.skills.positioning).max(0.1);
         let speed_ahead = agent.velocity.x.max(0.0) * 0.4;
         let furthest = line - 0.4 + misjudges;
         let agent = &mut self.agents[index];

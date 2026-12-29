@@ -159,6 +159,7 @@ impl<R: Rng> Scene<'_, R> {
         let weight = 1.0 + normal(self.rng) * stray * 1.6;
         let velocity =
             along.unit().rotated(angle) * (self.speed_of_a_pass(index, mate, to) * weight);
+        self.note_who_is_offside(index);
         self.set_travel(Travel::Rolling {
             velocity,
             passer: Some(index),
@@ -201,6 +202,7 @@ impl<R: Rng> Scene<'_, R> {
         let seconds = flight_of_a_loft(metres);
         // It lands short of him and runs on: the speed that covers the ground in that time.
         let speed = metres / seconds + 0.5 * ROLLING_DRAG * seconds;
+        self.note_who_is_offside(index);
         self.set_travel(Travel::Rolling {
             velocity: along.unit().rotated(angle) * speed,
             passer: Some(index),
@@ -244,6 +246,7 @@ impl<R: Rng> Scene<'_, R> {
         let stray = along.length() * 0.1 * (1.0 - 1.1 * skill) * self.unsteadiness(index, along);
         let lands_at = to + Vec2::new(normal(self.rng) * stray, normal(self.rng) * stray);
         let lands_in = (lands_at - self.ball.at).length() / CROSS_SPEED;
+        self.note_who_is_offside(index);
         self.set_travel(Travel::InTheAir { lands_at, lands_in });
         self.stats.crosses += 1;
         self.mark_moment(MomentKind::Cross, index);
@@ -257,6 +260,7 @@ impl<R: Rng> Scene<'_, R> {
         let stray = along.length() * 0.1 * (1.0 - 1.1 * skill) * self.unsteadiness(index, along);
         let lands_at = to + Vec2::new(normal(self.rng) * stray, normal(self.rng) * stray);
         let lands_in = (lands_at - self.ball.at).length() / CROSS_SPEED;
+        self.note_who_is_offside(index);
         self.set_travel(Travel::InTheAir { lands_at, lands_in });
         self.stats.long_kicks += 1;
         self.mark_moment(MomentKind::LongKick, index);

@@ -37,6 +37,10 @@ pub struct Frame {
     pub breath: Vec<f64>,
     /// Who thinks for himself at this moment; the others keep the shape.
     pub involved: Vec<bool>,
+    /// How far up an attacker may stand.
+    pub offside_line: f64,
+    /// Who may not touch the ball: beyond the line when it was last played.
+    pub offside: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

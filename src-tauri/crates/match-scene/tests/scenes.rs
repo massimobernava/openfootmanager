@@ -607,3 +607,172 @@ fn a_side_kicks_long_to_forwards_who_win_headers() {
         "{short} -> {tall}"
     );
 }
+
+/// How fast, in metres a second, the four at the back move up while the ball goes back.
+fn stepping_up(back_four: f64) -> f64 {
+    let defence = changed(|player| {
+        if player.line == Line::Defence {
+            for attribute in [
+                Attribute::Positioning,
+                Attribute::Teamwork,
+                Attribute::Leadership,
+            ] {
+                player.attributes = player.attributes.with(attribute, back_four);
+            }
+        }
+    });
+    let side = even_side(70.0);
+    let (mut metres, mut seconds) = (0.0, 0.0);
+    for seed in 0..1_500 {
+        let scene = setup(&side, &defence, seed as usize);
+        let (_, recording) = play_recorded(&scene, &mut StdRng::seed_from_u64(seed));
+        for pair in recording.frames.windows(2) {
+            let going_back = pair[0].carrier.is_none() && pair[1].ball.x < pair[0].ball.x - 0.5;
+            if going_back && pair[0].ball.x < 85.0 {
+                // The deepest defenders come first after the attack's eleven.
+                metres += (11..15)
+                    .map(|player| pair[0].players[player].x - pair[1].players[player].x)
+                    .sum::<f64>()
+                    / 4.0;
+                seconds += pair[1].time - pair[0].time;
+            }
+        }
+    }
+    metres / seconds
+}
+
+/// Given back lines who play together and who do not,
+/// When the ball is played back,
+/// Then the first move up together and the others hardly do.
+#[test]
+fn a_back_line_steps_up_together_when_the_ball_goes_back() {
+    let (strangers, together) = (stepping_up(45.0), stepping_up(90.0));
+    assert!(
+        together > 1.0 && together > 1.3 * strangers,
+        "{strangers:.2} -> {together:.2} m/s"
+    );
+}
+
+/// Given many recorded attacks and counter-attacks,
+/// When the whistle goes for offside,
+/// Then the player was beyond the line when the ball was last played, wherever he is by now.
+#[test]
+fn offside_is_where_he_was_when_the_ball_was_played() {
+    let side = even_side(70.0);
+    let (mut whistles, mut onside_by_now) = (0, 0);
+    for seed in 0..3_000 {
+        let scene = if seed % 2 == 0 {
+            setup(&side, &side, seed as usize)
+        } else {
+            counter(&side, &side, won_at(seed as usize))
+        };
+        let (result, recording) = play_recorded(&scene, &mut StdRng::seed_from_u64(seed));
+        if result.outcome != Outcome::Offside {
+            continue;
+        }
+        whistles += 1;
+        let player = recording.moments[recording.moments.len() - 1].player;
+        // The frame before he was first noted: the ball was played within a tenth of a second of it.
+        let noted = recording
+            .frames
+            .iter()
+            .rev()
+            .take_while(|f| f.offside.contains(&player))
+            .count();
+        let played = &recording.frames[recording.frames.len() - 1 - noted];
+        assert!(
+            played.players[player].x > played.offside_line - 1.2,
+            "seed {seed}"
+        );
+        let whistle = &recording.frames[recording.frames.len() - 1];
+        assert!(whistle.offside.contains(&player), "seed {seed}");
+        onside_by_now += u32::from(whistle.players[player].x < whistle.offside_line);
+    }
+    assert!(whistles > 40, "only {whistles} whistles");
+    assert!(onside_by_now > 0, "nobody was back onside by the whistle");
+}
+
+/// Given a defence that holds a very high line,
+/// When an attack opens against it,
+/// Then no attacker is beyond it already.
+#[test]
+fn nobody_begins_an_attack_offside() {
+    let side = even_side(70.0);
+    for seed in 0..200 {
+        let mut scene = setup(&side, &side, seed as usize);
+        scene.defence.line_height = 12.0;
+        let (_, recording) = play_recorded(&scene, &mut StdRng::seed_from_u64(seed));
+        let opening = &recording.frames[0];
+        assert!(
+            opening.players[..10]
+                .iter()
+                .all(|at| at.x <= opening.offside_line),
+            "seed {seed}"
+        );
+    }
+}
+
+/// The share of attacks that end in offside when a side brings the ball up from the back.
+fn caught_offside(defence: &[Player], line_height: f64) -> f64 {
+    let plays = Tactics {
+        line_height,
+        ..Tactics::default()
+    };
+    moves_from_the_back(&even_side(70.0), defence, plays).share(Outcome::Offside)
+}
+
+/// Given a side whose back four read the game, play together and lead, told to hold a high line,
+/// When an ordinary attack comes up the pitch against it and against an ordinary defence,
+/// Then it catches far more men offside: it is the defence that makes the difference.
+#[test]
+fn a_high_line_that_plays_together_catches_men_offside() {
+    let together = changed(|player| {
+        if player.line == Line::Defence {
+            for attribute in [
+                Attribute::Positioning,
+                Attribute::Teamwork,
+                Attribute::Leadership,
+            ] {
+                player.attributes = player.attributes.with(attribute, 90.0);
+            }
+        }
+    });
+    let ordinary = caught_offside(&even_side(70.0), 0.0);
+    let high = caught_offside(&together, 9.0);
+    assert!(high > 2.0 * ordinary, "{ordinary:.4} -> {high:.4}");
+}
+
+/// Given forwards who read the game poorly and well,
+/// When one of them has been beyond the line for a second with a team-mate on the ball,
+/// Then more of the good ones are on their way back.
+#[test]
+fn positioning_brings_a_forward_back_onside() {
+    let on_his_way_back = |positioning: f64| {
+        let attack = changed(|player| {
+            player.attributes = player.attributes.with(Attribute::Positioning, positioning);
+        });
+        let defence = even_side(70.0);
+        let (mut back, mut beyond) = (0u32, 0u32);
+        for seed in 0..2_500 {
+            let scene = setup(&attack, &defence, seed as usize);
+            let (_, recording) = play_recorded(&scene, &mut StdRng::seed_from_u64(seed));
+            for forward in 0..3 {
+                let is_beyond = |f: &match_scene::record::Frame| {
+                    f.carrier.is_some_and(|carrier| carrier != forward)
+                        && f.players[forward].x > f.offside_line + 0.2
+                };
+                for frames in recording.frames.windows(12) {
+                    if frames[..11].iter().all(is_beyond) {
+                        beyond += 1;
+                        let (now, next) =
+                            (frames[10].players[forward], frames[11].players[forward]);
+                        back += u32::from(next.x < now.x - 0.05);
+                    }
+                }
+            }
+        }
+        f64::from(back) / f64::from(beyond)
+    };
+    let (poor, good) = (on_his_way_back(50.0), on_his_way_back(90.0));
+    assert!(good > poor + 0.08 && good > 0.6, "{poor:.2} -> {good:.2}");
+}

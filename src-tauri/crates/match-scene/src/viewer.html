@@ -55,13 +55,14 @@
 const EXAMPLES = /*EXAMPLES*/[];
 const TEXT = {
   en: { title:"Match scene prototype", scene:"Scene", speed:"Speed", play:"Play", pause:"Pause", moments:"What happened",
-    legend:"Worth is the chance of a goal, in percent; below zero, losing the ball there helps the others more than it is worth. In italics, what he did not notice. Green is his choice. Faint players only keep their shape until the play reaches them. The bar is how much breath a player has; the ring marks the captain.",
-    half:"Half of these scenes are as they come; the other half were picked because they end in a shot.",
+    legend:"Worth is the chance of a goal, in percent; below zero, losing the ball there helps the others more than it is worth. In italics, what he did not notice. Green is his choice. Faint players only keep their shape until the play reaches them. The bar is how much breath a player has; the ring marks the captain. The dashed line is the offside line; a red outline, with the ball on its way, marks who was beyond it when it was played.",
+    half:"Half of these scenes are as they come; the other half were picked because they end in a shot.", trapHalf:"Half of these scenes are as they come; the other half were picked because they end in offside.",
     counter:"Counter-attack", counterAbout:"The ball has just been won in the attack's own half and the other side is out of shape.",
     back:"From the back", backAbout:"The goalkeeper starts with the ball and the side spreads out to bring it up. The others wait for it in their own shape.",
     pressed:"Out of the press", pressedAbout:"The same, but the others go after the ball as far as the goalkeeper. GK, LCB, RCB and DM: passing 88, vision 86, composure 90. Watch when they play through it and when they kick long.",
     playmaker:"Playmaker", playmakerAbout:"LCM starts with the ball: passing 90, vision 91, shooting 80. Watch for the long ball and the ball into space.",
     crosses:"Down the wings", crossesAbout:"Two wide wingers who cross well, and ST: aerial 90, strength 86.",
+    trap:"Offside line", trapAbout:"The four defenders read the game and play together (positioning 90, teamwork 88, leadership 86). They step up when the ball cannot be played behind them.",
     highLine:"High line", highLineAbout:"The defence stands eleven metres further up. ST: pace 92, looking to run in behind.",
     press:"Pressing", pressAbout:"Two defenders go to the ball instead of one: less time for the man on it, more room elsewhere.",
     mismatch:"Strong against weak", mismatchAbout:"A side rated about 82 attacks one rated about 60.",
@@ -72,13 +73,14 @@ const TEXT = {
     k:{Pass:"passes",ThroughBall:"plays it into space",LoftedPass:"lifts it over the top",LongKick:"kicks it long",Cross:"crosses",Received:"controls it",Miscontrolled:"loses his touch",BeatHisMan:"rides the tackle",Tackled:"wins the tackle",Intercepted:"cuts it out",Cleared:"clears",HeaderWon:"wins the header",Shot:"shoots",Blocked:"blocks",Saved:"saves",Spilled:"spills it",Goal:"scores",OffTarget:"misses the target",Offside:"is offside",Foul:"commits a foul"},
     o:{Goal:"Goal",Saved:"Saved",OffTarget:"Off target",Tackled:"Tackled",Intercepted:"Intercepted",Cleared:"Cleared",Corner:"Corner",Offside:"Offside",Foul:"Foul",OutOfPlay:"Out of play",Recycled:"Turned back"} },
   it: { title:"Prototipo delle scene di gioco", scene:"Scena", speed:"Velocità", play:"Avvia", pause:"Pausa", moments:"Che cosa è successo",
-    legend:"Il valore è la probabilità di arrivare al gol, in percentuale; sotto zero, il rischio di perderla lì supera il vantaggio. In corsivo ciò che non ha notato. In verde la sua scelta. I giocatori sfumati tengono solo la posizione, finché il gioco non arriva da loro. La barretta è il fiato rimasto, l'anello indica il capitano.",
-    half:"Metà di queste scene sono prese a caso; l'altra metà è scelta perché finisce con un tiro.",
+    legend:"Il valore è la probabilità di arrivare al gol, in percentuale; sotto zero, il rischio di perderla lì supera il vantaggio. In corsivo ciò che non ha notato. In verde la sua scelta. I giocatori sfumati tengono solo la posizione, finché il gioco non arriva da loro. La barretta è il fiato rimasto, l'anello indica il capitano. La riga tratteggiata è la linea del fuorigioco; il bordo rosso, con la palla in viaggio, segna chi era oltre la linea quando è partita.",
+    half:"Metà di queste scene sono prese a caso; l'altra metà è scelta perché finisce con un tiro.", trapHalf:"Metà di queste scene sono prese a caso; l'altra metà è scelta perché finisce in fuorigioco.",
     counter:"Contropiede", counterAbout:"Palla appena recuperata nella propria metà campo, avversari sbilanciati.",
     back:"Costruzione dal basso", backAbout:"Parte il portiere con la palla e la squadra si allarga per portarla avanti. Gli avversari aspettano schierati.",
     pressed:"Uscita dal pressing", pressedAbout:"Come sopra, ma gli avversari vanno a prendere la palla fino al portiere. GK, LCB, RCB e DM: passaggio 88, visione 86, freddezza 90. Guarda quando ne escono palla a terra e quando lanciano lungo.",
     playmaker:"Regista", playmakerAbout:"Parte LCM con la palla: passaggio 90, visione 91, tiro 80. Guarda i lanci e le palle in profondità.",
     crosses:"Gioco sulle fasce", crossesAbout:"Due ali larghe che crossano bene, e ST: gioco aereo 90, forza 86.",
+    trap:"Linea del fuorigioco", trapAbout:"I quattro difensori leggono il gioco e si muovono insieme (posizionamento 90, gioco di squadra 88, leadership 86). Salgono quando la palla non può essere giocata alle loro spalle.",
     highLine:"Difesa alta", highLineAbout:"La difesa sta undici metri più avanti. ST: velocità 92, cerca lo spazio alle spalle.",
     press:"Pressing", pressAbout:"Due difensori vanno sulla palla invece di uno: meno tempo per chi ce l'ha, più spazio altrove.",
     mismatch:"Forte contro debole", mismatchAbout:"Una squadra da circa 82 attacca una da circa 60.",
@@ -109,7 +111,7 @@ function el(tag, text, className) { const n = document.createElement(tag); n.tex
 function choose(index) {
   example = index;
   [...$("examples").children].forEach((b, i) => b.setAttribute("aria-pressed", i === index));
-  $("about").textContent = `${T[EXAMPLES[index].title + "About"]} ${T.half}`;
+  $("about").textContent = `${T[EXAMPLES[index].title + "About"]} ${T[EXAMPLES[index].title + "Half"] ?? T.half}`;
   $("scene").replaceChildren(...EXAMPLES[index].scenes.map((s, i) => { const o = el("option", `${i + 1} · ${T.o[s.outcome]}`); o.value = i; return o; }));
   open(0);
 }
@@ -166,6 +168,7 @@ function draw() {
     w.seen.filter((o) => o !== w.chosen).forEach((o) => line(from, o.at, "rgba(255,255,255,.7)", 2, []));
     line(from, w.chosen.at, "#7ee787", 6, []);
   }
+  const offside = now.frame.offside_line; line({ x: offside, y: 0 }, { x: offside, y: 68 }, "rgba(255,210,63,.8)", 2, [10, 8]);
   now.players.forEach((p, i) => {
     const side = scene.players[i].side, [x, y] = at(p);
     pen.fillStyle = { attack: "#ffd23f", defence: "#6fb7ff", goalkeeper: "#ff8fa3" }[side];
@@ -173,6 +176,7 @@ function draw() {
     pen.globalAlpha = side === "goalkeeper" || now.frame.involved[i] ? 1 : 0.55;
     pen.beginPath(); side === "attack" ? pen.arc(x, y, 14, 0, 7) : pen.rect(x - 12, y - 12, 24, 24); pen.fill();
     pen.globalAlpha = 1;
+    if (now.frame.offside.includes(i)) { pen.strokeStyle = "#ff3b3b"; pen.lineWidth = 5; pen.stroke(); }
     if (i === carrier) { pen.strokeStyle = "#fff"; pen.lineWidth = 4; pen.stroke(); }
     pen.fillStyle = "#10202c"; pen.font = "bold 11px system-ui"; pen.textAlign = "center"; pen.fillText(scene.players[i].name, x, y + 4);
     const speed = now.frame.speeds[i] * 3.6;

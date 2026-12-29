@@ -2,9 +2,9 @@
 //! play can be watched where it matters.
 
 use match_scene::model::{Attribute, Line, Player, Role, Setup, Tactics};
-use match_scene::play_recorded;
 use match_scene::record::Recording;
 use match_scene::squads::{counter, even_side, from_the_back, high_press, setup, won_at};
+use match_scene::{play_recorded, Outcome, SceneResult};
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 use serde::Serialize;
@@ -20,10 +20,11 @@ pub struct Example {
 const CHARACTER: f64 = 11.0;
 
 pub fn all(scenes: u32, seed: u64) -> Vec<Example> {
-    let example = |title, situation: fn(usize, &mut StdRng) -> Setup| Example {
+    let ending_in = |title, end: End, situation: Situation| Example {
         title,
-        scenes: recorded(scenes, seed, situation),
+        scenes: recorded(scenes, seed, end, situation),
     };
+    let example = |title, situation| ending_in(title, |result| result.stats.shots > 0, situation);
     vec![
         example("counter", |index, rng| {
             counter(&side(70.0, rng), &side(70.0, rng), won_at(index))
@@ -67,6 +68,23 @@ pub fn all(scenes: u32, seed: u64) -> Vec<Example> {
                 ..setup(&attack, &side(70.0, rng), LEFT_MIDFIELDER + index % 3)
             }
         }),
+        ending_in(
+            "trap",
+            |result| result.outcome == Outcome::Offside,
+            |index, rng| {
+                let mut defence = side(70.0, rng);
+                for name in ["LB", "LCB", "RCB", "RB"] {
+                    rate(&mut defence, name, Role::STANDARD, &TOGETHER);
+                }
+                Setup {
+                    defence: Tactics {
+                        line_height: 5.0,
+                        ..Tactics::default()
+                    },
+                    ..setup(&side(70.0, rng), &defence, index)
+                }
+            },
+        ),
         example("press", |index, rng| Setup {
             defence: Tactics {
                 pressers: 2,
@@ -99,6 +117,10 @@ const LEFT_WINGER: usize = 0;
 const RIGHT_WINGER: usize = 2;
 const LEFT_MIDFIELDER: usize = 3;
 
+/// What the second half of an example's scenes have in common.
+type End = fn(&SceneResult) -> bool;
+type Situation = fn(usize, &mut StdRng) -> Setup;
+
 type Ratings = [(Attribute, f64); 3];
 const PLAYMAKER: Ratings = [
     (Attribute::Passing, 90.0),
@@ -125,15 +147,20 @@ const SPRINTER: Ratings = [
     (Attribute::Positioning, 84.0),
     (Attribute::Shooting, 82.0),
 ];
+const TOGETHER: Ratings = [
+    (Attribute::Positioning, 90.0),
+    (Attribute::Teamwork, 88.0),
+    (Attribute::Leadership, 86.0),
+];
 const DRIBBLER: Ratings = [
     (Attribute::Agility, 90.0),
     (Attribute::Dribbling, 90.0),
     (Attribute::Teamwork, 45.0),
 ];
 
-/// Half of the scenes as they come, and half the next that end in a shot, because most attacks break
-/// down before one.
-fn recorded(scenes: u32, seed: u64, situation: fn(usize, &mut StdRng) -> Setup) -> Vec<Recording> {
+/// Half of the scenes as they come, and half the next that end as asked, because most attacks
+/// break down before anything happens.
+fn recorded(scenes: u32, seed: u64, end: End, situation: Situation) -> Vec<Recording> {
     let as_they_come = scenes / 2;
     let mut played = (0u32..).map(|scene| {
         let mut rng = StdRng::seed_from_u64(seed.wrapping_add(u64::from(scene)));
@@ -142,9 +169,9 @@ fn recorded(scenes: u32, seed: u64, situation: fn(usize, &mut StdRng) -> Setup) 
     });
     let first = played.by_ref().take(as_they_come as usize);
     let mut recorded: Vec<Recording> = first.map(|(_, recording)| recording).collect();
-    let with_a_shot = played.filter(|(result, _)| result.stats.shots > 0);
+    let ending_so = played.filter(|(result, _)| end(result));
     recorded.extend(
-        with_a_shot
+        ending_so
             .take((scenes - as_they_come) as usize)
             .map(|(_, recording)| recording),
     );
