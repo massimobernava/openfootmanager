@@ -241,8 +241,12 @@ impl<R: Rng> Scene<'_, R> {
     }
 
     pub(crate) fn cross(&mut self, index: usize, to: Vec2) {
+        self.cross_as_well_as(self.agents[index].skills.passing, index, to);
+    }
+
+    /// A cross by one who is as good at this kind of it as `skill`.
+    pub(crate) fn cross_as_well_as(&mut self, skill: f64, index: usize, to: Vec2) {
         let along = to - self.ball.at;
-        let skill = self.agents[index].skills.passing;
         let stray = along.length() * 0.1 * (1.0 - 1.1 * skill) * self.unsteadiness(index, along);
         let lands_at = to + Vec2::new(normal(self.rng) * stray, normal(self.rng) * stray);
         let lands_in = (lands_at - self.ball.at).length() / CROSS_SPEED;

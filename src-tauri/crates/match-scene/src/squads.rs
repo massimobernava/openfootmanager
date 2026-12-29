@@ -2,6 +2,7 @@
 
 use crate::math::Vec2;
 use crate::model::{outfield, Attributes, Foot, Line, Opening, Player, Role, Setup, Tactics};
+use crate::set_piece::best_taker;
 use crate::shape::share_the_flanks;
 
 /// Outfield players a side who think for themselves at a time, unless told otherwise.
@@ -27,6 +28,7 @@ pub fn even_side(rating: f64) -> Vec<Player> {
     FOUR_THREE_THREE
         .iter()
         .map(|(name, line, lane, role)| Player {
+            id: (*name).to_string(),
             name: (*name).to_string(),
             label: (*name).to_string(),
             line: *line,
@@ -36,6 +38,8 @@ pub fn even_side(rating: f64) -> Vec<Player> {
             condition: 100.0,
             breath: 100.0,
             captain: *name == "DM",
+            booked: false,
+            injury_risk: 1.0,
             foot: Foot::Both,
             role: *role,
         })
@@ -80,6 +84,13 @@ pub fn in_midfield(attack: &[Player], defence: &[Player], at: Vec2) -> Setup {
         opening: Opening::InMidfield { at },
         ..setup(attack, defence, 0)
     }
+}
+
+/// One side taking a set piece, whoever is best at it on the ball.
+pub fn set_piece(attack: &[Player], defence: &[Player], opening: Opening) -> Setup {
+    let mut setup = setup(attack, defence, 0);
+    setup.carrier = best_taker(&setup.attackers, opening);
+    Setup { opening, ..setup }
 }
 
 /// One side starting from its goalkeeper's feet, the other set up as `defence_plays`.

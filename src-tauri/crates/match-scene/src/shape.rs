@@ -88,7 +88,10 @@ const ENTRY_OF_A_KEEPER: f64 = 14.0;
 /// Where a player is as the scene opens.
 pub(crate) fn opening(player: &Player, side: Side, tactics: &Tactics, opening: Opening) -> Vec2 {
     match opening {
-        Opening::Settled => settled(player, side, tactics),
+        // Whoever a set piece wants elsewhere is sent there by it.
+        Opening::Settled | Opening::Corner { .. } | Opening::FreeKick { .. } | Opening::Penalty => {
+            settled(player, side, tactics)
+        }
         Opening::Turnover { at } => match side {
             Side::Attack => just_won_it(player, at, tactics),
             Side::Defence => just_lost_it(player, at, tactics),

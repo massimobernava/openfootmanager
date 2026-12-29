@@ -11,10 +11,14 @@ use crate::value::{shot_quality, GOAL_HALF_WIDTH};
 const CROSSBAR: f64 = 2.44;
 
 /// How a ball is struck at goal: a header is slower and strays more, on another attribute.
-struct Strike {
-    speed: f64,
+pub(crate) struct Strike {
+    pub speed: f64,
     /// Metres it strays for each metre it travels.
-    stray: f64,
+    pub stray: f64,
+    /// How likely a man in the way is to stop it, against a shot along the ground.
+    pub blocked: f64,
+    /// Seconds the goalkeeper loses with men between him and the ball.
+    pub hidden: f64,
 }
 
 impl<R: Rng> Scene<'_, R> {
@@ -37,6 +41,8 @@ impl<R: Rng> Scene<'_, R> {
         let strike = Strike {
             speed: 23.0 + 7.0 * skill,
             stray: 0.215 * (-1.5 * skill).exp() * time_to_aim * self.unsteadiness(index, towards),
+            blocked: 1.0,
+            hidden: 0.0,
         };
         self.strike(index, strike)
     }
@@ -46,11 +52,14 @@ impl<R: Rng> Scene<'_, R> {
         let strike = Strike {
             speed: 14.0 + 2.0 * skills.strength,
             stray: 0.19 * (1.0 - 0.6 * skills.aerial - 0.3 * skills.shooting),
+            // It goes off his head above theirs.
+            blocked: 0.35,
+            hidden: 0.0,
         };
         self.strike(index, strike)
     }
 
-    fn strike(&mut self, index: usize, strike: Strike) -> Option<Outcome> {
+    pub(crate) fn strike(&mut self, index: usize, strike: Strike) -> Option<Outcome> {
         let from = self.ball.at;
         self.note_who_is_offside(index);
         self.stats.shots += 1;
@@ -60,7 +69,7 @@ impl<R: Rng> Scene<'_, R> {
         self.mark_moment(MomentKind::Shot, index);
         let blockers: Vec<(usize, f64)> = self
             .shot_blockers(from)
-            .map(|(blocker, a)| (blocker, 0.4 + 0.12 * a.skills.defending))
+            .map(|(blocker, a)| (blocker, strike.blocked * (0.4 + 0.12 * a.skills.defending)))
             .collect();
         for (blocker, blocks) in blockers {
             if chance(self.rng, blocks) {
@@ -85,14 +94,14 @@ impl<R: Rng> Scene<'_, R> {
             return Some(Outcome::OffTarget);
         }
         self.stats.on_target += 1;
-        if self.saves(keeper, from, to, strike.speed) {
+        if self.saves(keeper, from, to, &strike) {
             return self.save(keeper, to);
         }
         self.mark_moment(MomentKind::Goal, index);
         Some(Outcome::Goal)
     }
 
-    fn block(&mut self, blocker: usize) -> Option<Outcome> {
+    pub(crate) fn block(&mut self, blocker: usize) -> Option<Outcome> {
         self.stats.blocked += 1;
         self.mark_moment(MomentKind::Blocked, blocker);
         if chance(self.rng, 0.35) {
@@ -104,19 +113,19 @@ impl<R: Rng> Scene<'_, R> {
         None
     }
 
-    fn goalkeeper(&self) -> usize {
+    pub(crate) fn goalkeeper(&self) -> usize {
         // `Scene::new` puts him last.
         self.agents.len() - 1
     }
 
     /// Whether he gets to it: how far the ball passes from him against how far he can throw
     /// himself in the time it takes, once he has seen it.
-    fn saves(&mut self, keeper: usize, from: Vec2, to: Vec2, speed: f64) -> bool {
+    fn saves(&mut self, keeper: usize, from: Vec2, to: Vec2, strike: &Strike) -> bool {
         let agent = &self.agents[keeper];
         let passes = closest_on_segment(from, to, agent.at);
         let away = passes.distance(agent.at);
-        let seconds = from.distance(passes) / speed;
-        let sees_it = 0.2 - 0.12 * agent.skills.reflexes;
+        let seconds = from.distance(passes) / strike.speed;
+        let sees_it = strike.hidden + 0.2 - 0.12 * agent.skills.reflexes;
         let dives = 5.0 + 0.7 * agent.skills.agility + 0.9 * agent.skills.reflexes;
         // Being in the right place and set for it counts for as much as the dive: it is what a good
         // goalkeeper takes back from a good finisher, so that the same two do alike in any league.
@@ -125,7 +134,7 @@ impl<R: Rng> Scene<'_, R> {
         chance(self.rng, logistic((reach - away) * 2.6).min(0.96))
     }
 
-    fn save(&mut self, keeper: usize, to: Vec2) -> Option<Outcome> {
+    pub(crate) fn save(&mut self, keeper: usize, to: Vec2) -> Option<Outcome> {
         self.mark_moment(MomentKind::Saved, keeper);
         let holds = 0.58 + 0.5 * self.agents[keeper].skills.handling;
         if chance(self.rng, holds) {

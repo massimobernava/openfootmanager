@@ -8,9 +8,9 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 use match_scene::duel::{goals_at_level, Duel};
 use match_scene::lab::{rate, run, with_attribute, Totals, Whose};
-use match_scene::model::{Attribute, Setup, Tactics};
+use match_scene::model::{Attribute, Opening, Setup, Tactics};
 use match_scene::squads::{
-    counter, even_side, from_the_back, high_press, in_midfield, setup, won_at,
+    counter, even_side, from_the_back, high_press, in_midfield, set_piece, setup, won_at,
 };
 use match_scene::{Outcome, Vec2};
 
@@ -266,6 +266,28 @@ fn report_dials(scenes: u32) {
     );
 }
 
+const SET_PIECES: [(&str, Opening); 4] = [
+    (
+        "CORNERS",
+        Opening::Corner {
+            from_the_left: true,
+        },
+    ),
+    (
+        "FREE KICKS, 22 metres out",
+        Opening::FreeKick {
+            at: Vec2::new(83.0, 34.0),
+        },
+    ),
+    (
+        "FREE KICKS, out wide",
+        Opening::FreeKick {
+            at: Vec2::new(86.0, 9.0),
+        },
+    ),
+    ("PENALTIES", Opening::Penalty),
+];
+
 fn report_openings(scenes: u32) {
     let side = even_side(70.0);
     println!("SETTLED");
@@ -284,6 +306,10 @@ fn report_openings(scenes: u32) {
         totals.each(f64::from(totals.sum.reached_final_third)) * 100.0,
         totals.each(f64::from(totals.sum.reached_the_box)) * 100.0
     );
+    for (name, opening) in SET_PIECES {
+        println!("\n{name}");
+        describe(&run(scenes, 1, |_| set_piece(&side, &side, opening)));
+    }
     for (name, plays) in [
         ("waiting", Tactics::default()),
         ("pressing high", high_press()),

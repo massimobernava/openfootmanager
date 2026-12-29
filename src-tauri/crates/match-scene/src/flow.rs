@@ -3,8 +3,10 @@
 
 use rand::Rng;
 
+use crate::discipline::in_the_area;
 use crate::math::{chance, normal, Vec2};
 use crate::model::{Opening, PITCH_LENGTH, PITCH_WIDTH};
+use crate::set_piece::WITHIN_REACH;
 use crate::shape::ENTRY;
 use crate::sim::{Outcome, SceneResult};
 
@@ -15,7 +17,9 @@ pub enum Start {
     GoalKick,
     /// The goalkeeper has it in his hands.
     InHisHands,
-    Corner,
+    Corner {
+        from_the_left: bool,
+    },
     FreeKick {
         at: Vec2,
     },
@@ -34,23 +38,17 @@ pub enum Start {
 }
 
 impl Start {
-    /// The scene it is played as with everybody back in place. Set pieces have none of their own yet:
-    /// a corner is an attack like another.
+    /// The scene it is played as with everybody back in place. A throw-in is an attack like another.
     pub fn in_place(self) -> Opening {
-        let from = |at: Vec2| {
-            if at.x > ENTRY - 4.0 {
-                Opening::Settled
-            } else {
-                Opening::InMidfield { at }
-            }
-        };
         match self {
             Start::KickOff => Opening::InMidfield {
                 at: Vec2::new(PITCH_LENGTH / 2.0 - 4.0, PITCH_WIDTH / 2.0),
             },
             Start::GoalKick | Start::InHisHands => Opening::FromTheBack,
-            Start::Corner | Start::Penalty => Opening::Settled,
-            Start::FreeKick { at } => from(at),
+            Start::Corner { from_the_left } => Opening::Corner { from_the_left },
+            Start::Penalty => Opening::Penalty,
+            Start::FreeKick { at } if at.x >= WITHIN_REACH => Opening::FreeKick { at },
+            Start::FreeKick { at } => Opening::InMidfield { at },
             // While the others get back, the ball goes back too.
             Start::Won { at } => Opening::InMidfield {
                 at: Vec2::new((at.x - 6.0).clamp(8.0, ENTRY - 10.0), at.y),
@@ -70,7 +68,7 @@ impl Start {
             Start::KickOff
             | Start::GoalKick
             | Start::InHisHands
-            | Start::Corner
+            | Start::Corner { .. }
             | Start::FreeKick { .. }
             | Start::Penalty
             | Start::ThrowIn { .. } => 0.0,
@@ -80,13 +78,13 @@ impl Start {
     /// Seconds until the ball is in play again, set so that it is in play for a little under an hour.
     pub fn stoppage(self) -> f64 {
         match self {
-            Start::KickOff => 60.0,
-            Start::GoalKick => 32.0,
+            Start::KickOff => 55.0,
+            Start::GoalKick => 27.0,
             Start::InHisHands => 9.0,
-            Start::Corner => 36.0,
-            Start::FreeKick { .. } => 36.0,
+            Start::Corner { .. } => 32.0,
+            Start::FreeKick { .. } => 25.0,
             Start::Penalty => 90.0,
-            Start::ThrowIn { .. } => 21.0,
+            Start::ThrowIn { .. } => 16.0,
             Start::Won { .. } | Start::Kept { .. } => 0.0,
         }
     }
@@ -119,22 +117,35 @@ pub fn what_follows(result: &SceneResult, rng: &mut impl Rng) -> Next {
         same_side: true,
         start,
     };
+    let corner = Start::Corner {
+        from_the_left: at.y < PITCH_WIDTH / 2.0,
+    };
+    let gave_it_away = matches!(
+        result.outcome,
+        Outcome::Tackled | Outcome::Intercepted | Outcome::Cleared
+    );
+    if gave_it_away {
+        // A leg put in near the line sends it over as often as it keeps it in.
+        if at.x > PITCH_LENGTH - 12.0 && chance(rng, 0.13) {
+            return again(corner);
+        }
+        if (at.y - PITCH_WIDTH / 2.0).abs() > PITCH_WIDTH / 2.0 - 6.0 && chance(rng, 0.35) {
+            return again(Start::ThrowIn { at });
+        }
+    }
     match result.outcome {
         Outcome::Goal => theirs(Start::KickOff),
-        Outcome::Saved => theirs(Start::InHisHands),
+        Outcome::Saved | Outcome::Claimed => theirs(Start::InHisHands),
         Outcome::OffTarget => theirs(Start::GoalKick),
-        Outcome::Corner => again(Start::Corner),
+        Outcome::Corner => again(corner),
         Outcome::Offside => theirs(Start::FreeKick {
             at: turned_round(at),
         }),
-        Outcome::Foul => {
-            let in_the_box = at.x > PITCH_LENGTH - 16.5 && (at.y - PITCH_WIDTH / 2.0).abs() < 20.15;
-            again(if in_the_box {
-                Start::Penalty
-            } else {
-                Start::FreeKick { at }
-            })
-        }
+        Outcome::Foul => again(if in_the_area(at) {
+            Start::Penalty
+        } else {
+            Start::FreeKick { at }
+        }),
         Outcome::OutOfPlay if result.ended_at.x >= PITCH_LENGTH => theirs(Start::GoalKick),
         Outcome::OutOfPlay => theirs(Start::ThrowIn {
             at: turned_round(at),
@@ -172,6 +183,8 @@ mod tests {
     fn after(outcome: Outcome, x: f64, y: f64) -> Next {
         let result = SceneResult {
             outcome,
+            foul: None,
+            hurt: None,
             ended_at: Vec2::new(x, y),
             stats: SceneStats::default(),
         };

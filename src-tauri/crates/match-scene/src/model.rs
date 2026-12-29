@@ -258,6 +258,8 @@ impl Role {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Player {
+    /// What tells him from another of the same name.
+    pub id: String,
     pub name: String,
     /// His place in the side in two or three letters, for the viewer.
     pub label: String,
@@ -273,6 +275,10 @@ pub struct Player {
     /// How far he has got his wind back from the last thing he did, 0 to 100.
     pub breath: f64,
     pub captain: bool,
+    /// He has a yellow card already.
+    pub booked: bool,
+    /// How much likelier than another he is to get hurt.
+    pub injury_risk: f64,
     pub foot: Foot,
     pub role: Role,
 }
@@ -372,12 +378,38 @@ pub enum Opening {
     /// The ball arrives in the final third, both sides in their shape.
     Settled,
     /// The attack has just won the ball at `at`, and the other side is caught in its own attack.
-    Turnover { at: Vec2 },
+    Turnover {
+        at: Vec2,
+    },
     /// The attack's goalkeeper has the ball at his feet in front of his goal, everybody in place.
     FromTheBack,
     /// The attack has the ball at `at`, short of the final third, both sides in their shape: it still
     /// has the midfield to get through.
-    InMidfield { at: Vec2 },
+    InMidfield {
+        at: Vec2,
+    },
+    /// A corner kick, from the attack's left or its right.
+    Corner {
+        from_the_left: bool,
+    },
+    /// A free kick at `at`, near enough to shoot from or to put into the box.
+    FreeKick {
+        at: Vec2,
+    },
+    Penalty,
+}
+
+impl Opening {
+    /// Whether it starts with a kick at a ball that lies still, the others already in place for it.
+    pub fn is_a_set_piece(self) -> bool {
+        match self {
+            Opening::Corner { .. } | Opening::FreeKick { .. } | Opening::Penalty => true,
+            Opening::Settled
+            | Opening::Turnover { .. }
+            | Opening::FromTheBack
+            | Opening::InMidfield { .. } => false,
+        }
+    }
 }
 
 /// Two whole sides and how the scene begins.
@@ -390,7 +422,8 @@ pub struct Setup {
     pub defenders: Vec<Player>,
     pub goalkeeper: Player,
     pub opening: Opening,
-    /// Index into `attackers` of the player on the ball in a settled attack. After a turnover it is
+    /// Index into `attackers` of the player on the ball in a settled attack, or of the man who takes
+    /// a set piece. After a turnover it is
     /// whoever is nearest to where it was won, in midfield too, and from the back the goalkeeper.
     pub carrier: usize,
     /// How many outfield players a side think for themselves at a time; the others keep the shape.

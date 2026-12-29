@@ -283,10 +283,27 @@ impl<R: Rng> Scene<'_, R> {
             self.chase(index);
             return;
         }
+        if let Travel::InTheAir { lands_at, lands_in } = self.ball.travel {
+            if self.comes_for_it(index, lands_at, lands_in) {
+                let agent = &mut self.agents[index];
+                agent.target = lands_at;
+                agent.urgency = 1.0;
+                return;
+            }
+        }
         let target = goalkeepers_spot(ball) + self.misplaced(index, 0.8);
         let agent = &mut self.agents[index];
         agent.target = target;
         agent.urgency = 0.8;
+    }
+
+    /// Whether a goalkeeper leaves his line for a cross: near his goal, in time to get there, and
+    /// further out the better he is in the air and the better he reads it.
+    fn comes_for_it(&self, index: usize, lands_at: Vec2, lands_in: f64) -> bool {
+        let agent = &self.agents[index];
+        let his = 7.0 + 4.0 * agent.skills.aerial + 3.0 * agent.skills.positioning;
+        let gets_there = (agent.at.distance(lands_at) - 1.5) / 5.5 < lands_in;
+        lands_at.distance(GOAL) < his && gets_there
     }
 
     fn is_first_to_the_ball(&self, index: usize) -> bool {

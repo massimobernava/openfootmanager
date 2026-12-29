@@ -28,11 +28,11 @@ const AS_FAR_AS_A_KEEPER_GOES: f64 = 13.0;
 const THEY_PUNISH_IT: f64 = 0.7;
 
 #[derive(Clone, Copy)]
-struct Play {
+pub(crate) struct Play {
     kind: OptionKind,
-    at: Vec2,
+    pub at: Vec2,
     mate: Option<usize>,
-    worth: f64,
+    pub worth: f64,
     /// The same going by whom he takes to be onside, before he misjudges anything else.
     seems: f64,
     /// The chance the ball is still the attack's after it, for a pass.
@@ -51,7 +51,7 @@ impl Play {
         }
     }
 
-    fn to(mate: usize, kind: OptionKind, at: Vec2, worth: f64, arrives: f64) -> Self {
+    pub(crate) fn to(mate: usize, kind: OptionKind, at: Vec2, worth: f64, arrives: f64) -> Self {
         Self {
             mate: Some(mate),
             arrives,
@@ -509,7 +509,7 @@ impl<R: Rng> Scene<'_, R> {
         None
     }
 
-    fn record_choice(
+    pub(crate) fn record_choice(
         &mut self,
         player: usize,
         seen: &[Play],

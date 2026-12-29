@@ -439,7 +439,20 @@ Offside is judged where everybody stood when the ball was played, and whistled w
 Passers and runners go by where the line was a moment before, so they get it wrong; a forward who
 reads the game sees sooner that he is beyond it, and runs back. The best leader of the back four calls
 the line up when the ball cannot be played behind it, and more often the higher it is told to stand;
-positioning and teamwork are whether the others go with him. A foul ends the scene: there are no cards, injuries or set pieces in it yet.
+positioning and teamwork are whether the others go with him.
+
+**Set pieces** (`set_piece.rs`) are scenes of their own. At a corner, or a free kick near the box, the
+best in the air go up, the best in the air mark them, and the taker picks near post, middle or far post
+by where the others are short. His side knows where the ball is meant to go, the more so the more it plays
+together. In front of goal he may shoot over the wall instead. At a penalty the taker picks a side and the
+goalkeeper guesses one. The others wait for the rebound: once the ball is kicked the scene goes on like
+any other. A throw-in, and a free kick far from goal, start an ordinary attack.
+
+**Fouls** (`discipline.rs`) come from tackles that are late, more often from aggressive men and to stop a
+break, seldom in one's own area or from a man already booked. They may cost a yellow card, a second one,
+or a red one for whoever brings down a man with only the goalkeeper to beat. Men get hurt when brought
+down, and now and then running on tired legs (`Player::injury_risk` is the game's).
+
 Each player notices, chooses, moves, executes and contests, and each attribute acts at its own step.
 A pass draws on more than passing: a through ball on vision too, a long one over the top on vision
 and shooting, a first-time one on composure. Sprinting costs breath, and a player short of it sees
@@ -456,7 +469,8 @@ From `src-tauri/`:
 - `cargo run --release -p match-scene -- dials` turns one tactical dial at a time and shows what it buys
   and what it costs.
 - `cargo run --release -p match-scene -- duels` plays one moment on its own (alone with the goalkeeper,
-  taking a man on, in the air, a pass to a marked man) with only the two men's ratings changing, and
+  taking a man on, in the air, a pass to a marked man, a penalty, a free kick, a corner) with only the
+  ratings of the men in it changing, and
   checks that sides of any level score alike against their own like.
 - `cargo run --release -p sim-bench -- --scene-ab -n 2500` plays the zone engine's attacks again as
   scenes and compares cost, results by strength, scorelines and season tables.
@@ -472,8 +486,9 @@ From `src-tauri/`:
 
 In both a match is a chain of scenes: each starts where the last one ended (`flow.rs`), so possession,
 the number of attacks, corners, fouls and penalties come out of the play. The scenes keep the score and
-the managers see it. The zone engine still runs beside them for tiredness, substitutions, cards and
-injuries. A corner, a free kick and a throw-in start an ordinary attack, and a penalty is a fixed chance.
+the managers see it. A man sent off is gone from the next scene on; one who is hurt is replaced while his
+side has substitutions left. The zone engine still runs beside them for tiredness and substitutions, and
+its own cards and injuries are left out of the scenes.
 
 Every scene has a rating from 0 to 100 (`highlight.rs`): how near it came to a goal, and in a match a
 little more when it is late and close. `Detail` names the least rating for each level of what to watch,
@@ -503,7 +518,7 @@ unless his role keeps him wide (`shape.rs`).
 
 `--scene-ab` is what the scene's constants were set against. It replays every attack as a settled one,
 with neutral tactics: counter-attacks and styles are not in that comparison. Not modelled yet:
-set pieces and traits.
+players' traits, throw-ins as such, and fouls by the side on the ball.
 
 ---
 

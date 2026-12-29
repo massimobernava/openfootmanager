@@ -6,6 +6,7 @@
 
 use serde::Serialize;
 
+use crate::discipline::Card;
 use crate::sim::{Outcome, SceneResult};
 
 /// How much a viewer asks to see. Each takes in the ones before it.
@@ -47,6 +48,19 @@ pub fn levels() -> Vec<(Detail, u8)> {
         .collect()
 }
 
+/// What a match is remembered by is worth this much however it ends and whatever the score: a penalty
+/// or a sending-off nearly as much as a goal, a man carried off as much as a chance.
+fn at_least(result: &SceneResult) -> u8 {
+    let card = result.foul.and_then(|foul| foul.card);
+    if result.stats.penalties > 0 || card.is_some_and(Card::sends_off) {
+        88
+    } else if result.hurt.is_some() {
+        Detail::Chances.from()
+    } else {
+        0
+    }
+}
+
 /// What a scene is worth on its own.
 pub fn rating(result: &SceneResult) -> u8 {
     if result.outcome == Outcome::Goal {
@@ -78,7 +92,7 @@ pub fn rating(result: &SceneResult) -> u8 {
         0.0
     };
     // 100 is a goal and nothing else.
-    (danger + made_of_it).round().clamp(0.0, 99.0) as u8
+    ((danger + made_of_it).round().clamp(0.0, 99.0) as u8).max(at_least(result))
 }
 
 /// What the state of the match adds to it: a chance to level at the end is watched by everybody, one
@@ -99,14 +113,14 @@ pub fn rating_in_a_match(result: &SceneResult, minute: u8, ahead_by: i64) -> u8 
     if alone == 100 {
         return alone;
     }
-    (f64::from(alone) * drama(minute, ahead_by))
-        .round()
-        .min(99.0) as u8
+    let in_the_match = (f64::from(alone) * drama(minute, ahead_by)).round();
+    (in_the_match.min(99.0) as u8).max(at_least(result))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::discipline::Foul;
     use crate::math::Vec2;
     use crate::sim::SceneStats;
 
@@ -115,6 +129,8 @@ mod tests {
         change(&mut stats);
         SceneResult {
             outcome,
+            foul: None,
+            hurt: None,
             ended_at: Vec2::default(),
             stats,
         }
@@ -142,6 +158,26 @@ mod tests {
         assert!((Detail::BigChances.from()..100).contains(&great_save));
         assert!((Detail::Promising.from()..Detail::Chances.from()).contains(&wild));
         assert!(cut_out < Detail::Promising.from());
+    }
+
+    /// Given a penalty saved, a sending-off in midfield and a man hurt there,
+    /// When each is rated,
+    /// Then the first two are for everybody who asks for more than the goals, the third for whoever
+    /// wants the chances.
+    #[test]
+    fn a_penalty_and_a_sending_off_are_never_left_out() {
+        let penalty = scene(Outcome::Saved, |stats| stats.penalties = 1);
+        let mut red = scene(Outcome::Foul, |_| {});
+        red.foul = Some(Foul {
+            by: 12,
+            on: 3,
+            card: Some(Card::Red),
+        });
+        let mut hurt = scene(Outcome::Tackled, |_| {});
+        hurt.hurt = Some(3);
+        assert!(rating_in_a_match(&penalty, 20, 4) >= Detail::BigChances.from());
+        assert!(rating_in_a_match(&red, 20, 4) >= Detail::BigChances.from());
+        assert_eq!(rating(&hurt), Detail::Chances.from());
     }
 
     /// Given the same chance,

@@ -4,6 +4,7 @@ use rand::Rng;
 use serde::Serialize;
 
 use crate::ball::Ball;
+use crate::discipline::Foul;
 use crate::math::{normal, rounded, Vec2};
 use crate::model::{
     Attributes, Foot, Line, Opening, Player, Role, Setup, Tactics, GOAL, PITCH_LENGTH,
@@ -26,6 +27,8 @@ pub enum Outcome {
     Tackled,
     Intercepted,
     Cleared,
+    /// The goalkeeper has come for it and has it in his hands.
+    Claimed,
     Corner,
     Offside,
     Foul,
@@ -76,11 +79,16 @@ pub struct SceneStats {
     pub lost_at_the_back: u32,
     /// Kicks upfield for a header.
     pub long_kicks: u32,
+    pub penalties: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SceneResult {
     pub outcome: Outcome,
+    /// The foul it ended with, if it did.
+    pub foul: Option<Foul>,
+    /// Who cannot go on, by his place in `Setup::everybody`.
+    pub hurt: Option<usize>,
     /// Where the ball was at the end.
     pub ended_at: Vec2,
     pub stats: SceneStats,
@@ -118,6 +126,8 @@ pub(crate) struct Agent {
     /// His wind, 0 to 1: a sprint takes it, a few seconds at a walk give some back.
     pub breath: f64,
     pub captain: bool,
+    pub booked: bool,
+    pub injury_risk: f64,
     pub thinks_at: f64,
     /// Beaten or off balance until then.
     pub recovers_at: f64,
@@ -148,6 +158,10 @@ pub(crate) struct Scene<'a, R: Rng> {
     pub attack: Tactics,
     pub defence: Tactics,
     pub stats: SceneStats,
+    pub foul: Option<Foul>,
+    pub hurt: Option<usize>,
+    /// The ball in the air is a set piece: his side knows where it was meant to go.
+    pub rehearsed: bool,
     pub rng: &'a mut R,
     pub recording: Option<&'a mut Recording>,
     /// Seconds the recording is behind the scene, which does not wait for a shot to fly.
@@ -156,7 +170,7 @@ pub(crate) struct Scene<'a, R: Rng> {
 
 /// Plays one attack to its end.
 pub fn play(setup: &Setup, rng: &mut impl Rng) -> SceneResult {
-    Scene::new(setup, rng, None).run()
+    Scene::new(setup, rng, None).run(setup.opening)
 }
 
 /// Plays one attack and keeps what the viewer needs. The result is the one `play` gives for the
@@ -166,7 +180,7 @@ pub fn play_recorded(setup: &Setup, rng: &mut impl Rng) -> (SceneResult, Recordi
         players: recorded_players(setup),
         ..Recording::default()
     };
-    let result = Scene::new(setup, rng, Some(&mut recording)).run();
+    let result = Scene::new(setup, rng, Some(&mut recording)).run(setup.opening);
     recording.outcome = Some(result.outcome);
     (result, recording)
 }
@@ -186,6 +200,7 @@ fn recorded_players(setup: &Setup) -> Vec<RecordedPlayer> {
             side,
             role: player.role.name,
             captain: player.captain,
+            booked: player.booked,
             strengths,
         }
     };
@@ -233,6 +248,8 @@ impl Agent {
             energy: 0.5 + 0.5 * player.condition / 100.0,
             breath: (player.breath / 100.0).clamp(0.0, 1.0),
             captain: player.captain,
+            booked: player.booked,
+            injury_risk: player.injury_risk,
             thinks_at,
             recovers_at: 0.0,
             shielding: false,
@@ -258,6 +275,13 @@ impl Agent {
     }
 }
 
+impl Setup {
+    /// Everybody on the pitch, in the order results and recordings name them by.
+    pub fn everybody(&self) -> impl Iterator<Item = &Player> {
+        in_order(self).map(|(player, _)| player)
+    }
+}
+
 /// Everybody on the pitch in the order of `Scene::agents`: the attackers, their goalkeeper, the
 /// defenders and, last, the goalkeeper shot at.
 fn in_order(setup: &Setup) -> impl Iterator<Item = (&Player, Side)> {
@@ -271,7 +295,9 @@ fn in_order(setup: &Setup) -> impl Iterator<Item = (&Player, Side)> {
 fn opening_carrier(setup: &Setup, agents: &[Agent]) -> usize {
     let last = setup.attackers.len().saturating_sub(1);
     match setup.opening {
-        Opening::Settled => setup.carrier.min(last),
+        Opening::Settled | Opening::Corner { .. } | Opening::FreeKick { .. } | Opening::Penalty => {
+            setup.carrier.min(last)
+        }
         Opening::Turnover { at } | Opening::InMidfield { at } => (0..=last)
             .min_by(|a, b| {
                 let far = |index: usize| agents[index].at.distance(at);
@@ -319,12 +345,19 @@ impl<'a, R: Rng> Scene<'a, R> {
             attack: setup.attack,
             defence: setup.defence,
             stats: SceneStats::default(),
+            foul: None,
+            hurt: None,
+            rehearsed: false,
             rng,
             recording,
             shown_late: 0.0,
         };
-        scene.open(setup.opening, carrier);
-        scene.start_onside();
+        if setup.opening.is_a_set_piece() {
+            scene.line_up(setup.opening, carrier);
+        } else {
+            scene.open(setup.opening, carrier);
+            scene.start_onside();
+        }
         scene
     }
 
@@ -347,7 +380,10 @@ impl<'a, R: Rng> Scene<'a, R> {
                     }
                 }
             }
-            Opening::FromTheBack => {}
+            Opening::FromTheBack
+            | Opening::Corner { .. }
+            | Opening::FreeKick { .. }
+            | Opening::Penalty => {}
             Opening::InMidfield { at } => self.agents[carrier].at = at,
         }
         self.agents[carrier].target = self.agents[carrier].at;
@@ -355,7 +391,7 @@ impl<'a, R: Rng> Scene<'a, R> {
         self.find_who_is_involved();
     }
 
-    fn run(mut self) -> SceneResult {
+    fn run(mut self, opening: Opening) -> SceneResult {
         let energy_at_start = self.attacking_energy();
         let longest = if self.builds_up {
             LONGEST_FROM_THE_BACK
@@ -363,11 +399,18 @@ impl<'a, R: Rng> Scene<'a, R> {
             LONGEST_SCENE
         };
         self.record_frame();
+        let mut ended = if opening.is_a_set_piece() {
+            self.wait_for_the_kick();
+            self.take_the_kick(opening)
+        } else {
+            None
+        };
         let outcome = loop {
-            if let Some(outcome) = self.tick() {
+            if let Some(outcome) = ended {
                 break outcome;
             }
-            if self.now >= longest {
+            ended = self.tick();
+            if ended.is_none() && self.now >= longest {
                 break Outcome::Recycled;
             }
         };
@@ -379,8 +422,11 @@ impl<'a, R: Rng> Scene<'a, R> {
         self.stats.lost_at_the_back =
             u32::from(gave_it_away && self.ball.at.x < PITCH_LENGTH / 3.0);
         self.stats.energy_used = energy_at_start - self.attacking_energy();
+        self.somebody_pulls_up();
         SceneResult {
             outcome,
+            foul: self.foul,
+            hurt: self.hurt,
             ended_at: self.ball.at,
             stats: self.stats,
         }
@@ -498,6 +544,14 @@ impl<'a, R: Rng> Scene<'a, R> {
                 .filter(|index| in_flight && self.agents[*index].offside)
                 .collect(),
         });
+    }
+
+    /// A second for whoever watches to see how they have lined up.
+    fn wait_for_the_kick(&mut self) {
+        for _ in 0..10 {
+            self.shown_late += TICK;
+            self.record_frame();
+        }
     }
 
     /// The ball's flight to goal: the shot is decided, the viewer still wants to see it.

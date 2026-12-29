@@ -93,6 +93,7 @@ fn add_stats(sum: &mut SceneStats, one: &SceneStats) {
         reached_the_box,
         lost_at_the_back,
         long_kicks,
+        penalties,
     );
 }
 

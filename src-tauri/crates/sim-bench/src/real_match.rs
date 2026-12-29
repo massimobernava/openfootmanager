@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use engine::{Side, TeamData};
+use match_scene::flow::Start;
 use match_scene::highlight::{rating, rating_in_a_match, Detail};
 use match_scene::model::{Player, Role};
 use match_scene::page::Example;
@@ -13,7 +14,9 @@ use ofm_core::live_match_manager::{kick_off_live_match, MatchMode};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
-use crate::played_match::{eleven, next_fixture, open_a_copy, play_match, Fixture, Match, Totals};
+use crate::played_match::{
+    eleven, next_fixture, open_a_copy, play_match, Absences, Fixture, Match, Totals,
+};
 use crate::scene_ab::in_parallel;
 
 /// One of the twenty-two who start.
@@ -40,8 +43,8 @@ pub fn run(save: &Path, matches: u32, seed: u64, page: Option<&Path>) -> Result<
     )?;
     let first = session.match_state.snapshot();
     let sides = [
-        eleven(&first, Side::Home, &fixture.feet),
-        eleven(&first, Side::Away, &fixture.feet),
+        eleven(&first, Side::Home, &fixture.feet, &Absences::default()),
+        eleven(&first, Side::Away, &fixture.feet, &Absences::default()),
     ];
     println!("{}", fixture.game.clock.current_date.format("%d %b %Y"));
     describe(&first.home_team, &sides[0]);
@@ -68,16 +71,29 @@ fn watch(fixture: &Fixture, seed: u64) -> Result<Vec<Example>, String> {
         score[side] += one.goals;
         let score = format!("{}-{}", score[0], score[1]);
         let minute = one.minute;
-        let Some(scene) = &one.scene else {
-            let scored = if one.goals > 0 { "scored" } else { "missed" };
-            println!("  {minute:>3}' {}: penalty {scored}, {score}", names[side]);
-            continue;
-        };
         let mut rng = StdRng::seed_from_u64(one.seed);
-        let (result, mut recording) = play_recorded(scene, &mut rng);
+        let (result, mut recording) = play_recorded(&one.scene, &mut rng);
         if one.goals > 0 {
             let by = scorer(&recording).unwrap_or_default();
-            println!("  {minute:>3}' {}: {by}, {score}", names[side]);
+            println!(
+                "  {minute:>3}' {}: {by} ({}), {score}",
+                names[side],
+                one.began()
+            );
+        } else if one.start == Start::Penalty {
+            println!("  {minute:>3}' {}: penalty missed, {score}", names[side]);
+        }
+        if let Some((his, player, card)) = one.who_is_booked() {
+            println!(
+                "  {minute:>3}' {}: {card:?}, {}",
+                names[his as usize], player.name
+            );
+        }
+        if let Some((his, player)) = one.who_is_hurt() {
+            println!(
+                "  {minute:>3}' {}: {} is hurt",
+                names[his as usize], player.name
+            );
         }
         recording.caption = Some(Caption {
             minute,
@@ -160,9 +176,7 @@ impl Tally {
 fn again(played: &Match, men: &[Starter], change: Option<(usize, Role)>) -> Vec<Tally> {
     let mut tallies = vec![Tally::default(); men.len()];
     for attack in &played.scenes {
-        let Some(mut scene) = attack.scene.clone() else {
-            continue;
-        };
+        let mut scene = attack.scene.clone();
         if let Some((man, role)) = change {
             let man = &men[man];
             let side = if attack.side == man.side {

@@ -51,6 +51,9 @@ fn scene_side(team: &TeamData) -> Vec<Player> {
             let place = placed[line as usize];
             placed[line as usize] += 1;
             Player {
+                id: String::new(),
+                booked: false,
+                injury_risk: 1.0,
                 name: p.name.clone(),
                 label: p.name.clone(),
                 line,

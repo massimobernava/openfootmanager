@@ -54,6 +54,7 @@ pub struct RecordedPlayer {
     pub side: &'static str,
     pub role: &'static str,
     pub captain: bool,
+    pub booked: bool,
     /// The attributes that set him apart, as `(name, rating)`.
     pub strengths: Vec<(&'static str, u8)>,
 }
@@ -132,6 +133,12 @@ pub enum MomentKind {
     OffTarget,
     Offside,
     Foul,
+    /// The goalkeeper takes it out of the air.
+    Claimed,
+    YellowCard,
+    RedCard,
+    /// He cannot go on.
+    Hurt,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

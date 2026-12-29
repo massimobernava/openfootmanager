@@ -4,7 +4,7 @@ use rand::Rng;
 
 use crate::ball::Travel;
 use crate::math::{chance, closest_on_segment, logistic, normal, Vec2};
-use crate::model::{GOAL, PITCH_LENGTH};
+use crate::model::GOAL;
 use crate::record::MomentKind;
 use crate::shape::ENTRY;
 use crate::sim::{Outcome, Scene, Side, TICK};
@@ -42,7 +42,10 @@ impl<R: Rng> Scene<'_, R> {
             // waits for it, an aggressive one goes anyway.
             let exposed = (self.ball.at.distance(self.agents[carrier].at) - 0.5).clamp(0.0, 1.0);
             let patience = (0.5 + 0.4 * defender.skills.defending).clamp(0.0, 1.0);
-            let goes_in = (0.33 + 0.16 * defender.skills.aggression)
+            // One more card and he is off.
+            let careful = if defender.booked { 0.85 } else { 1.0 };
+            let goes_in = careful
+                * (0.33 + 0.16 * defender.skills.aggression)
                 * (1.0 - patience + patience * 2.0 * exposed)
                 * bides_his_time
                 * self.reach_from_behind(index, carrier);
@@ -56,7 +59,7 @@ impl<R: Rng> Scene<'_, R> {
     }
 
     /// Chasing a man who runs away from him, a defender is seldom near enough to the ball to go in.
-    fn reach_from_behind(&self, defender: usize, carrier: usize) -> f64 {
+    pub(crate) fn reach_from_behind(&self, defender: usize, carrier: usize) -> f64 {
         let man = &self.agents[carrier];
         let to_defender = self.agents[defender].at - man.at;
         let running_away = man.velocity.length() > 4.0 && to_defender.dot(man.velocity) < 0.0;
@@ -83,19 +86,8 @@ impl<R: Rng> Scene<'_, R> {
             self.mark_moment(MomentKind::Tackled, defender);
             return Some(Outcome::Tackled);
         }
-        // In his own area he knows what it costs.
-        let careful = if self.agents[defender].at.x > PITCH_LENGTH - 16.5 {
-            0.4
-        } else {
-            1.0
-        };
-        let late = 0.14
-            * careful
-            * (1.0 + 0.7 * self.agents[defender].skills.aggression)
-            * (1.0 - 0.4 * self.agents[defender].skills.tackling);
-        if chance(self.rng, late) {
-            self.mark_moment(MomentKind::Foul, defender);
-            return Some(Outcome::Foul);
+        if chance(self.rng, self.comes_in_late(defender)) {
+            return Some(self.bring_down(defender, carrier));
         }
         self.stats.men_beaten += 1;
         self.mark_moment(MomentKind::BeatHisMan, carrier);
@@ -213,6 +205,12 @@ impl<R: Rng> Scene<'_, R> {
         agent.thinks_at = self.now + (0.2 - 0.07 * agent.skills.agility);
     }
 
+    /// Whether he only fists it away: a safe pair of hands seldom has to.
+    fn punches(&mut self, goalkeeper: usize) -> bool {
+        let handling = self.agents[goalkeeper].skills.handling;
+        chance(self.rng, 0.3 - 0.5 * handling)
+    }
+
     /// Away from the box a header is between two men; the others wait for where it drops.
     fn one_a_side(&self, claims: &mut Vec<(usize, f64)>) {
         claims.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -229,12 +227,17 @@ impl<R: Rng> Scene<'_, R> {
     pub(crate) fn contest_the_cross(&mut self) -> Option<Outcome> {
         let at = self.ball.at;
         let mut claims: Vec<(usize, f64)> = Vec::new();
+        let rehearsed = std::mem::take(&mut self.rehearsed);
         for (index, agent) in self.agents.iter().enumerate() {
             let distance = agent.at.distance(at);
             // The goalkeeper has his hands, near his goal.
             let (reach, edge) = match (agent.goalkeeper, agent.side) {
-                (true, _) => (3.2, 1.0 + 0.4 * agent.skills.handling),
+                (true, _) => (3.2, 1.7 + 0.4 * agent.skills.handling),
                 (false, Side::Defence) => (HEADING_REACH, 0.35),
+                // He is on the move before his marker knows where it will drop.
+                (false, Side::Attack) if rehearsed => {
+                    (HEADING_REACH, 0.7 + 0.6 * agent.skills.teamwork)
+                }
                 (false, Side::Attack) => (HEADING_REACH, 0.0),
             };
             if distance < reach {
@@ -266,6 +269,10 @@ impl<R: Rng> Scene<'_, R> {
             }
         }
         if self.agents[winner].side == Side::Defence {
+            if self.agents[winner].goalkeeper && !self.punches(winner) {
+                self.mark_moment(MomentKind::Claimed, winner);
+                return Some(Outcome::Claimed);
+            }
             self.mark_moment(MomentKind::Cleared, winner);
             if at.x < UPFIELD && chance(self.rng, 0.6) {
                 // Upfield a header won is not yet the ball won: it drops for somebody else.
@@ -276,7 +283,7 @@ impl<R: Rng> Scene<'_, R> {
                 return None;
             }
             let near_his_goal = at.x > 85.0 && !self.agents[winner].goalkeeper;
-            let behind = near_his_goal && chance(self.rng, 0.25);
+            let behind = near_his_goal && chance(self.rng, 0.16);
             return Some(if behind {
                 Outcome::Corner
             } else {

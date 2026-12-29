@@ -1,11 +1,13 @@
 //! The situations the viewer shows: different sides, orders and moments, so that each part of the
 //! play can be watched where it matters.
 
-use match_scene::model::{Attribute, Line, Player, Role, Setup, Tactics};
+use match_scene::model::{Attribute, Line, Opening, Player, Role, Setup, Tactics};
 use match_scene::page::Example;
 use match_scene::record::Recording;
-use match_scene::squads::{counter, even_side, from_the_back, high_press, setup, won_at};
-use match_scene::{play_recorded, Outcome, SceneResult};
+use match_scene::squads::{
+    counter, even_side, from_the_back, high_press, set_piece, setup, won_at,
+};
+use match_scene::{play_recorded, Outcome, SceneResult, Vec2};
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 
@@ -20,7 +22,7 @@ pub fn all(scenes: u32, seed: u64) -> Vec<Example> {
         scenes: recorded(scenes, seed, end, situation),
     };
     let example = |title, situation| ending_in(title, |result| result.stats.shots > 0, situation);
-    vec![
+    let mut examples = vec![
         example("counter", |index, rng| {
             counter(&side(70.0, rng), &side(70.0, rng), won_at(index))
         }),
@@ -103,6 +105,33 @@ pub fn all(scenes: u32, seed: u64) -> Vec<Example> {
             let mut attack = side(70.0, rng);
             rate(&mut attack, "RW", Role::INSIDE_FORWARD, &DRIBBLER);
             setup(&attack, &side(70.0, rng), RIGHT_WINGER)
+        }),
+    ];
+    examples.extend(set_pieces(scenes, seed));
+    examples
+}
+
+fn set_pieces(scenes: u32, seed: u64) -> Vec<Example> {
+    let example = |title, situation| Example {
+        title,
+        note: String::new(),
+        clubs: None,
+        scenes: recorded(scenes, seed, |result| result.stats.shots > 0, situation),
+    };
+    vec![
+        example("corners", |index, rng| {
+            let from_the_left = index % 2 == 0;
+            let opening = Opening::Corner { from_the_left };
+            set_piece(&side(70.0, rng), &side(70.0, rng), opening)
+        }),
+        example("freeKicks", |index, rng| {
+            let places = [(83.0, 36.0), (86.0, 9.0), (79.0, 28.0), (90.0, 58.0)];
+            let (x, y) = places[index % places.len()];
+            let at = Vec2::new(x, y);
+            set_piece(&side(70.0, rng), &side(70.0, rng), Opening::FreeKick { at })
+        }),
+        example("penalties", |_, rng| {
+            set_piece(&side(70.0, rng), &side(70.0, rng), Opening::Penalty)
         }),
     ]
 }

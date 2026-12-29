@@ -6,8 +6,8 @@ use rand::rngs::StdRng;
 use rand::SeedableRng;
 
 use crate::math::Vec2;
-use crate::model::{Attribute, Attributes, GOAL};
-use crate::sim::{goalkeepers_spot, Agent, Outcome, Scene};
+use crate::model::{Attribute, Attributes, Opening, Player, Setup, GOAL};
+use crate::sim::{goalkeepers_spot, play, Agent, Outcome, Scene};
 use crate::squads::{even_side, setup};
 
 /// A striker in `setup` of an even side.
@@ -28,15 +28,24 @@ pub enum Duel {
     InTheAir,
     /// Twenty metres along the ground to a marked team-mate.
     FindingAMate,
+    /// From the spot, rebounds included.
+    Penalty,
+    /// A free kick in front of goal, twenty-two metres out.
+    OverTheWall,
+    /// A corner taken by a man of 70: five who go up for it against ten who defend it.
+    CornerKick,
 }
 
 impl Duel {
-    pub const ALL: [Duel; 5] = [
+    pub const ALL: [Duel; 8] = [
         Duel::AloneWithTheGoalkeeper,
         Duel::FromTheEdge,
         Duel::TakingHimOn,
         Duel::InTheAir,
         Duel::FindingAMate,
+        Duel::Penalty,
+        Duel::OverTheWall,
+        Duel::CornerKick,
     ];
 
     /// The attributes that are his and his opponent's in it.
@@ -51,7 +60,9 @@ impl Duel {
                 &[Dribbling, Agility, Strength, Pace, Decisions],
                 &[Tackling, Defending, Strength, Pace, Positioning],
             ),
-            Duel::InTheAir => (&[Aerial, Strength], &[Aerial, Strength]),
+            Duel::InTheAir | Duel::CornerKick => (&[Aerial, Strength], &[Aerial, Strength]),
+            Duel::Penalty => (&[Shooting, Composure], KEEPING),
+            Duel::OverTheWall => (&[Shooting, Passing, Vision, Composure], KEEPING),
             Duel::FindingAMate => (
                 &[Passing, Vision, Composure],
                 &[Positioning, Defending, Pace],
@@ -67,6 +78,22 @@ impl Duel {
     }
 
     fn once(self, his: f64, theirs: f64, seed: u64) -> bool {
+        match self {
+            Duel::Penalty => return self.dead_ball(Opening::Penalty, his, theirs, seed),
+            Duel::OverTheWall => {
+                let at = GOAL - Vec2::new(22.0, 0.0);
+                return self.dead_ball(Opening::FreeKick { at }, his, theirs, seed);
+            }
+            Duel::CornerKick => {
+                let from_the_left = seed.is_multiple_of(2);
+                return self.dead_ball(Opening::Corner { from_the_left }, his, theirs, seed);
+            }
+            Duel::AloneWithTheGoalkeeper
+            | Duel::FromTheEdge
+            | Duel::TakingHimOn
+            | Duel::InTheAir
+            | Duel::FindingAMate => {}
+        }
         let mut rng = StdRng::seed_from_u64(seed);
         let sides = setup(&even_side(70.0), &even_side(70.0), HE);
         let mut scene = Scene::new(&sides, &mut rng, None);
@@ -105,7 +132,38 @@ impl Duel {
                 scene.stats.headers_won > 0
             }
             Duel::FindingAMate => finds_him(&mut scene, defender),
+            Duel::Penalty | Duel::OverTheWall | Duel::CornerKick => false,
         }
+    }
+
+    /// Whether it ends in a goal. In a corner everybody but the taker and the goalkeeper has the
+    /// ratings, in the others the taker and the goalkeeper.
+    fn dead_ball(self, opening: Opening, his: f64, theirs: f64, seed: u64) -> bool {
+        let side = even_side(70.0);
+        let mut setup = Setup {
+            opening,
+            ..setup(&side, &side, HE)
+        };
+        let (mine, his_opponents) = self.attributes();
+        let rate = |player: &mut Player, attributes: &[Attribute], rating: f64| {
+            for attribute in attributes {
+                player.attributes = player.attributes.with(*attribute, rating);
+            }
+        };
+        if self == Duel::CornerKick {
+            for (index, player) in setup.attackers.iter_mut().enumerate() {
+                if index != setup.carrier {
+                    rate(player, mine, his);
+                }
+            }
+            for player in &mut setup.defenders {
+                rate(player, his_opponents, theirs);
+            }
+        } else {
+            rate(&mut setup.attackers[HE], mine, his);
+            rate(&mut setup.goalkeeper, his_opponents, theirs);
+        }
+        play(&setup, &mut StdRng::seed_from_u64(seed)).outcome == Outcome::Goal
     }
 }
 

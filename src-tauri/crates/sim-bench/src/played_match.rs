@@ -3,21 +3,25 @@
 //! the scenes that follow from one another, each from where the last one ended.
 //!
 //! Possession, the attacks and the score come out of the scenes, and the managers see that score.
-//! The zone engine still decides who is booked, sent off or hurt.
+//! So do the cards and the injuries: a man sent off or hurt is gone from the next scene on.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use db::game_database::GameDatabase;
 use db::game_persistence::GamePersistenceReader;
 use domain::league::FixtureStatus;
 use domain::player::Player as SquadPlayer;
-use engine::{EventType, MatchPhase, MatchSnapshot, Side, TeamData};
+use engine::{
+    EventType, LiveMatchState, MatchCommand, MatchPhase, MatchSnapshot, PlayerData, Position, Side,
+    TeamData,
+};
 use match_scene::flow::{what_follows, Start};
 use match_scene::highlight::{rating, Detail};
-use match_scene::model::{Foot, Opening, Player, Setup, Tactics};
+use match_scene::model::{Attribute, Foot, Line, Opening, Player, Role, Setup, Tactics};
+use match_scene::set_piece::best_taker;
 use match_scene::squads::setup;
-use match_scene::{play, Outcome, SceneResult, Vec2};
+use match_scene::{play, Card, Outcome, SceneResult, Vec2};
 use ofm_core::game::Game;
 use ofm_core::live_match_manager::{create_live_match, LiveMatchSession, MatchMode};
 use ofm_core::player_rating::formation_slots;
@@ -30,9 +34,6 @@ use crate::scene_sides::{
     ORDINARY_CROWD,
 };
 
-/// How often a penalty is scored, until it is played as one.
-const PENALTY_SCORED: f64 = 0.76;
-
 /// The match about to be played: the game on its day, and what the scenes need besides.
 pub(crate) struct Fixture {
     pub game: Game,
@@ -41,15 +42,14 @@ pub(crate) struct Fixture {
     pub feet: HashMap<String, Foot>,
 }
 
-/// One scene as it was played, or a penalty.
+/// One scene as it was played.
 pub(crate) struct Played {
     pub side: Side,
     pub minute: u8,
     pub second_half: bool,
     pub start: Start,
-    /// None for a penalty.
-    pub scene: Option<Setup>,
-    pub result: Option<SceneResult>,
+    pub scene: Setup,
+    pub result: SceneResult,
     pub seed: u64,
     /// Seconds his side kept the ball before it began.
     pub settling: f64,
@@ -59,12 +59,31 @@ pub(crate) struct Played {
 impl Played {
     /// A break that got as far as the final third.
     pub(crate) fn is_counter(&self) -> bool {
-        self.breaks() && self.result.is_some_and(|r| r.stats.reached_final_third > 0)
+        self.breaks() && self.result.stats.reached_final_third > 0
     }
 
     fn breaks(&self) -> bool {
-        let opening = self.scene.as_ref().map(|scene| scene.opening);
-        matches!(opening, Some(Opening::Turnover { .. }))
+        matches!(self.scene.opening, Opening::Turnover { .. })
+    }
+
+    fn man(&self, index: usize) -> Option<(Side, &Player)> {
+        let his = if index <= self.scene.attackers.len() {
+            self.side
+        } else {
+            self.side.opposite()
+        };
+        Some((his, self.scene.everybody().nth(index)?))
+    }
+
+    pub(crate) fn who_is_hurt(&self) -> Option<(Side, &Player)> {
+        self.man(self.result.hurt?)
+    }
+
+    /// The man shown a card, and the card.
+    pub(crate) fn who_is_booked(&self) -> Option<(Side, &Player, Card)> {
+        let foul = self.result.foul?;
+        let (side, player) = self.man(foul.by)?;
+        Some((side, player, foul.card?))
     }
 
     /// Key of how it began in the viewer's texts.
@@ -73,7 +92,7 @@ impl Played {
             Start::KickOff => "kickOff",
             Start::GoalKick => "goalKick",
             Start::InHisHands => "fromTheKeeper",
-            Start::Corner => "corner",
+            Start::Corner { .. } => "corner",
             Start::FreeKick { .. } => "freeKick",
             Start::Penalty => "penalty",
             Start::ThrowIn { .. } => "throwIn",
@@ -111,6 +130,11 @@ pub(crate) struct Totals {
     fouls_won: f64,
     offsides: f64,
     penalties: f64,
+    penalties_scored: f64,
+    set_piece_goals: f64,
+    yellows: f64,
+    sent_off: f64,
+    hurt: f64,
 }
 
 macro_rules! add_up {
@@ -139,16 +163,18 @@ impl Totals {
             fouls_won,
             offsides,
             penalties,
+            penalties_scored,
+            set_piece_goals,
+            yellows,
+            sent_off,
+            hurt,
         );
     }
 
     fn count(&mut self, played: &Played) {
         let goals = f64::from(played.goals);
         self.goals += goals;
-        let Some(result) = &played.result else {
-            self.penalties += 1.0;
-            return;
-        };
+        let result = &played.result;
         let stats = &result.stats;
         let is = |yes: bool| f64::from(u8::from(yes));
         self.seconds += played.settling + stats.seconds;
@@ -162,9 +188,27 @@ impl Totals {
         self.chance_quality += stats.chance_quality;
         self.passes += f64::from(stats.passes);
         self.passes_received += f64::from(stats.passes_received);
-        self.corners += is(result.outcome == Outcome::Corner);
+        self.corners += is(matches!(played.start, Start::Corner { .. }));
         self.fouls_won += is(result.outcome == Outcome::Foul);
         self.offsides += is(result.outcome == Outcome::Offside);
+        let penalty = is(played.start == Start::Penalty);
+        self.penalties += penalty;
+        self.penalties_scored += penalty * goals;
+        self.set_piece_goals += goals * is(played.scene.opening.is_a_set_piece());
+    }
+}
+
+impl Totals {
+    /// Cards and injuries come to either side, whoever has the ball.
+    fn count_the_absent(&mut self, played: &Played, side: Side) {
+        let is = |yes: bool| f64::from(u8::from(yes));
+        if let Some(card) = played.result.foul.and_then(|foul| foul.card) {
+            if side != played.side {
+                self.yellows += is(card != Card::Red);
+                self.sent_off += is(card.sends_off());
+            }
+        }
+        self.hurt += is(played.who_is_hurt().is_some_and(|(his, _)| his == side));
     }
 }
 
@@ -177,15 +221,15 @@ impl Match {
         for played in self.scenes.iter().filter(|played| played.side == side) {
             totals.count(played);
         }
+        for played in &self.scenes {
+            totals.count_the_absent(played, side);
+        }
         totals
     }
 
     /// The scenes somebody who asks for this much would be shown, and how many minutes they last.
     pub(crate) fn shown(&self, detail: Detail) -> (f64, f64) {
-        let results = self
-            .scenes
-            .iter()
-            .filter_map(|played| played.result.as_ref());
+        let results = self.scenes.iter().map(|played| &played.result);
         let wanted = results.filter(|result| rating(result) >= detail.from());
         wanted.fold((0.0, 0.0), |(count, minutes), result| {
             (count + 1.0, minutes + result.stats.seconds / 60.0)
@@ -200,9 +244,7 @@ pub(crate) struct Starts(std::collections::BTreeMap<&'static str, [f64; 5]>);
 impl Starts {
     pub(crate) fn count(&mut self, played: &Match) {
         for one in &played.scenes {
-            let Some(result) = &one.result else {
-                continue;
-            };
+            let result = &one.result;
             let sums = self.0.entry(one.began()).or_default();
             let counts = [
                 1.0,
@@ -271,6 +313,13 @@ pub(crate) fn describe(both: &[Totals; 2]) {
     each("fouls won", |t| t.fouls_won);
     each("offside", |t| t.offsides);
     each("penalties", |t| t.penalties);
+    row("penalties scored %", &|t| {
+        share(t.penalties_scored, t.penalties)
+    });
+    each("goals from set pieces", |t| t.set_piece_goals);
+    each("yellow cards", |t| t.yellows);
+    each("sent off", |t| t.sent_off);
+    each("hurt and off", |t| t.hurt);
     each("breaks tried", |t| t.breaks);
     each("counter-attacks", |t| t.counters);
     each("goals from breaks", |t| t.counter_goals);
@@ -342,41 +391,97 @@ fn plays(match_now: &MatchSnapshot, side: Side, minute: u8, score: [u32; 2]) -> 
     )
 }
 
+/// Who has been booked, and who is no longer there: sent off, or hurt with nobody to replace him.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Absences {
+    booked: HashSet<String>,
+    gone: HashSet<String>,
+}
+
+/// Somebody has to stand in goal: a goalkeeper sent on into another man's place, or whoever is best
+/// with his hands.
+fn put_somebody_in_goal(players: &mut [(Player, bool)]) {
+    if players.iter().any(|(p, _)| p.line == Line::Goalkeeper) {
+        return;
+    }
+    let hands = |(player, a_goalkeeper): &(Player, bool)| {
+        let by_trade = if *a_goalkeeper { 1_000.0 } else { 0.0 };
+        by_trade + player.attributes.handling + player.attributes.reflexes
+    };
+    let best = players
+        .iter_mut()
+        .max_by(|a, b| hands(a).total_cmp(&hands(b)));
+    if let Some((player, _)) = best {
+        player.line = Line::Goalkeeper;
+        player.label = "GK".to_string();
+        player.role = Role::STANDARD;
+    }
+}
+
 /// A side as it stands on the pitch now: who has been sent off is gone, who has come on has the
 /// place of the man he replaced.
 pub(crate) fn eleven(
     match_now: &MatchSnapshot,
     side: Side,
     feet: &HashMap<String, Foot>,
+    absences: &Absences,
 ) -> Vec<Player> {
     let team = team(match_now, side);
     let takers = match side {
         Side::Home => &match_now.home_set_pieces,
         Side::Away => &match_now.away_set_pieces,
     };
-    team.players
+    let mut players: Vec<(Player, bool)> = team
+        .players
         .iter()
         .zip(places(&formation_slots(&team.formation)))
-        .filter(|(player, _)| !match_now.sent_off.contains(&player.id))
+        .filter(|(player, _)| !absences.gone.contains(&player.id))
         .map(|(player, place)| {
             let mut ratings = attributes(player);
             at_home(&mut ratings, side == Side::Home, ORDINARY_CROWD);
             (player, place, ratings)
         })
-        .map(|(player, place, ratings)| Player {
-            name: player.name.clone(),
-            label: place.label.to_string(),
-            line: place.line,
-            lane: place.lane,
-            ahead: place.ahead,
-            attributes: ratings,
-            condition: f64::from(player.condition),
-            breath: wind(f64::from(player.condition)),
-            captain: takers.captain.as_ref() == Some(&player.id),
-            foot: feet.get(&player.id).copied().unwrap_or(Foot::Right),
-            role: role(player.role),
+        .map(|(player, place, ratings)| {
+            let his = Player {
+                id: player.id.clone(),
+                name: player.name.clone(),
+                label: place.label.to_string(),
+                line: place.line,
+                lane: place.lane,
+                ahead: place.ahead,
+                attributes: ratings,
+                condition: f64::from(player.condition),
+                breath: wind(f64::from(player.condition)),
+                captain: takers.captain.as_ref() == Some(&player.id),
+                booked: absences.booked.contains(&player.id),
+                injury_risk: player.injury_risk,
+                foot: feet.get(&player.id).copied().unwrap_or(Foot::Right),
+                role: role(player.role),
+            };
+            (his, player.position == Position::Goalkeeper)
         })
-        .collect()
+        .collect();
+    put_somebody_in_goal(&mut players);
+    players.into_iter().map(|(player, _)| player).collect()
+}
+
+/// The man who takes this set piece: the one named for it, or the best there is without him.
+fn who_takes_it(match_now: &MatchSnapshot, side: Side, scene: &Setup) -> usize {
+    let takers = match side {
+        Side::Home => &match_now.home_set_pieces,
+        Side::Away => &match_now.away_set_pieces,
+    };
+    let named = match scene.opening {
+        Opening::Corner { .. } => &takers.corner_taker,
+        Opening::FreeKick { .. } => &takers.free_kick_taker,
+        _ => &takers.penalty_taker,
+    };
+    let is_he = |player: &Player| named.as_ref() == Some(&player.id);
+    scene
+        .attackers
+        .iter()
+        .position(is_he)
+        .unwrap_or_else(|| best_taker(&scene.attackers, scene.opening))
 }
 
 fn who_brings_it_up(attackers: &[Player], rng: &mut StdRng) -> usize {
@@ -401,6 +506,7 @@ struct Turn {
 /// A match under way.
 struct Chain<'a> {
     feet: &'a HashMap<String, Foot>,
+    absences: Absences,
     score: [u32; 2],
     turn: Turn,
     /// Seconds of the present half gone by, and those played.
@@ -414,8 +520,8 @@ impl Chain<'_> {
         let Turn { side, start } = self.turn;
         let other = side.opposite();
         let mut scene = setup(
-            &eleven(match_now, side, self.feet),
-            &eleven(match_now, other, self.feet),
+            &eleven(match_now, side, self.feet, &self.absences),
+            &eleven(match_now, other, self.feet, &self.absences),
             0,
         );
         let against = plays(match_now, other, minute, self.score);
@@ -433,62 +539,108 @@ impl Chain<'_> {
             },
             _ => start.in_place(),
         };
-        scene.carrier = who_brings_it_up(&scene.attackers, &mut self.rng);
+        scene.carrier = if scene.opening.is_a_set_piece() {
+            who_takes_it(match_now, side, &scene)
+        } else {
+            who_brings_it_up(&scene.attackers, &mut self.rng)
+        };
         scene.attack = plays(match_now, side, minute, self.score);
         scene.defence = against;
         scene
     }
 
-    /// Plays the next scene, or the penalty, and works out what follows.
+    /// Plays the next scene and works out what follows.
     fn play_on(&mut self, match_now: &MatchSnapshot, minute: u8, second_half: bool) -> Played {
         let Turn { side, start } = self.turn;
         self.clock += start.stoppage();
         let seed: u64 = self.rng.random();
-        let mut played = Played {
+        let scene = self.scene(match_now, minute);
+        let result = play(&scene, &mut StdRng::seed_from_u64(seed));
+        let settling = if matches!(scene.opening, Opening::Turnover { .. }) {
+            0.0
+        } else {
+            start.settling()
+        };
+        self.clock += settling + result.stats.seconds;
+        let next = what_follows(&result, &mut self.rng);
+        self.turn = Turn {
+            side: if next.same_side {
+                side
+            } else {
+                side.opposite()
+            },
+            start: next.start,
+        };
+        let played = Played {
             side,
             minute,
             second_half,
             start,
-            scene: None,
-            result: None,
+            goals: u32::from(result.outcome == Outcome::Goal),
+            scene,
+            result,
             seed,
-            settling: 0.0,
-            goals: 0,
+            settling,
         };
-        if start == Start::Penalty {
-            let scored = self.rng.random_bool(PENALTY_SCORED);
-            played.goals = u32::from(scored);
-            self.turn = Turn {
-                side: side.opposite(),
-                start: if scored {
-                    Start::KickOff
-                } else {
-                    Start::InHisHands
-                },
-            };
-        } else {
-            let scene = self.scene(match_now, minute);
-            let result = play(&scene, &mut StdRng::seed_from_u64(seed));
-            if !matches!(scene.opening, Opening::Turnover { .. }) {
-                played.settling = start.settling();
-            }
-            self.clock += played.settling + result.stats.seconds;
-            played.goals = u32::from(result.outcome == Outcome::Goal);
-            let next = what_follows(&result, &mut self.rng);
-            self.turn = Turn {
-                side: if next.same_side {
-                    side
-                } else {
-                    side.opposite()
-                },
-                start: next.start,
-            };
-            played.scene = Some(scene);
-            played.result = Some(result);
-        }
         self.score[side as usize] += played.goals;
         played
     }
+
+    /// Takes off whoever has been sent off or cannot go on, sending on a man for the second. True if
+    /// somebody has left.
+    fn who_leaves(&mut self, played: &Played, state: &mut LiveMatchState) -> bool {
+        /// To treat a man on the pitch, and to show a card.
+        const TREATMENT: f64 = 60.0;
+        const A_CARD: f64 = 20.0;
+        let mut left = false;
+        if let Some((_, player, card)) = played.who_is_booked() {
+            self.clock += A_CARD;
+            self.absences.booked.insert(player.id.clone());
+            if card.sends_off() {
+                self.absences.gone.insert(player.id.clone());
+                state.test_send_off(&player.id);
+                left = true;
+            }
+        }
+        if let Some((side, player)) = played.who_is_hurt() {
+            self.clock += TREATMENT;
+            if !self.absences.gone.contains(&player.id) {
+                let replaced = send_on_for(state, side, &player.id);
+                if !replaced {
+                    self.absences.gone.insert(player.id.clone());
+                }
+                left = true;
+            }
+        }
+        left
+    }
+}
+
+/// Sends on the best man on the bench for one who is hurt, of his position if there is one. False if
+/// nobody may come on.
+fn send_on_for(state: &mut LiveMatchState, side: Side, hurt: &str) -> bool {
+    let players = &state.team(side).players;
+    let Some(position) = players.iter().find(|p| p.id == hurt).map(|p| p.position) else {
+        return false;
+    };
+    let good = |player: &PlayerData| {
+        let a = attributes(player);
+        let keeps_goal = player.position == Position::Goalkeeper;
+        let all: f64 = Attribute::ALL.iter().map(|each| a.get(*each)).sum();
+        (player.position == position, !keeps_goal, all as u32)
+    };
+    let mut bench: Vec<&PlayerData> = state.bench(side).iter().collect();
+    bench.sort_by_key(|player| std::cmp::Reverse(good(player)));
+    let ids: Vec<String> = bench.into_iter().map(|player| player.id.clone()).collect();
+    // The engine refuses whoever has already been taken off.
+    ids.into_iter().any(|player_on_id| {
+        let change = MatchCommand::Substitute {
+            side,
+            player_off_id: hurt.to_string(),
+            player_on_id,
+        };
+        state.apply_command(change).is_ok()
+    })
 }
 
 /// Plays the match from its kick-off.
@@ -509,6 +661,7 @@ pub(crate) fn play_fixture(fixture: &Fixture, index: usize, seed: u64) -> Result
     };
     let mut chain = Chain {
         feet: &fixture.feet,
+        absences: Absences::default(),
         score: [0, 0],
         turn: Turn {
             side: Side::Home,
@@ -537,9 +690,12 @@ pub(crate) fn play_fixture(fixture: &Fixture, index: usize, seed: u64) -> Result
         }
         if in_play {
             minutes += 1;
-            let match_now = session.match_state.snapshot();
+            let mut match_now = session.match_state.snapshot();
             while chain.clock < 60.0 * f64::from(minutes) {
                 let one = chain.play_on(&match_now, minute.minute, second_half);
+                if chain.who_leaves(&one, &mut session.match_state) {
+                    match_now = session.match_state.snapshot();
+                }
                 played.scenes.push(one);
             }
         }
@@ -551,5 +707,172 @@ pub(crate) fn play_fixture(fixture: &Fixture, index: usize, seed: u64) -> Result
             .score
             .map(|goals| u8::try_from(goals).unwrap_or(u8::MAX));
         session.match_state.test_set_score(shown[0], shown[1]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::builder::build_squad_with_bench;
+    use engine::{MatchConfig, PlayStyle};
+    use match_scene::{Foul, SceneStats};
+
+    fn match_under_way() -> LiveMatchState {
+        let mut rng = StdRng::seed_from_u64(1);
+        let mut club =
+            |id| build_squad_with_bench(id, id, 70, 5, PlayStyle::Balanced, "4-4-2", &mut rng);
+        let ((home, home_bench), (away, away_bench)) = (club("home"), club("away"));
+        LiveMatchState::new(
+            home,
+            away,
+            MatchConfig::default(),
+            home_bench,
+            away_bench,
+            false,
+        )
+    }
+
+    fn chain(feet: &HashMap<String, Foot>) -> Chain<'_> {
+        Chain {
+            feet,
+            absences: Absences::default(),
+            score: [0, 0],
+            turn: Turn {
+                side: Side::Home,
+                start: Start::KickOff,
+            },
+            clock: 0.0,
+            rng: StdRng::seed_from_u64(1),
+        }
+    }
+
+    /// A scene of the home side's as it would have ended with this foul or this injury.
+    fn ending(
+        chain: &mut Chain<'_>,
+        state: &LiveMatchState,
+        foul: Option<Foul>,
+        hurt: Option<usize>,
+    ) -> Played {
+        Played {
+            side: Side::Home,
+            minute: 10,
+            second_half: false,
+            start: Start::KickOff,
+            scene: chain.scene(&state.snapshot(), 10),
+            result: SceneResult {
+                outcome: Outcome::Foul,
+                foul,
+                hurt,
+                ended_at: Vec2::new(60.0, 30.0),
+                stats: SceneStats::default(),
+            },
+            seed: 1,
+            settling: 0.0,
+            goals: 0,
+        }
+    }
+
+    /// The place among everybody of the first of the defending side's outfield players.
+    const A_DEFENDER: usize = 11;
+
+    fn a_foul(card: Card) -> Option<Foul> {
+        Some(Foul {
+            by: A_DEFENDER,
+            on: 2,
+            card: Some(card),
+        })
+    }
+
+    /// Given an away defender shown a yellow card and then a second,
+    /// When the scenes go on,
+    /// Then he is booked in the first and gone after the second, and his side plays with ten.
+    #[test]
+    fn a_man_sent_off_is_gone_from_the_next_scene() {
+        let (mut state, feet) = (match_under_way(), HashMap::new());
+        let mut chain = chain(&feet);
+        let booked = ending(&mut chain, &state, a_foul(Card::Yellow), None);
+        let id = booked
+            .who_is_booked()
+            .map(|(_, player, _)| player.id.clone());
+        assert!(!chain.who_leaves(&booked, &mut state));
+        let after = chain.scene(&state.snapshot(), 11);
+        let his = after.defenders.iter().find(|p| Some(&p.id) == id.as_ref());
+        assert!(his.is_some_and(|player| player.booked));
+
+        let off = ending(&mut chain, &state, a_foul(Card::SecondYellow), None);
+        assert!(chain.who_leaves(&off, &mut state));
+        let after = chain.scene(&state.snapshot(), 12);
+        assert_eq!((after.attackers.len(), after.defenders.len()), (10, 9));
+        assert!(after.everybody().all(|p| Some(&p.id) != id.as_ref()));
+    }
+
+    /// Given a home forward who is hurt,
+    /// When his side still has substitutions, and when it has none left,
+    /// Then a man of his position comes on for him, and after that nobody does.
+    #[test]
+    fn a_man_who_is_hurt_is_replaced_while_there_are_substitutions() {
+        let (mut state, feet) = (match_under_way(), HashMap::new());
+        let mut chain = chain(&feet);
+        for left in (0..6).rev() {
+            let hurt = ending(&mut chain, &state, None, Some(0));
+            let (id, line) = {
+                let him = &hurt.scene.attackers[0];
+                (him.id.clone(), him.line)
+            };
+            assert!(chain.who_leaves(&hurt, &mut state));
+            let after = chain.scene(&state.snapshot(), 20);
+            assert!(after.everybody().all(|p| p.id != id));
+            assert_eq!(after.attackers.len(), if left > 0 { 10 } else { 9 });
+            if left == 5 {
+                assert_eq!(
+                    (after.attackers[0].line, line),
+                    (Line::Attack, Line::Attack)
+                );
+            }
+        }
+    }
+
+    /// Given a side whose goalkeeper is sent off,
+    /// When the next scene is set up,
+    /// Then one of the others is in goal and no longer in the outfield.
+    #[test]
+    fn somebody_goes_in_goal_when_the_goalkeeper_is_sent_off() {
+        let (mut state, feet) = (match_under_way(), HashMap::new());
+        let mut chain = chain(&feet);
+        let keeper = 21;
+        let foul = Some(Foul {
+            by: keeper,
+            on: 0,
+            card: Some(Card::Red),
+        });
+        let off = ending(&mut chain, &state, foul, None);
+        assert!(chain.who_leaves(&off, &mut state));
+        let after = chain.scene(&state.snapshot(), 30);
+        assert_eq!(after.goalkeeper.line, Line::Goalkeeper);
+        assert_eq!(after.defenders.len(), 9);
+        assert!(after.defenders.iter().all(|p| p.id != after.goalkeeper.id));
+    }
+
+    /// Given a side with a man named for its corners,
+    /// When it has one, and when that man has been sent off,
+    /// Then he takes it, and after that somebody else does.
+    #[test]
+    fn the_man_named_for_it_takes_the_corner() {
+        let (mut state, feet) = (match_under_way(), HashMap::new());
+        let mut chain = chain(&feet);
+        let named = state.team(Side::Home).players[2].id.clone();
+        let order = MatchCommand::SetCornerTaker {
+            side: Side::Home,
+            player_id: named.clone(),
+        };
+        assert!(state.apply_command(order).is_ok());
+        chain.turn.start = Start::Corner {
+            from_the_left: true,
+        };
+        let scene = chain.scene(&state.snapshot(), 40);
+        assert_eq!(scene.attackers[scene.carrier].id, named);
+        chain.absences.gone.insert(named.clone());
+        let scene = chain.scene(&state.snapshot(), 41);
+        assert_ne!(scene.attackers[scene.carrier].id, named);
     }
 }
