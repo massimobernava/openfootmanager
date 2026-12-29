@@ -8,17 +8,15 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-use engine::{
-    EventType, LiveMatchState, MatchConfig, MatchEvent, PlayStyle, PlayerData, PlayerRole,
-    Position, Side, TeamData, Zone,
-};
-use match_scene::model::{Attributes, Foot, Line, Player, Role, Setup};
+use engine::{LiveMatchState, MatchConfig, PlayStyle, Position, Side, TeamData};
+use match_scene::model::{Foot, Line, Player, Setup};
 use match_scene::squads::setup;
 use match_scene::{play, Outcome};
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 
 use crate::builder::build_team;
+use crate::scene_sides::{attacks, attributes, role, wind};
 
 const FORMATION: &str = "4-3-3";
 
@@ -30,74 +28,6 @@ struct Both {
     attacks: u32,
     zone_time: Duration,
     scene_time: Duration,
-}
-
-/// One attack the zone engine brought into the final third.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Attack {
-    side: Side,
-    minute: u8,
-    /// Goals from a penalty, which both arms keep: a scene has none.
-    penalty: bool,
-    penalty_goals: u32,
-}
-
-/// The attacks in a match's events: unbroken runs of events in one side's final third or box.
-fn attacks(events: &[MatchEvent]) -> Vec<Attack> {
-    let attacking = |zone: Zone| match zone {
-        Zone::AwayDefense | Zone::AwayBox => Some(Side::Home),
-        Zone::HomeDefense | Zone::HomeBox => Some(Side::Away),
-        Zone::Midfield => None,
-    };
-    let mut found: Vec<Attack> = Vec::new();
-    let mut open: Option<Side> = None;
-    for event in events {
-        // A pass out from the back, and one cut out there, happen in the other side's final third.
-        let building_up = matches!(
-            event.event_type,
-            EventType::PassCompleted | EventType::PassIntercepted | EventType::Interception
-        );
-        let side = attacking(event.zone).filter(|_| !building_up);
-        if side.is_some() && side != open {
-            found.extend(side.map(|side| Attack {
-                side,
-                minute: event.minute,
-                penalty: false,
-                penalty_goals: 0,
-            }));
-        }
-        open = side;
-        if let (Some(_), Some(attack)) = (side, found.last_mut()) {
-            attack.penalty |= event.event_type == EventType::PenaltyAwarded;
-            attack.penalty_goals += u32::from(event.event_type == EventType::PenaltyGoal);
-        }
-    }
-    found
-}
-
-fn role(role: PlayerRole) -> Role {
-    match role {
-        PlayerRole::WideForward | PlayerRole::WingBack | PlayerRole::AttackingFB => {
-            Role::WIDE_FORWARD
-        }
-        PlayerRole::InsideForward => Role::INSIDE_FORWARD,
-        PlayerRole::InvertedWinger | PlayerRole::InvertedFB => Role::INVERTED_WINGER,
-        PlayerRole::Poacher => Role::POACHER,
-        PlayerRole::TargetMan => Role::TARGET_MAN,
-        PlayerRole::False9 | PlayerRole::DeepLyingForward => Role::LINK_FORWARD,
-        PlayerRole::AdvancedPlaymaker | PlayerRole::DeepLyingPlaymaker => Role::PLAYMAKER,
-        PlayerRole::Mezzala | PlayerRole::BoxToBox | PlayerRole::ShadowStriker => Role::RUNNER,
-        PlayerRole::AnchorMan | PlayerRole::BallWinner | PlayerRole::Carrilero => Role::HOLDER,
-        PlayerRole::Standard
-        | PlayerRole::BallPlayingKeeper
-        | PlayerRole::SweeperKeeper
-        | PlayerRole::Stopper
-        | PlayerRole::CoverCB
-        | PlayerRole::BallPlayingCB
-        | PlayerRole::DefensiveFB
-        | PlayerRole::PressingForward
-        | PlayerRole::CompleteForward => Role::STANDARD,
-    }
 }
 
 /// The scene's view of an eleven. The builder lists a back four as two centre-backs then two
@@ -122,8 +52,10 @@ fn scene_side(team: &TeamData) -> Vec<Player> {
             placed[line as usize] += 1;
             Player {
                 name: p.name.clone(),
+                label: p.name.clone(),
                 line,
                 lane: lane(line, place, count),
+                ahead: 0.0,
                 attributes: attributes(p),
                 condition: f64::from(p.condition),
                 breath: 100.0,
@@ -150,30 +82,6 @@ fn lane(line: Line, place: usize, count: usize) -> f64 {
     widest * (2.0 * place as f64 / (count - 1) as f64 - 1.0)
 }
 
-fn attributes(p: &PlayerData) -> Attributes {
-    Attributes {
-        pace: f64::from(p.pace),
-        stamina: f64::from(p.stamina),
-        strength: f64::from(p.strength),
-        agility: f64::from(p.agility),
-        passing: f64::from(p.passing),
-        shooting: f64::from(p.shooting),
-        tackling: f64::from(p.tackling),
-        dribbling: f64::from(p.dribbling),
-        defending: f64::from(p.defending),
-        positioning: f64::from(p.positioning),
-        vision: f64::from(p.vision),
-        decisions: f64::from(p.decisions),
-        composure: f64::from(p.composure),
-        aggression: f64::from(p.aggression),
-        teamwork: f64::from(p.teamwork),
-        leadership: f64::from(p.leadership),
-        handling: f64::from(p.handling),
-        reflexes: f64::from(p.reflexes),
-        aerial: f64::from(p.aerial),
-    }
-}
-
 /// How tired the live engine's players are by this minute, on its default wear.
 fn tired(side: &[Player], minute: u8) -> Vec<Player> {
     let mut side = side.to_vec();
@@ -182,8 +90,7 @@ fn tired(side: &[Player], minute: u8) -> Vec<Player> {
         // `deplete_stamina_tick` at an ordinary fitness of 77.
         let worn = 0.2 * (1.0 - stamina * 0.5) * 0.84 * f64::from(minute);
         player.condition = (player.condition - worn).max(5.0);
-        // He gets his wind back between attacks, less of it the more the match has taken.
-        player.breath = player.condition;
+        player.breath = wind(player.condition);
     }
     side
 }
@@ -239,7 +146,7 @@ fn play_both(home: &TeamData, away: &TeamData, seed: u64, a_side: usize) -> Both
 }
 
 /// Runs `one` for every index over the machine's cores and returns the results in order.
-fn in_parallel<T: Send>(count: u32, one: impl Fn(u32) -> T + Sync) -> Vec<T> {
+pub(crate) fn in_parallel<T: Send>(count: u32, one: impl Fn(u32) -> T + Sync) -> Vec<T> {
     let workers = thread::available_parallelism().map_or(1, |n| n.get() as u32);
     let mut results: Vec<(u32, T)> = thread::scope(|scope| {
         let one = &one;
@@ -503,56 +410,6 @@ fn correlation_with_strength<const N: usize>(points: &[u32; N]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn event(event_type: EventType, side: Side, zone: Zone) -> MatchEvent {
-        MatchEvent::new(10, event_type, side, zone)
-    }
-
-    /// Given a home move that beats a man and shoots, then an away move after midfield play,
-    /// When the attacks are read off the events,
-    /// Then there is one for each side, however many events each had.
-    #[test]
-    fn a_run_of_events_in_one_final_third_is_one_attack() {
-        let found = attacks(&[
-            event(EventType::PassCompleted, Side::Home, Zone::Midfield),
-            event(EventType::Dribble, Side::Home, Zone::AwayDefense),
-            event(EventType::ShotSaved, Side::Home, Zone::AwayBox),
-            event(EventType::GoalKick, Side::Away, Zone::AwayBox),
-            event(EventType::PassCompleted, Side::Away, Zone::Midfield),
-            event(EventType::DribbleTackled, Side::Away, Zone::HomeDefense),
-        ]);
-        let sides: Vec<Side> = found.iter().map(|attack| attack.side).collect();
-        assert_eq!(sides, [Side::Home, Side::Away]);
-    }
-
-    /// Given the away side passing out from its own third,
-    /// When the attacks are read off the events,
-    /// Then it is not taken for a home attack there.
-    #[test]
-    fn a_pass_out_from_the_back_is_not_an_attack() {
-        let found = attacks(&[
-            event(EventType::PassCompleted, Side::Away, Zone::AwayDefense),
-            event(EventType::PassIntercepted, Side::Away, Zone::AwayDefense),
-            event(EventType::Interception, Side::Home, Zone::AwayDefense),
-        ]);
-        assert_eq!(found, []);
-    }
-
-    /// Given an attack that wins and scores a penalty,
-    /// When the attacks are read off the events,
-    /// Then the penalty goes with it, for both arms to keep.
-    #[test]
-    fn a_penalty_stays_with_its_attack() {
-        let found = attacks(&[
-            event(EventType::Foul, Side::Away, Zone::AwayBox),
-            event(EventType::PenaltyAwarded, Side::Home, Zone::AwayBox),
-            event(EventType::PenaltyGoal, Side::Home, Zone::AwayBox),
-        ]);
-        assert_eq!(
-            (found.len(), found[0].penalty, found[0].penalty_goals),
-            (1, true, 1)
-        );
-    }
 
     /// Given clubs whose points rise with their rating,
     /// When the two are correlated,

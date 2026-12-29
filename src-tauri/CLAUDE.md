@@ -18,7 +18,7 @@ Read [`../CLAUDE.md`](../CLAUDE.md) first for the project-wide rules, and
   domain           pure data types           → nothing in this workspace
 
   ofm-cli          standalone CLI binary     → ofm_core
-  sim-bench        balance benchmark harness → engine, match-scene
+  sim-bench        balance benchmark harness → db, domain, engine, match-scene, ofm_core
   match-scene      attack-scene prototype    → nothing in this workspace (the game does not use it)
   mcp-results      MCP tool result structs   → nothing in this workspace (serde only)
   mcp-e2e          MCP end-to-end suite      → mcp-results, db, ofm_core (dev)

@@ -98,6 +98,8 @@ pub(crate) struct Agent {
     pub role: Role,
     pub foot: Foot,
     pub line: Line,
+    /// Metres ahead of his line's ordinary place, by his position and his role.
+    pub ahead: f64,
     /// Where his place in the shape would have him as the scene opens.
     pub anchor: Vec2,
     /// The same with the ball at the attack's goalkeeper's feet.
@@ -172,6 +174,7 @@ fn recorded_players(setup: &Setup) -> Vec<RecordedPlayer> {
         strengths.truncate(5);
         RecordedPlayer {
             name: player.name.clone(),
+            label: player.label.clone(),
             side,
             role: player.role.name,
             captain: player.captain,
@@ -208,6 +211,10 @@ impl Agent {
             role: player.role,
             foot: player.foot,
             line: player.line,
+            ahead: match side {
+                Side::Attack => player.goes_forward(),
+                Side::Defence => player.stays_forward(),
+            },
             anchor: shape::settled(player, side, tactics),
             at_the_back: shape::with_the_ball_at_the_back(player, side, tactics),
             at,
@@ -226,6 +233,19 @@ impl Agent {
             knows_he_is_offside: false,
             involved: false,
             noticed_until: vec![-1.0; count],
+        }
+    }
+
+    /// Whether he goes with a counter-attack: not the defenders, but for one told to go forward, nor
+    /// a midfielder told to stay.
+    pub fn joins_a_break(&self) -> bool {
+        const SENT_FORWARD: f64 = 10.0;
+        const HELD_BACK: f64 = -5.0;
+        match self.line {
+            Line::Goalkeeper => false,
+            Line::Defence => self.role.depth >= SENT_FORWARD,
+            Line::Midfield => self.role.depth > HELD_BACK,
+            Line::Attack => true,
         }
     }
 }

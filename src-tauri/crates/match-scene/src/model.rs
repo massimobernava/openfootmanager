@@ -99,6 +99,9 @@ pub struct Role {
     pub dribble: f64,
     pub pass: f64,
     pub cross: f64,
+    /// Metres nearer the ball than he is he counts as when somebody has to go to it: how keen he is
+    /// to leave his place for it.
+    pub hunts: f64,
 }
 
 impl Role {
@@ -111,6 +114,7 @@ impl Role {
         dribble: 1.0,
         pass: 1.0,
         cross: 1.0,
+        hunts: 0.0,
     };
     pub const WIDE_FORWARD: Role = Role {
         name: "WideForward",
@@ -173,11 +177,76 @@ impl Role {
         run_behind: 1.7,
         ..Self::STANDARD
     };
+    /// In front of the back line whatever the others do, so that somebody is there when it is lost.
     pub const HOLDER: Role = Role {
         name: "Holder",
         depth: -7.0,
         run_behind: 0.2,
         shoot: 0.8,
+        hunts: -2.0,
+        ..Self::STANDARD
+    };
+    pub const BALL_WINNER: Role = Role {
+        name: "BallWinner",
+        depth: -3.0,
+        run_behind: 0.4,
+        shoot: 0.85,
+        hunts: 4.0,
+        ..Self::STANDARD
+    };
+    pub const PRESSING_FORWARD: Role = Role {
+        name: "PressingForward",
+        hunts: 5.0,
+        ..Self::STANDARD
+    };
+    /// Up to the forwards when his side has the ball, and up there still when it loses it.
+    pub const ATTACKING_BACK: Role = Role {
+        name: "AttackingBack",
+        width: 1.1,
+        depth: 15.0,
+        cross: 1.4,
+        ..Self::STANDARD
+    };
+    pub const WING_BACK: Role = Role {
+        name: "WingBack",
+        width: 1.15,
+        depth: 20.0,
+        dribble: 1.1,
+        cross: 1.5,
+        ..Self::STANDARD
+    };
+    pub const DEFENSIVE_BACK: Role = Role {
+        name: "DefensiveBack",
+        depth: -6.0,
+        run_behind: 0.2,
+        dribble: 0.85,
+        cross: 0.8,
+        ..Self::STANDARD
+    };
+    /// Beside the holding midfielder when his side has the ball.
+    pub const INVERTED_BACK: Role = Role {
+        name: "InvertedBack",
+        width: 0.4,
+        depth: 8.0,
+        pass: 1.1,
+        cross: 0.6,
+        ..Self::STANDARD
+    };
+    pub const STOPPER: Role = Role {
+        name: "Stopper",
+        hunts: 3.0,
+        ..Self::STANDARD
+    };
+    pub const COVER: Role = Role {
+        name: "Cover",
+        depth: -2.0,
+        hunts: -3.0,
+        ..Self::STANDARD
+    };
+    pub const BUILDER: Role = Role {
+        name: "Builder",
+        pass: 1.15,
+        dribble: 1.05,
         ..Self::STANDARD
     };
 }
@@ -185,9 +254,14 @@ impl Role {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Player {
     pub name: String,
+    /// His place in the side in two or three letters, for the viewer.
+    pub label: String,
     pub line: Line,
-    /// Across the pitch: -1 the attack's left touchline, 0 the centre, 1 the right.
+    /// Across the pitch: -1 his own left touchline, 0 the centre, 1 the right.
     pub lane: f64,
+    /// Metres ahead of the ordinary place of his line, for one who has another by his position: a
+    /// playmaker behind the striker, a midfielder in front of the defence.
+    pub ahead: f64,
     pub attributes: Attributes,
     /// How much of the match he has left in his legs, 0 to 100.
     pub condition: f64,
@@ -202,6 +276,18 @@ impl Player {
     /// His attributes on the scale the formulas read, tiredness included.
     pub(crate) fn skills(&self) -> Attributes {
         self.attributes.scaled(condition_factor(self.condition))
+    }
+
+    /// Metres ahead of his line's ordinary place with his side on the ball: his position and what
+    /// his role adds.
+    pub(crate) fn goes_forward(&self) -> f64 {
+        self.ahead + self.role.depth
+    }
+
+    /// The same without it. The side closes up, a role that holds him back keeps him in front of the
+    /// defence, and one that sends him forward has no say.
+    pub(crate) fn stays_forward(&self) -> f64 {
+        0.6 * self.ahead + 0.4 * self.role.depth.min(0.0)
     }
 }
 
@@ -261,7 +347,8 @@ pub struct Setup {
 }
 
 /// The outfield players of a side, the most advanced first when it attacks and the deepest first
-/// when it defends. The order in a line is kept.
+/// when it defends. The order in a line is kept. The pitch is the attack's: a side that defends
+/// faces the other way, and its left is the attack's right.
 pub(crate) fn outfield(side: &[Player], attacking: bool) -> Vec<Player> {
     let mut outfield: Vec<Player> = side
         .iter()
@@ -276,5 +363,10 @@ pub(crate) fn outfield(side: &[Player], attacking: bool) -> Vec<Player> {
             line
         }
     });
+    if !attacking {
+        for player in &mut outfield {
+            player.lane = -player.lane;
+        }
+    }
     outfield
 }

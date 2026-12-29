@@ -168,7 +168,32 @@ impl<R: Rng> Scene<'_, R> {
     /// with nobody left to beat, the goal itself, however far off it still is.
     fn worth_to(&self, index: usize, at: Vec2, nearest: f64) -> f64 {
         let in_play = self.prospect(at) * freedom(nearest);
-        in_play.max(ONE_ON_ONE * self.clear_run(index, at))
+        in_play
+            .max(ONE_ON_ONE * self.clear_run(index, at))
+            .max(self.cross_from(index, at) * freedom(nearest))
+    }
+
+    /// What having it out wide at `at` is worth for the ball that can be put in from there: what makes
+    /// a full-back who has come up worth finding, though he is as far from goal as the man who has it.
+    fn cross_from(&self, index: usize, at: Vec2) -> f64 {
+        /// Seconds until he has it under control and looks up.
+        const LOOKS_UP: f64 = 1.0;
+        if !is_out_wide(at) || at.x < 76.0 {
+            return 0.0;
+        }
+        let mates = self.agents.iter().enumerate();
+        mates
+            .filter(|(mate, a)| *mate != index && a.side == Side::Attack && !a.goalkeeper)
+            .map(|(_, a)| kept_on_the_pitch(a.at + a.velocity * LOOKS_UP))
+            .filter(|there| there.x > 85.0 && !is_out_wide(*there))
+            .map(|there| self.cross_to(there).1)
+            .fold(0.0, f64::max)
+    }
+
+    /// The chance a cross to `at` is won, and what it is worth.
+    fn cross_to(&self, at: Vec2) -> (f64, f64) {
+        let wins = 0.3 + 0.25 * (self.nearest_defender(at) / 4.0).min(1.0);
+        (wins, wins * shot_quality(at) * 0.4)
     }
 
     /// The chance that, with the ball at `at`, he gets to within ten metres of goal before anybody
@@ -385,14 +410,12 @@ impl<R: Rng> Scene<'_, R> {
     fn add_cross(&self, mate: usize, plays: &mut Vec<Play>) {
         let from = self.ball.at;
         let receiver = &self.agents[mate];
-        let wide = (from.y - PITCH_WIDTH / 2.0).abs() > 14.0;
-        let in_the_box = receiver.at.x > 87.0 && (receiver.at.y - PITCH_WIDTH / 2.0).abs() < 14.0;
-        if !wide || from.x < 80.0 || !in_the_box {
+        let in_the_box = receiver.at.x > 87.0 && !is_out_wide(receiver.at);
+        if !is_out_wide(from) || from.x < 80.0 || !in_the_box {
             return;
         }
         let at = kept_on_the_pitch(receiver.at + receiver.velocity * 0.6);
-        let wins = 0.3 + 0.25 * (self.nearest_defender(at) / 4.0).min(1.0);
-        let worth = wins * shot_quality(at) * 0.4;
+        let (wins, worth) = self.cross_to(at);
         plays.push(Play::to(mate, OptionKind::Cross, at, worth, wins));
     }
 
@@ -509,5 +532,44 @@ impl<R: Rng> Scene<'_, R> {
             options,
             chosen,
         });
+    }
+}
+
+/// Where the ball is crossed from rather than shot.
+fn is_out_wide(at: Vec2) -> bool {
+    (at.y - PITCH_WIDTH / 2.0).abs() > 14.0
+}
+
+#[cfg(test)]
+mod tests {
+    use rand::rngs::StdRng;
+    use rand::SeedableRng;
+
+    use super::*;
+    use crate::squads::{even_side, setup};
+
+    /// Given a full-back alone near the corner of the box,
+    /// When a forward is in front of goal and when nobody is,
+    /// Then the ball is worth more to him in the first case: he can cross it.
+    #[test]
+    fn a_man_out_wide_is_worth_more_with_somebody_to_cross_to() {
+        const FORWARD: usize = 1;
+        const FULL_BACK: usize = 6;
+        let out_wide = Vec2::new(90.0, 6.0);
+        let worth = |forward: Vec2| {
+            let mut rng = StdRng::seed_from_u64(1);
+            let sides = setup(&even_side(70.0), &even_side(70.0), 4);
+            let mut scene = Scene::new(&sides, &mut rng, None);
+            for agent in &mut scene.agents {
+                if agent.side == Side::Attack {
+                    agent.at.x = 60.0;
+                    agent.velocity = Vec2::default();
+                }
+            }
+            scene.agents[FORWARD].at = forward;
+            scene.worth_to(FULL_BACK, out_wide, 6.0)
+        };
+        let (with, without) = (worth(Vec2::new(97.0, 34.0)), worth(Vec2::new(60.0, 34.0)));
+        assert!(with > 1.3 * without, "{with:.3} against {without:.3}");
     }
 }

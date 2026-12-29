@@ -2,6 +2,7 @@
 
 use crate::math::Vec2;
 use crate::model::{outfield, Attributes, Foot, Line, Opening, Player, Role, Setup, Tactics};
+use crate::shape::share_the_flanks;
 
 /// Outfield players a side who think for themselves at a time, unless told otherwise.
 pub const PLAYERS_THINKING: usize = 6;
@@ -27,8 +28,10 @@ pub fn even_side(rating: f64) -> Vec<Player> {
         .iter()
         .map(|(name, line, lane, role)| Player {
             name: (*name).to_string(),
+            label: (*name).to_string(),
             line: *line,
             lane: *lane,
+            ahead: 0.0,
             attributes: Attributes::all(rating),
             condition: 100.0,
             breath: 100.0,
@@ -48,8 +51,10 @@ pub fn setup(attack: &[Player], defence: &[Player], carrier: usize) -> Setup {
             .unwrap_or(&side[0])
             .clone()
     };
+    let mut attackers = outfield(attack, true);
+    share_the_flanks(&mut attackers);
     Setup {
-        attackers: outfield(attack, true),
+        attackers,
         attacking_goalkeeper: goalkeeper(attack),
         defenders: outfield(defence, false),
         goalkeeper: goalkeeper(defence),

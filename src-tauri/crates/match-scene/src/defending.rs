@@ -81,7 +81,7 @@ impl<R: Rng> Scene<'_, R> {
             } else {
                 0.0
             };
-            agent.at.distance(ball) + 0.8 * beaten + down
+            agent.at.distance(ball) + 0.8 * beaten + down - agent.role.hunts
         };
         let mine = cost(&self.agents[index]);
         self.opponents()

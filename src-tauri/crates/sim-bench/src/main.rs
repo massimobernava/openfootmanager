@@ -1,7 +1,9 @@
 mod ai_path;
 mod builder;
 mod html;
+mod real_match;
 mod scene_ab;
+mod scene_sides;
 mod stats;
 mod targets;
 mod terminal;
@@ -94,6 +96,12 @@ struct Cli {
     /// season tables. `--games` is matches a row; the style and formation options do not apply.
     #[arg(long)]
     scene_ab: bool,
+
+    /// Play the next match of a saved career with scenes: its squads, formations, roles and tactics.
+    /// Only a copy of the save is opened. `--html` writes one match to watch, `--games` is how many
+    /// more the figures come from; the options about sides do not apply.
+    #[arg(long, value_name = "SAVE")]
+    real_match: Option<PathBuf>,
 
     // ── MatchConfig overrides ────────────────────────────────────────────────
     #[arg(long, help = "Home advantage multiplier (default 1.08)")]
@@ -197,6 +205,15 @@ fn main() {
 
     if cli.scene_ab {
         scene_ab::run(cli.games, cli.seed.unwrap_or(42));
+        return;
+    }
+
+    if let Some(save) = &cli.real_match {
+        let page = cli.html.as_deref();
+        if let Err(error) = real_match::run(save, cli.games, cli.seed.unwrap_or(42), page) {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
         return;
     }
 

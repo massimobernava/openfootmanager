@@ -56,7 +56,9 @@ const EXAMPLES = /*EXAMPLES*/[];
 const TEXT = {
   en: { title:"Match scene prototype", scene:"Scene", speed:"Speed", play:"Play", pause:"Pause", moments:"What happened",
     legend:"Worth is the chance of a goal, in percent; below zero, losing the ball there helps the others more than it is worth. In italics, what he did not notice. Green is his choice. Faint players only keep their shape until the play reaches them. The bar is how much breath a player has; the ring marks the captain. The dashed line is the offside line; a red outline, with the ball on its way, marks who was beyond it when it was played.",
-    half:"Half of these scenes are as they come; the other half were picked because they end in a shot.", trapHalf:"Half of these scenes are as they come; the other half were picked because they end in offside.",
+    half:"Half of these scenes are as they come; the other half were picked because they end in a shot.", firstHalf:"First half", secondHalf:"Second half", counterAttack:"counter-attack", settledAttack:"attack",
+    firstHalfAbout:"Yellow attacks, blue defends.", secondHalfAbout:"Yellow attacks, blue defends.", firstHalfHalf:"", secondHalfHalf:"",
+    trapHalf:"Half of these scenes are as they come; the other half were picked because they end in offside.",
     counter:"Counter-attack", counterAbout:"The ball has just been won in the attack's own half and the other side is out of shape.",
     back:"From the back", backAbout:"The goalkeeper starts with the ball and the side spreads out to bring it up. The others wait for it in their own shape.",
     pressed:"Out of the press", pressedAbout:"The same, but the others go after the ball as far as the goalkeeper. GK, LCB, RCB and DM: passing 88, vision 86, composure 90. Watch when they play through it and when they kick long.",
@@ -74,7 +76,9 @@ const TEXT = {
     o:{Goal:"Goal",Saved:"Saved",OffTarget:"Off target",Tackled:"Tackled",Intercepted:"Intercepted",Cleared:"Cleared",Corner:"Corner",Offside:"Offside",Foul:"Foul",OutOfPlay:"Out of play",Recycled:"Turned back"} },
   it: { title:"Prototipo delle scene di gioco", scene:"Scena", speed:"Velocità", play:"Avvia", pause:"Pausa", moments:"Che cosa è successo",
     legend:"Il valore è la probabilità di arrivare al gol, in percentuale; sotto zero, il rischio di perderla lì supera il vantaggio. In corsivo ciò che non ha notato. In verde la sua scelta. I giocatori sfumati tengono solo la posizione, finché il gioco non arriva da loro. La barretta è il fiato rimasto, l'anello indica il capitano. La riga tratteggiata è la linea del fuorigioco; il bordo rosso, con la palla in viaggio, segna chi era oltre la linea quando è partita.",
-    half:"Metà di queste scene sono prese a caso; l'altra metà è scelta perché finisce con un tiro.", trapHalf:"Metà di queste scene sono prese a caso; l'altra metà è scelta perché finisce in fuorigioco.",
+    half:"Metà di queste scene sono prese a caso; l'altra metà è scelta perché finisce con un tiro.", firstHalf:"Primo tempo", secondHalf:"Secondo tempo", counterAttack:"contropiede", settledAttack:"attacco",
+    firstHalfAbout:"In giallo chi attacca, in blu chi difende.", secondHalfAbout:"In giallo chi attacca, in blu chi difende.", firstHalfHalf:"", secondHalfHalf:"",
+    trapHalf:"Metà di queste scene sono prese a caso; l'altra metà è scelta perché finisce in fuorigioco.",
     counter:"Contropiede", counterAbout:"Palla appena recuperata nella propria metà campo, avversari sbilanciati.",
     back:"Costruzione dal basso", backAbout:"Parte il portiere con la palla e la squadra si allarga per portarla avanti. Gli avversari aspettano schierati.",
     pressed:"Uscita dal pressing", pressedAbout:"Come sopra, ma gli avversari vanno a prendere la palla fino al portiere. GK, LCB, RCB e DM: passaggio 88, visione 86, freddezza 90. Guarda quando ne escono palla a terra e quando lanciano lungo.",
@@ -111,8 +115,9 @@ function el(tag, text, className) { const n = document.createElement(tag); n.tex
 function choose(index) {
   example = index;
   [...$("examples").children].forEach((b, i) => b.setAttribute("aria-pressed", i === index));
-  $("about").textContent = `${T[EXAMPLES[index].title + "About"]} ${T[EXAMPLES[index].title + "Half"] ?? T.half}`;
-  $("scene").replaceChildren(...EXAMPLES[index].scenes.map((s, i) => { const o = el("option", `${i + 1} · ${T.o[s.outcome]}`); o.value = i; return o; }));
+  const shown = EXAMPLES[index];
+  $("about").textContent = [shown.note, T[shown.title + "About"], T[shown.title + "Half"] ?? T.half].filter(Boolean).join(" ");
+  $("scene").replaceChildren(...EXAMPLES[index].scenes.map((s, i) => { const o = el("option", s.caption ? `${s.caption.minute}' ${s.caption.attacking} · ${T[s.caption.began]} · ${T.o[s.outcome]} (${s.caption.score})` : `${i + 1} · ${T.o[s.outcome]}`); o.value = i; return o; }));
   open(0);
 }
 function open(index) {
@@ -178,7 +183,7 @@ function draw() {
     pen.globalAlpha = 1;
     if (now.frame.offside.includes(i)) { pen.strokeStyle = "#ff3b3b"; pen.lineWidth = 5; pen.stroke(); }
     if (i === carrier) { pen.strokeStyle = "#fff"; pen.lineWidth = 4; pen.stroke(); }
-    pen.fillStyle = "#10202c"; pen.font = "bold 11px system-ui"; pen.textAlign = "center"; pen.fillText(scene.players[i].name, x, y + 4);
+    pen.fillStyle = "#10202c"; pen.font = "bold 11px system-ui"; pen.textAlign = "center"; pen.fillText(scene.players[i].label, x, y + 4);
     const speed = now.frame.speeds[i] * 3.6;
     if (scene.players[i].captain) { pen.strokeStyle = "#10202c"; pen.lineWidth = 2; pen.beginPath(); pen.arc(x, y, 18, 0, 7); pen.stroke(); }
     if (now.frame.involved[i] && side !== "goalkeeper") {
@@ -186,7 +191,9 @@ function draw() {
       pen.fillStyle = "rgba(16,32,44,.7)"; pen.fillRect(x - 13, y + 15, 26, 4);
       pen.fillStyle = breath > 0.6 ? "#7ee787" : breath > 0.35 ? "#ffd23f" : "#ff6b6b"; pen.fillRect(x - 13, y + 15, 26 * breath, 4);
     }
-    if (speed > 12) { pen.fillStyle = "#fff"; pen.font = "13px system-ui"; pen.fillText(`${speed.toFixed(0)} km/h`, x, y + 32); }
+    const named = scene.players[i].name !== scene.players[i].label && now.frame.involved[i] ? scene.players[i].name : "";
+    const under = [named, speed > 12 ? `${speed.toFixed(0)} km/h` : ""].filter(Boolean).join(" ");
+    if (under) { pen.fillStyle = "#fff"; pen.font = "13px system-ui"; pen.fillText(under, x, y + 32); }
   });
   const [bx, by] = at(now.ball); pen.fillStyle = "#fff"; pen.strokeStyle = "#10202c"; pen.lineWidth = 2; pen.beginPath(); pen.arc(bx, by, 7, 0, 7); pen.fill(); pen.stroke();
   $("time").value = time; $("clock").textContent = `${time.toFixed(1)}s`; $("play").textContent = playing ? T.pause : T.play;

@@ -51,10 +51,7 @@ enum Command {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     match Cli::parse().command {
         Command::View { out, scenes, seed } => {
-            let examples = serde_json::to_string(&examples::all(scenes, seed))?;
-            // A name with `</script>` in it would close the page's own script.
-            let page = include_str!("viewer.html")
-                .replace("/*EXAMPLES*/[]", &examples.replace("</", "<\\/"));
+            let page = match_scene::page::html(&examples::all(scenes, seed))?;
             std::fs::write(&out, page)?;
             eprintln!("viewer: {}", out.display());
         }

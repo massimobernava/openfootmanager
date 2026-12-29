@@ -67,7 +67,7 @@ impl<R: Rng> Scene<'_, R> {
     fn breaks_forward(&mut self, index: usize) -> bool {
         let ball = self.ball_in(0.5);
         let agent = &self.agents[index];
-        let too_far_back = agent.at.x < ball.x - 22.0 || agent.line == Line::Defence;
+        let too_far_back = agent.at.x < ball.x - 22.0 || !agent.joins_a_break();
         if self.hurry() < 0.5 || ball.x > 85.0 || too_far_back {
             return false;
         }

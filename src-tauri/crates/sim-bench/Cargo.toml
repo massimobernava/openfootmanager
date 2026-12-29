@@ -11,6 +11,9 @@ path = "src/main.rs"
 [dependencies]
 engine = { path = "../engine" }
 match-scene = { path = "../match-scene" }
+ofm_core = { path = "../ofm_core" }
+domain = { path = "../domain" }
+db = { path = "../db" }
 rand = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

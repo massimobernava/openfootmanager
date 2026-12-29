@@ -28,7 +28,13 @@ pub(crate) fn settled(player: &Player, side: Side, tactics: &Tactics) -> Vec2 {
                 Line::Goalkeeper => ENTRY_OF_A_KEEPER - ENTRY,
             };
             let across = player.lane * 25.0 * player.role.width * tactics.width;
-            Vec2::new(ENTRY + ahead + player.role.depth, CENTRE + across)
+            let x = if player.line == Line::Goalkeeper {
+                ENTRY + ahead
+            } else {
+                // Nobody waits on the goal line, however far forward he is sent.
+                (ENTRY + ahead + player.goes_forward()).min(93.0)
+            };
+            Vec2::new(x, CENTRE + across)
         }
         Side::Defence => {
             let depth = match player.line {
@@ -37,7 +43,39 @@ pub(crate) fn settled(player: &Player, side: Side, tactics: &Tactics) -> Vec2 {
                 Line::Midfield => 79.0 - tactics.line_height,
                 Line::Attack => 62.0,
             };
-            Vec2::new(depth, CENTRE + player.lane * 19.0)
+            Vec2::new(depth - player.stays_forward(), CENTRE + player.lane * 19.0)
+        }
+    }
+}
+
+/// How far towards the middle one of two men on the same flank goes, as a share of his lane.
+const GIVES_WAY: f64 = 0.5;
+
+/// A full-back sent forward and the man in front of him are not both of use on the touchline. The
+/// man in front comes inside and leaves it to him, unless his role is to stay out there: then it is
+/// the full-back who goes past him on the inside.
+pub(crate) fn share_the_flanks(attackers: &mut [Player]) {
+    const SENT_FORWARD: f64 = 10.0;
+    const HUGS_THE_LINE: f64 = 1.1;
+    for back in 0..attackers.len() {
+        let him = &attackers[back];
+        let overlaps = him.line == Line::Defence
+            && him.role.depth >= SENT_FORWARD
+            && him.lane.abs() * him.role.width > 0.7;
+        if !overlaps {
+            continue;
+        }
+        let flank = him.lane.signum();
+        let in_front = attackers.iter().position(|mate| {
+            mate.line != Line::Defence && mate.lane * flank * mate.role.width > 0.6
+        });
+        let Some(in_front) = in_front else {
+            continue;
+        };
+        if attackers[in_front].role.width >= HUGS_THE_LINE {
+            attackers[back].role.width *= GIVES_WAY;
+        } else {
+            attackers[in_front].role.width *= GIVES_WAY;
         }
     }
 }
@@ -76,7 +114,13 @@ pub(crate) fn with_the_ball_at_the_back(player: &Player, side: Side, tactics: &T
                 Line::Midfield => (40.0, 30.0),
                 Line::Attack => (56.0 + 0.5 * player.role.depth, 31.0),
             };
-            Vec2::new(x, CENTRE + player.lane * spread * tactics.width)
+            // A full-back sent forward still starts the move behind the midfield.
+            let ahead = if player.line == Line::Attack {
+                0.0
+            } else {
+                0.6 * player.ahead + 0.25 * player.role.depth
+            };
+            Vec2::new(x + ahead, CENTRE + player.lane * spread * tactics.width)
         }
         Side::Defence => {
             // The whole block goes up with the men who press.
@@ -87,7 +131,7 @@ pub(crate) fn with_the_ball_at_the_back(player: &Player, side: Side, tactics: &T
                 Line::Midfield => 51.0 - up,
                 Line::Attack => (tactics.press_from + 5.0).max(23.0),
             };
-            Vec2::new(x, CENTRE + player.lane * 20.0)
+            Vec2::new(x - player.stays_forward(), CENTRE + player.lane * 20.0)
         }
     }
 }
@@ -97,7 +141,7 @@ fn just_won_it(player: &Player, ball: Vec2) -> Vec2 {
     let ahead = match player.line {
         Line::Goalkeeper => return Vec2::new((ball.x - 25.0).clamp(3.0, 14.0), CENTRE),
         Line::Defence => -8.0,
-        Line::Midfield => 2.0,
+        Line::Midfield => 2.0 + player.stays_forward(),
         Line::Attack => 20.0 + player.role.depth,
     };
     let across = CENTRE + player.lane * 19.0;
@@ -108,6 +152,8 @@ fn just_won_it(player: &Player, ball: Vec2) -> Vec2 {
 /// and the holding midfielder behind the ball. That is the room a counter-attack has.
 fn just_lost_it(player: &Player, ball: Vec2, tactics: &Tactics) -> Vec2 {
     let wide = player.lane.abs() > 0.7;
+    // Whoever had been sent forward is caught there; whoever was told to stay is not.
+    let up = 0.8 * player.goes_forward();
     let behind = match player.line {
         Line::Goalkeeper => return Vec2::new((ball.x + 55.0).min(99.0), CENTRE),
         Line::Defence if wide => -4.0,
@@ -117,19 +163,20 @@ fn just_lost_it(player: &Player, ball: Vec2, tactics: &Tactics) -> Vec2 {
         Line::Attack => -14.0,
     };
     let across = CENTRE + player.lane * 25.0;
-    Vec2::new(ball.x + behind, across + 0.2 * (ball.y - CENTRE))
+    let up = if player.line == Line::Attack { 0.0 } else { up };
+    Vec2::new(ball.x + behind - up, across + 0.2 * (ball.y - CENTRE))
 }
 
 /// A player's place in the shape with the ball at `ball`, for one the play is not near.
 fn place(agent: &Agent, ball: Vec2) -> Vec2 {
     let x = match (agent.side, agent.line) {
         (Side::Attack, Line::Goalkeeper) => (ball.x - 50.0).clamp(4.0, ENTRY_OF_A_KEEPER),
-        (Side::Attack, Line::Defence) => (ball.x - 24.0).min(60.0),
-        (Side::Attack, Line::Midfield) => (ball.x - 8.0).min(76.0),
+        (Side::Attack, Line::Defence) => (ball.x - 24.0).min(60.0) + agent.ahead,
+        (Side::Attack, Line::Midfield) => (ball.x - 8.0).min(76.0) + agent.ahead,
         (Side::Attack, Line::Attack) => ball.x + 8.0,
         (Side::Defence, Line::Goalkeeper) => 101.5,
         (Side::Defence, Line::Defence) => (ball.x + 14.0).min(92.0),
-        (Side::Defence, Line::Midfield) => (ball.x + 6.0).min(86.0),
+        (Side::Defence, Line::Midfield) => (ball.x + 6.0).min(86.0) - agent.ahead,
         (Side::Defence, Line::Attack) => (ball.x - 12.0).clamp(35.0, 66.0),
     };
     let y = agent.anchor.y + 0.25 * (ball.y - CENTRE);
@@ -204,7 +251,7 @@ impl<R: Rng> Scene<'_, R> {
         if agent.side == Side::Attack && !agent.goalkeeper {
             target.x = target.x.min(furthest);
         }
-        let breaking = agent.side == Side::Attack && agent.line != Line::Defence && hurry > 0.5;
+        let breaking = agent.side == Side::Attack && agent.joins_a_break() && hurry > 0.5;
         let caught_ahead = agent.side == Side::Defence && agent.at.x < target.x - 4.0;
         agent.urgency = match (caught_ahead, agent.line) {
             // The forwards leave the running back to the others.
@@ -268,4 +315,51 @@ fn remoteness(agent: &Agent, ball: Vec2) -> f64 {
     let behind = (ball.x - agent.at.x).max(0.0);
     let already = if agent.involved { 5.0 } else { 0.0 };
     agent.at.distance(ball) + 1.2 * behind - already
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Role;
+    use crate::squads::{even_side, setup};
+
+    /// How far from the middle the attack's left-back and left winger go, in these roles.
+    fn left_flank(back: Role, winger: Role) -> (f64, f64) {
+        let mut side = even_side(70.0);
+        for player in &mut side {
+            match player.name.as_str() {
+                "LB" => player.role = back,
+                "LW" => player.role = winger,
+                _ => {}
+            }
+        }
+        let scene = setup(&side, &even_side(70.0), 0);
+        let from_the_middle = |name: &str| {
+            let player = scene.attackers.iter().find(|p| p.name == name);
+            player.map_or(0.0, |p| {
+                (settled(p, Side::Attack, &scene.attack).y - CENTRE).abs()
+            })
+        };
+        (from_the_middle("LB"), from_the_middle("LW"))
+    }
+
+    /// Given a full-back sent forward behind a winger with no role,
+    /// When the side takes its shape,
+    /// Then the winger comes inside and leaves him the flank.
+    #[test]
+    fn a_winger_leaves_the_flank_to_a_full_back_who_comes_up() {
+        let (_, alone) = left_flank(Role::STANDARD, Role::STANDARD);
+        let (back, winger) = left_flank(Role::ATTACKING_BACK, Role::STANDARD);
+        assert!(winger < alone - 8.0, "{winger} m against {alone}");
+        assert!(back > winger + 8.0, "{back} m and {winger}");
+    }
+
+    /// Given the same full-back behind a winger told to stay wide,
+    /// When the side takes its shape,
+    /// Then it is the full-back who goes inside.
+    #[test]
+    fn a_full_back_goes_inside_a_winger_who_stays_wide() {
+        let (back, winger) = left_flank(Role::ATTACKING_BACK, Role::WIDE_FORWARD);
+        assert!(winger > back + 8.0, "{winger} m and {back}");
+    }
 }

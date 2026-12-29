@@ -453,10 +453,21 @@ From `src-tauri/`:
   changes.
 - `cargo run --release -p sim-bench -- --scene-ab -n 2500` plays the zone engine's attacks again as
   scenes and compares cost, results by strength, scorelines and season tables.
+- `cargo run --release -p sim-bench -- --real-match save.db -n 400 --html match.html` plays the next
+  match of a saved career: the save's squads, formations, roles, tactics and condition, the game's own
+  kick-off, AI managers and substitutions, and a scene for every attack. It prints what each starter
+  did and what his role changed, and writes one match to watch. It opens a copy of the save.
+
+In `--real-match` the scenes keep the score and the managers see it; the zone engine still decides
+possession, when an attack comes, cards, injuries and penalties, and home advantage does not reach the
+scenes. An attack begun with the ball just won is a counter-attack as often as the side's break speed
+and the other's counter-press say (`scene_sides.rs`). An attacking full-back and the man in front of
+him share the flank: the one in front comes inside unless his role keeps him wide (`shape.rs`).
 
 `--scene-ab` is what the scene's constants were set against. It replays every attack as a settled one:
 counter-attacks are not in that comparison. Not modelled yet: build-up and midfield,
-set pieces, traits, morale, familiarity, and the tactical dials.
+set pieces, traits, and four of the tactical dials: build-up, tempo, shape and marking. Pressing shows
+only in a scene that starts from the goalkeeper.
 
 ---
 

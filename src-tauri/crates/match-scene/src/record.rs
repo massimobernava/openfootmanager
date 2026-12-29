@@ -13,11 +13,25 @@ pub struct Recording {
     pub choices: Vec<Choice>,
     pub moments: Vec<Moment>,
     pub outcome: Option<Outcome>,
+    /// Where it comes in a match, for one that belongs to one.
+    pub caption: Option<Caption>,
+}
+
+/// A scene's place in a match.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Caption {
+    pub minute: u8,
+    pub attacking: String,
+    /// Key of how it began in the viewer's texts.
+    pub began: &'static str,
+    /// The score after it.
+    pub score: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RecordedPlayer {
     pub name: String,
+    pub label: String,
     pub side: &'static str,
     pub role: &'static str,
     pub captain: bool,

@@ -776,3 +776,144 @@ fn positioning_brings_a_forward_back_onside() {
     let (poor, good) = (on_his_way_back(50.0), on_his_way_back(90.0));
     assert!(good > poor + 0.08 && good > 0.6, "{poor:.2} -> {good:.2}");
 }
+
+/// The even side with the men named in this role.
+fn in_role(names: &[&str], role: Role) -> Vec<Player> {
+    changed(|player| {
+        if names.contains(&player.name.as_str()) {
+            player.role = role;
+        }
+    })
+}
+
+/// What `measure` finds, frame by frame, on average over many scenes: `of` is the name of a player of
+/// the side that has the ball if `attacking`, of the other if not.
+fn average_metres(scenes: &[match_scene::model::Setup], of: &str, attacking: bool) -> f64 {
+    let (mut sum, mut frames) = (0.0, 0.0);
+    for (seed, scene) in (0u64..).zip(scenes) {
+        let (_, recording) = play_recorded(scene, &mut StdRng::seed_from_u64(seed));
+        let him = recording
+            .players
+            .iter()
+            .position(|p| p.name == of && (p.side == "attack") == attacking)
+            .unwrap();
+        for frame in &recording.frames {
+            sum += frame.players[him].x;
+            frames += 1.0;
+        }
+    }
+    sum / frames
+}
+
+/// Given a full-back sent forward and one told to stay,
+/// When their side attacks,
+/// Then the first is much further up, and is found with the ball more often.
+#[test]
+fn an_attacking_full_back_comes_up_and_is_found() {
+    let other = even_side(70.0);
+    let of = |role: Role| {
+        let side = in_role(&["LB"], role);
+        let scenes: Vec<_> = (0..600).map(|index| setup(&side, &other, index)).collect();
+        let mut received = 0;
+        for (seed, scene) in (0u64..).zip(&scenes) {
+            let (_, recording) = play_recorded(scene, &mut StdRng::seed_from_u64(seed));
+            received += recording
+                .moments
+                .iter()
+                .filter(|m| m.kind == MomentKind::Received)
+                .filter(|m| recording.players[m.player].name == "LB")
+                .count();
+        }
+        (average_metres(&scenes, "LB", true), received)
+    };
+    let (up, found) = of(Role::ATTACKING_BACK);
+    let (back, seldom) = of(Role::DEFENSIVE_BACK);
+    assert!(up > back + 12.0, "{up} m against {back}");
+    assert!(
+        2 * found > 3 * seldom,
+        "{found} balls received against {seldom}"
+    );
+}
+
+/// Given a side that has just lost the ball,
+/// When its full-back had been sent forward rather than told to stay,
+/// Then the counter-attack begins with him further from his own goal.
+#[test]
+fn an_attacking_full_back_is_caught_up_the_pitch_by_a_counter_attack() {
+    let other = even_side(70.0);
+    let metres_from_goal = |role: Role| {
+        let side = in_role(&["LB"], role);
+        let scenes: Vec<_> = (0..300)
+            .map(|index| counter(&other, &side, won_at(index)))
+            .collect();
+        GOAL.x - average_metres(&scenes, "LB", false)
+    };
+    let (sent, kept) = (
+        metres_from_goal(Role::ATTACKING_BACK),
+        metres_from_goal(Role::DEFENSIVE_BACK),
+    );
+    assert!(sent > kept + 4.0, "{sent} m against {kept}");
+}
+
+/// Given a holding midfielder,
+/// When his side attacks,
+/// Then he stays behind the play where the same man with no role joins it.
+#[test]
+fn a_holding_midfielder_stays_behind_the_play() {
+    let other = even_side(70.0);
+    let metres = |role: Role| {
+        let side = in_role(&["DM"], role);
+        let scenes: Vec<_> = (0..300).map(|index| setup(&side, &other, index)).collect();
+        average_metres(&scenes, "DM", true)
+    };
+    let (holds, joins) = (metres(Role::HOLDER), metres(Role::STANDARD));
+    assert!(holds < joins - 4.0, "{holds} m against {joins}");
+}
+
+/// Given a midfielder told to win the ball and one told to hold his place,
+/// When the other side attacks,
+/// Then the first is nearer to the ball.
+#[test]
+fn a_ball_winner_goes_after_the_ball() {
+    let other = even_side(70.0);
+    let from_the_ball = |role: Role| {
+        let side = in_role(&["DM"], role);
+        let (mut sum, mut frames) = (0.0, 0.0);
+        for seed in 0..600 {
+            let scene = setup(&other, &side, seed as usize);
+            let (_, recording) = play_recorded(&scene, &mut StdRng::seed_from_u64(seed));
+            let him = (11..21)
+                .find(|index| recording.players[*index].name == "DM")
+                .unwrap();
+            for frame in &recording.frames {
+                sum += frame.players[him].distance(frame.ball);
+                frames += 1.0;
+            }
+        }
+        sum / frames
+    };
+    let (hunts, holds) = (
+        from_the_ball(Role::BALL_WINNER),
+        from_the_ball(Role::HOLDER),
+    );
+    assert!(hunts < holds - 1.0, "{hunts} m against {holds}");
+}
+
+/// Given a side with ten men,
+/// When it attacks and when it defends,
+/// Then the scene is played with twenty-one.
+#[test]
+fn a_side_with_a_man_sent_off_can_be_played() {
+    let eleven = even_side(70.0);
+    let mut ten = even_side(70.0);
+    ten.retain(|player| player.name != "ST");
+    for seed in 0..100 {
+        for scene in [
+            setup(&ten, &eleven, seed as usize),
+            counter(&eleven, &ten, won_at(seed as usize)),
+        ] {
+            let (_, recording) = play_recorded(&scene, &mut StdRng::seed_from_u64(seed));
+            assert_eq!(recording.frames[0].players.len(), 21);
+        }
+    }
+}

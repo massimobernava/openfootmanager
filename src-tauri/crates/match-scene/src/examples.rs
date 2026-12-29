@@ -2,19 +2,12 @@
 //! play can be watched where it matters.
 
 use match_scene::model::{Attribute, Line, Player, Role, Setup, Tactics};
+use match_scene::page::Example;
 use match_scene::record::Recording;
 use match_scene::squads::{counter, even_side, from_the_back, high_press, setup, won_at};
 use match_scene::{play_recorded, Outcome, SceneResult};
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
-use serde::Serialize;
-
-#[derive(Serialize)]
-pub struct Example {
-    /// Key of its name in the viewer's texts, and of what it is about with `About` after it.
-    title: &'static str,
-    scenes: Vec<Recording>,
-}
 
 /// How far, either way, a player's attributes are from his side's level: nobody is 70 in everything.
 const CHARACTER: f64 = 11.0;
@@ -22,6 +15,7 @@ const CHARACTER: f64 = 11.0;
 pub fn all(scenes: u32, seed: u64) -> Vec<Example> {
     let ending_in = |title, end: End, situation: Situation| Example {
         title,
+        note: String::new(),
         scenes: recorded(scenes, seed, end, situation),
     };
     let example = |title, situation| ending_in(title, |result| result.stats.shots > 0, situation);

@@ -20,6 +20,7 @@ pub mod model;
 mod movement;
 mod off_ball;
 mod offside;
+pub mod page;
 pub mod record;
 mod shape;
 mod shot;
