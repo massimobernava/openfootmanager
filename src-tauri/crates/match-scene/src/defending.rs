@@ -5,6 +5,7 @@ use rand::Rng;
 use crate::ball::Travel;
 use crate::math::{chance, normal, Vec2};
 use crate::model::{Line, GOAL};
+use crate::shape::ENTRY;
 use crate::sim::{goalkeepers_spot, Scene, Side};
 use crate::value::{kept_on_the_pitch, threat};
 
@@ -18,6 +19,9 @@ impl<R: Rng> Scene<'_, R> {
                 return;
             }
         }
+        if self.waits_for_them() {
+            return self.stay_with_a_man(index);
+        }
         let rank = self.rank_to_the_ball(index);
         if rank < self.defence.pressers {
             self.contain(index);
@@ -28,6 +32,11 @@ impl<R: Rng> Scene<'_, R> {
         } else {
             self.stay_with_a_man(index);
         }
+    }
+
+    /// Whether the ball is still where this side has decided to let the other have it.
+    fn waits_for_them(&self) -> bool {
+        self.from_the_back && self.ball.at.x < self.defence.press_from
     }
 
     /// While a pass is on its way the two who can be there soonest, and whoever is nearest to the man
@@ -165,9 +174,16 @@ impl<R: Rng> Scene<'_, R> {
     fn man_to_mark(&self, index: usize) -> Option<usize> {
         let me = self.agents[index].at;
         let carrier = self.ball.carrier();
+        // Waiting, he leaves alone the men the ball may go to all the same.
+        let from = if self.waits_for_them() {
+            self.defence.press_from
+        } else {
+            0.0
+        };
         let mut best: Option<(usize, f64)> = None;
         for (man, attacker) in self.agents.iter().enumerate() {
-            if attacker.side != Side::Attack || Some(man) == carrier {
+            let left_alone = Some(man) == carrier || attacker.goalkeeper || attacker.at.x < from;
+            if attacker.side != Side::Attack || left_alone {
                 continue;
             }
             let distance = attacker.at.distance(me);
@@ -189,6 +205,13 @@ impl<R: Rng> Scene<'_, R> {
 
     fn hold_the_line(&mut self, index: usize) {
         let ball = self.ball.at;
+        if self.from_the_back && ball.x < ENTRY {
+            let place = self.place_of(index, ball);
+            let agent = &mut self.agents[index];
+            agent.target = place;
+            agent.urgency = 0.7;
+            return;
+        }
         let agent = &mut self.agents[index];
         let back = if agent.line == Line::Defence {
             12.0

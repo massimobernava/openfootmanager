@@ -46,6 +46,8 @@ pub enum OptionKind {
     ThroughBall,
     /// Over the heads of those in between, to a man further away.
     LoftedPass,
+    /// High and far from the back, for a forward to win in the air.
+    LongKick,
     Cross,
     Dribble,
     Hold,
@@ -76,6 +78,7 @@ pub enum MomentKind {
     Pass,
     ThroughBall,
     LoftedPass,
+    LongKick,
     Cross,
     Received,
     Miscontrolled,

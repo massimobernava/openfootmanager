@@ -5,7 +5,6 @@ use rand::{Rng, RngExt};
 use crate::ball::{passing_speed, Travel};
 use crate::math::{chance, normal, Vec2};
 use crate::model::{Line, GOAL, PITCH_LENGTH};
-use crate::shape::ENTRY;
 use crate::sim::{Scene, Side, TICK};
 use crate::value::{freedom, kept_on_the_pitch, lane_open};
 
@@ -14,11 +13,15 @@ impl<R: Rng> Scene<'_, R> {
         let agent = &self.agents[index];
         let reads_again = 0.55 - 0.15 * agent.skills.positioning;
         if let Travel::Rolling { meant_for, .. } = self.ball.travel {
-            if meant_for.is_none_or(|mate| mate == index) {
+            let out_of_his_goal = agent.goalkeeper && self.ball.at.distance(agent.at) > 12.0;
+            if meant_for.map_or(!out_of_his_goal, |mate| mate == index) {
                 self.chase(index);
                 self.agents[index].thinks_at = self.now + 0.2;
                 return;
             }
+        }
+        if self.agents[index].goalkeeper {
+            return self.offer_from_goal(index);
         }
         // A team player works for the man on the ball each time he looks up; the others watch.
         let works = chance(self.rng, 0.82 + 0.2 * agent.skills.teamwork);
@@ -34,6 +37,19 @@ impl<R: Rng> Scene<'_, R> {
             return;
         }
         self.finds_space(index);
+    }
+
+    /// The goalkeeper of a side building up stays behind the ball, a pass back for whoever is stuck.
+    fn offer_from_goal(&mut self, index: usize) {
+        let ball = self.ball.at;
+        let target = Vec2::new(
+            (ball.x - 9.0).clamp(4.0, 16.0),
+            GOAL.y + 0.25 * (ball.y - GOAL.y),
+        );
+        let agent = &mut self.agents[index];
+        agent.target = target;
+        agent.urgency = 0.6;
+        agent.thinks_at = self.now + 0.4;
     }
 
     /// On the break everybody who can get ahead of the ball sprints there, spread across the pitch,
@@ -123,16 +139,9 @@ impl<R: Rng> Scene<'_, R> {
     fn finds_space(&mut self, index: usize) {
         let agent = &self.agents[index];
         let misreads = 0.5 - 0.35 * agent.skills.positioning;
-        // The shape moves up with the ball.
-        let moved = self.ball.at.x - ENTRY;
         // On the break they go ahead of the ball rather than wait for it, and flat out.
         let breaking = self.hurry() > 0.3;
-        let up = if moved > 0.0 {
-            0.8 * moved
-        } else {
-            moved + 14.0 * self.hurry()
-        };
-        let place = agent.anchor + Vec2::new(up, 0.0);
+        let place = self.home(index);
         let mut best = (agent.at, f64::NEG_INFINITY);
         // A reader of the game has more of it in his head to choose from.
         let considers = (6.0 + 4.0 * agent.skills.positioning).round().max(2.0) as usize;
@@ -253,12 +262,12 @@ impl<R: Rng> Scene<'_, R> {
     }
 
     /// With a cross in the air, those who can reach it go for it.
-    pub(crate) fn attack_the_cross(&mut self, lands_at: Vec2) {
+    pub(crate) fn attack_the_cross(&mut self, lands_at: Vec2, lands_in: f64) {
         for agent in &mut self.agents {
             if !agent.goalkeeper && agent.at.distance(lands_at) < 9.0 {
                 agent.target = lands_at;
                 agent.urgency = 1.0;
-                agent.thinks_at = self.now + 2.5;
+                agent.thinks_at = self.now + lands_in.max(2.5);
             }
         }
     }

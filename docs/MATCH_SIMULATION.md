@@ -430,6 +430,9 @@ attack in tenths of a second with all twenty-two on the pitch. The six outfield 
 nearest the play think for themselves; the others keep the shape until it reaches them, which costs
 almost nothing. A scene opens settled, with the ball arriving in the final third, or on a turnover,
 with the side that lost the ball still in its attacking shape: that is a counter-attack.
+A third opening is from the back: the goalkeeper has the ball, his side spreads out to bring it up, and
+the other waits in its shape or presses (`Tactics::press_from`). Losing the ball costs more the nearer
+it is to one's own goal, so a pressed side kicks long.
 Each player notices, chooses, moves, executes and contests, and each attribute acts at its own step.
 A pass draws on more than passing: a through ball on vision too, a long one over the top on vision
 and shooting, a first-time one on composure. Sprinting costs breath, and a player short of it sees

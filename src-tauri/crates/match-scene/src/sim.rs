@@ -15,6 +15,8 @@ use crate::value::kept_on_the_pitch;
 pub(crate) const TICK: f64 = 0.1;
 /// An attack that has made nothing of the final third by now has been turned back.
 const LONGEST_SCENE: f64 = 25.0;
+/// One that starts from the back has the whole pitch to cover.
+const LONGEST_FROM_THE_BACK: f64 = 50.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub enum Outcome {
@@ -65,6 +67,13 @@ pub struct SceneStats {
     pub chance_quality: f64,
     pub spilled: u32,
     pub energy_used: f64,
+    /// Scenes in which a player had the ball in the final third, and in the penalty area.
+    pub reached_final_third: u32,
+    pub reached_the_box: u32,
+    /// Scenes that ended with the ball given away in the attack's own third.
+    pub lost_at_the_back: u32,
+    /// Kicks upfield for a header.
+    pub long_kicks: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -89,6 +98,8 @@ pub(crate) struct Agent {
     pub line: Line,
     /// Where his place in the shape would have him as the scene opens.
     pub anchor: Vec2,
+    /// The same with the ball at the attack's goalkeeper's feet.
+    pub at_the_back: Vec2,
     pub at: Vec2,
     pub velocity: Vec2,
     pub facing: Vec2,
@@ -118,6 +129,7 @@ pub(crate) struct Scene<'a, R: Rng> {
     /// When the players the play is near are next picked, and how many a side.
     pub looks_again_at: f64,
     pub thinking: usize,
+    pub from_the_back: bool,
     pub defence: Tactics,
     pub stats: SceneStats,
     pub rng: &'a mut R,
@@ -174,7 +186,7 @@ impl Agent {
     fn new(
         player: &Player,
         side: Side,
-        anchor: Vec2,
+        tactics: &Tactics,
         at: Vec2,
         thinks_at: f64,
         count: usize,
@@ -187,7 +199,8 @@ impl Agent {
             role: player.role,
             foot: player.foot,
             line: player.line,
-            anchor,
+            anchor: shape::settled(player, side, tactics),
+            at_the_back: shape::with_the_ball_at_the_back(player, side, tactics),
             at,
             velocity: Vec2::default(),
             facing: Vec2::new(forward, 0.0),
@@ -226,6 +239,8 @@ fn opening_carrier(setup: &Setup, agents: &[Agent]) -> usize {
                 far(*a).total_cmp(&far(*b))
             })
             .unwrap_or(0),
+        // `in_order` puts him after them.
+        Opening::FromTheBack => setup.attackers.len(),
     }
 }
 
@@ -246,9 +261,8 @@ impl<'a, R: Rng> Scene<'a, R> {
             };
             let at =
                 kept_on_the_pitch(opens + Vec2::new(normal(rng) * scatter, normal(rng) * scatter));
-            let anchor = shape::settled(player, side, tactics);
             let thinks_at = 0.03 * (agents.len() % 13) as f64;
-            agents.push(Agent::new(player, side, anchor, at, thinks_at, count));
+            agents.push(Agent::new(player, side, tactics, at, thinks_at, count));
         }
         let carrier = opening_carrier(setup, &agents);
         let ball = Ball::held_by(carrier, agents[carrier].at);
@@ -258,6 +272,7 @@ impl<'a, R: Rng> Scene<'a, R> {
             now: 0.0,
             looks_again_at: 0.0,
             thinking: setup.thinking,
+            from_the_back: setup.opening == Opening::FromTheBack,
             defence: setup.defence,
             stats: SceneStats::default(),
             rng,
@@ -286,6 +301,7 @@ impl<'a, R: Rng> Scene<'a, R> {
                     }
                 }
             }
+            Opening::FromTheBack => {}
         }
         self.agents[carrier].target = self.agents[carrier].at;
         self.ball.at = self.agents[carrier].at;
@@ -294,16 +310,27 @@ impl<'a, R: Rng> Scene<'a, R> {
 
     fn run(mut self) -> SceneResult {
         let energy_at_start = self.attacking_energy();
+        let longest = if self.from_the_back {
+            LONGEST_FROM_THE_BACK
+        } else {
+            LONGEST_SCENE
+        };
         self.record_frame();
         let outcome = loop {
             if let Some(outcome) = self.tick() {
                 break outcome;
             }
-            if self.now >= LONGEST_SCENE {
+            if self.now >= longest {
                 break Outcome::Recycled;
             }
         };
         self.stats.seconds = self.now;
+        let gave_it_away = matches!(
+            outcome,
+            Outcome::Tackled | Outcome::Intercepted | Outcome::Cleared
+        );
+        self.stats.lost_at_the_back =
+            u32::from(gave_it_away && self.ball.at.x < PITCH_LENGTH / 3.0);
         self.stats.energy_used = energy_at_start - self.attacking_energy();
         SceneResult {
             outcome,
@@ -329,8 +356,22 @@ impl<'a, R: Rng> Scene<'a, R> {
         }
         self.move_everyone();
         let outcome = self.move_ball().or_else(|| self.contest_ball());
+        self.note_how_far_it_got();
         self.record_frame();
         outcome
+    }
+
+    fn note_how_far_it_got(&mut self) {
+        if self.ball.carrier().is_none() {
+            return;
+        }
+        let at = self.ball.at;
+        if at.x > PITCH_LENGTH * 2.0 / 3.0 {
+            self.stats.reached_final_third = 1;
+        }
+        if at.x > PITCH_LENGTH - 16.5 && (at.y - GOAL.y).abs() < 20.15 {
+            self.stats.reached_the_box = 1;
+        }
     }
 
     fn think(&mut self, index: usize) -> Option<Outcome> {

@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use match_scene::lab::{rate, run, with_attribute, Totals, Whose};
-use match_scene::model::Attribute;
-use match_scene::squads::{counter, even_side, setup, won_at};
+use match_scene::model::{Attribute, Tactics};
+use match_scene::squads::{counter, even_side, from_the_back, high_press, setup, won_at};
 use match_scene::Outcome;
 
 #[derive(Parser)]
@@ -172,6 +172,23 @@ fn report_openings(scenes: u32) {
     describe(&run(scenes, 1, |scene| {
         counter(&side, &side, won_at(scene as usize))
     }));
+    for (name, plays) in [
+        ("waiting", Tactics::default()),
+        ("pressing high", high_press()),
+    ] {
+        println!("\nFROM THE BACK against a side {name}");
+        let totals = run(scenes, 1, |_| from_the_back(&side, &side, plays));
+        describe(&totals);
+        let share = |count: u32| totals.each(f64::from(count)) * 100.0;
+        println!(
+            "  final third {:.1}%, box {:.1}%, a shot {:.1}%, lost in own third {:.1}%, long kicks {:.1}%",
+            share(totals.sum.reached_final_third),
+            share(totals.sum.reached_the_box),
+            share(totals.sum.shots),
+            share(totals.sum.lost_at_the_back),
+            share(totals.sum.long_kicks),
+        );
+    }
 }
 
 fn describe(totals: &Totals) {

@@ -12,6 +12,8 @@ use crate::sim::{Outcome, Scene, Side, TICK};
 const REACH: f64 = 1.1;
 const TACKLING_REACH: f64 = 1.5;
 const HEADING_REACH: f64 = 2.2;
+/// Short of here a ball in the air is a kick out of defence, not a cross.
+const UPFIELD: f64 = 80.0;
 
 impl<R: Rng> Scene<'_, R> {
     pub(crate) fn contest_ball(&mut self) -> Option<Outcome> {
@@ -185,6 +187,18 @@ impl<R: Rng> Scene<'_, R> {
         agent.thinks_at = self.now + (0.2 - 0.07 * agent.skills.agility);
     }
 
+    /// Away from the box a header is between two men; the others wait for where it drops.
+    fn one_a_side(&self, claims: &mut Vec<(usize, f64)>) {
+        claims.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let mut taken: Vec<Side> = Vec::new();
+        claims.retain(|(index, _)| {
+            let side = self.agents[*index].side;
+            let first = !taken.contains(&side);
+            taken.push(side);
+            first
+        });
+    }
+
     /// The header after a cross, among everyone who got near it.
     pub(crate) fn contest_the_cross(&mut self) -> Option<Outcome> {
         let at = self.ball.at;
@@ -211,6 +225,9 @@ impl<R: Rng> Scene<'_, R> {
             self.let_loose(away, 4.0);
             return None;
         }
+        if at.x < UPFIELD {
+            self.one_a_side(&mut claims);
+        }
         self.stats.aerial_duels += 1;
         let total: f64 = claims.iter().map(|(_, claim)| claim).sum();
         let mut draw = rand::RngExt::random_range(self.rng, 0.0..total);
@@ -224,7 +241,15 @@ impl<R: Rng> Scene<'_, R> {
         }
         if self.agents[winner].side == Side::Defence {
             self.mark_moment(MomentKind::Cleared, winner);
-            let behind = !self.agents[winner].goalkeeper && chance(self.rng, 0.25);
+            if at.x < UPFIELD && chance(self.rng, 0.6) {
+                // Upfield a header won is not yet the ball won: it drops for somebody else.
+                let down = Vec2::new(-1.0, normal(self.rng));
+                self.let_loose(down, 13.0);
+                self.ball.overhead_until = self.now + 0.8;
+                return None;
+            }
+            let near_his_goal = at.x > 85.0 && !self.agents[winner].goalkeeper;
+            let behind = near_his_goal && chance(self.rng, 0.25);
             return Some(if behind {
                 Outcome::Corner
             } else {

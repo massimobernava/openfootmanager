@@ -4,10 +4,10 @@ use rand::Rng;
 
 use crate::ball::flight_of_a_loft;
 use crate::math::{chance, logistic, normal, Vec2};
-use crate::model::{GOAL, PITCH_LENGTH, PITCH_WIDTH};
+use crate::model::{Line, GOAL, PITCH_LENGTH, PITCH_WIDTH};
 use crate::movement::{top_speed, OPEN_ROAD};
 use crate::record::{Choice, Considered, OptionKind};
-use crate::sim::{Outcome, Scene, Side};
+use crate::sim::{Agent, Outcome, Scene, Side};
 use crate::value::{freedom, kept_on_the_pitch, lane_open, pressure, shot_quality, threat};
 
 /// What losing the ball costs, in the same unit as `threat`.
@@ -18,6 +18,13 @@ const SHOOTING_RANGE: f64 = 35.0;
 const OPEN_FIELD: f64 = 0.12;
 /// How often a player alone with the goalkeeper scores.
 const ONE_ON_ONE: f64 = 0.35;
+/// How much less the ball is worth in front of one's own goal than at the halfway line.
+const STILL_TO_COME: f64 = 0.008;
+/// Metres from his line a goalkeeper takes the ball at his feet.
+const AS_FAR_AS_A_KEEPER_GOES: f64 = 13.0;
+/// How often, against an attack that brings the ball there, the other side makes the most of being
+/// given it.
+const THEY_PUNISH_IT: f64 = 0.7;
 
 #[derive(Clone, Copy)]
 struct Play {
@@ -44,6 +51,7 @@ impl<R: Rng> Scene<'_, R> {
             seen.push(self.shooting(index));
         }
         self.add_dribbles(index, &mut seen);
+        self.add_long_kick(index, &mut seen);
         let mut unseen = Vec::new();
         for mate in 0..self.agents.len() {
             if mate == index || !self.is_a_mate_in_play(mate) {
@@ -116,7 +124,9 @@ impl<R: Rng> Scene<'_, R> {
         // Near the goal `threat` says it all.
         let far_enough = ((away - 18.0) / 22.0).clamp(0.0, 1.0);
         let near_enough = 1.0 - away / (1.15 * PITCH_LENGTH);
-        threat(at) + OPEN_FIELD * open_field * far_enough * near_enough
+        // In his own half a yard gained is worth little, but it is what there is to gain.
+        let still_to_come = STILL_TO_COME * (1.0 - at.x / (PITCH_LENGTH / 2.0)).max(0.0);
+        threat(at) + OPEN_FIELD * open_field * far_enough * near_enough - still_to_come
     }
 
     /// What having the ball at `at` is worth to this player: the ground and the room he has there or,
@@ -151,8 +161,11 @@ impl<R: Rng> Scene<'_, R> {
         (self.prospect(self.ball.at) / 0.035).clamp(0.5, 1.0)
     }
 
-    fn cost_of_losing_it(&self) -> f64 {
-        COST_OF_LOSING_IT * self.stakes()
+    /// What giving the ball away at `at` costs: the attack, and near one's own goal the chance it
+    /// hands to the others.
+    fn cost_of_losing_it(&self, at: Vec2) -> f64 {
+        let theirs = Vec2::new(PITCH_LENGTH - at.x, at.y);
+        (COST_OF_LOSING_IT * self.stakes()).max(THEY_PUNISH_IT * threat(theirs))
     }
 
     /// The share of the other side caught behind the ball, 0 to 1: how much there is to lose by
@@ -172,7 +185,7 @@ impl<R: Rng> Scene<'_, R> {
             * (1.25 - 0.4 * pressure)
             * 0.72f64.powf(blocked)
             // A shot gives the ball away as well, if less dangerously than a tackle does.
-            - 0.5 * self.cost_of_losing_it();
+            - 0.5 * self.cost_of_losing_it(self.ball.at);
         Play {
             kind: OptionKind::Shoot,
             at: GOAL,
@@ -185,13 +198,16 @@ impl<R: Rng> Scene<'_, R> {
     fn shielding(&self, index: usize) -> Play {
         let agent = &self.agents[index];
         let near = self.nearest_defender(agent.at);
-        let keeps = 0.88 - 0.22 * pressure(near) + 0.08 * agent.skills.strength;
+        // With nobody about there is nobody to take it.
+        let alone = 0.11 * ((near - 6.0) / 8.0).clamp(0.0, 1.0);
+        let keeps =
+            (0.88 + alone - 0.22 * pressure(near) + 0.08 * agent.skills.strength).min(0.995);
         Play {
             kind: OptionKind::Hold,
             at: agent.at,
             mate: None,
             worth: keeps * self.prospect(agent.at) * freedom(near) * (1.0 - 0.5 * self.hurry())
-                - (1.0 - keeps) * self.cost_of_losing_it(),
+                - (1.0 - keeps) * self.cost_of_losing_it(agent.at),
             arrives: 1.0,
         }
     }
@@ -208,6 +224,9 @@ impl<R: Rng> Scene<'_, R> {
         let turned = [-1.6, -0.9, -0.4, 0.0, 0.4, 0.9, 1.6].map(|turn| upfield.rotated(turn));
         for towards in turned.into_iter().chain([(GOAL - agent.at).unit()]) {
             let at = kept_on_the_pitch(agent.at + towards * stride);
+            if agent.goalkeeper && at.x > AS_FAR_AS_A_KEEPER_GOES {
+                continue;
+            }
             // Turning away from where he faces takes time, less for an agile player.
             let turning = agent.facing.angle_to(towards) * (0.22 - 0.05 * agent.skills.agility);
             let my_time = turning + agent.at.distance(at) / speed;
@@ -224,7 +243,7 @@ impl<R: Rng> Scene<'_, R> {
             let in_time = 1.0 - 0.45 * hurry * (1.0 - gained).clamp(0.0, 1.0);
             let worth =
                 keeps * self.worth_to(index, at, self.nearest_defender(at).max(2.5)) * in_time
-                    - (1.0 - keeps) * self.cost_of_losing_it();
+                    - (1.0 - keeps) * self.cost_of_losing_it(at);
             plays.push(Play {
                 kind: OptionKind::Dribble,
                 at,
@@ -253,6 +272,8 @@ impl<R: Rng> Scene<'_, R> {
                 continue;
             }
             let speed = self.speed_of_a_pass(index, mate, at);
+            // Where it is cut out, more or less.
+            let halfway = (self.ball.at + at) * 0.5;
             let arrives = lane_open(self.ball.at, at, speed, self.opponents().map(|a| a.at))
                 * self.first_to(mate, at)
                 * if offside { 0.15 } else { 1.0 };
@@ -265,7 +286,7 @@ impl<R: Rng> Scene<'_, R> {
                 at,
                 mate: Some(mate),
                 worth: arrives * self.worth_to(mate, at, self.nearest_defender(at))
-                    - (1.0 - arrives) * self.cost_of_losing_it(),
+                    - (1.0 - arrives) * self.cost_of_losing_it(halfway),
                 arrives,
             });
         }
@@ -295,9 +316,50 @@ impl<R: Rng> Scene<'_, R> {
             at,
             mate: Some(mate),
             worth: arrives * self.worth_to(mate, at, self.nearest_defender(at))
-                - (1.0 - arrives) * self.cost_of_losing_it(),
+                - (1.0 - arrives) * self.cost_of_losing_it(at),
             arrives,
         });
+    }
+
+    /// Out of defence and up to a forward's head. He need not look for him: he knows where his
+    /// forwards are, and it is what is left when nobody nearer is free.
+    fn add_long_kick(&self, index: usize, plays: &mut Vec<Play>) {
+        const FROM_HIS_OWN_THIRD: f64 = 35.0;
+        const FURTHEST: f64 = 62.0;
+        if !self.from_the_back || self.ball.at.x > FROM_HIS_OWN_THIRD {
+            return;
+        }
+        let line = self.offside_line();
+        for (mate, forward) in self.agents.iter().enumerate() {
+            let away = forward.at.distance(self.ball.at);
+            let up_front = forward.side == Side::Attack && forward.line == Line::Attack;
+            if mate == index
+                || !up_front
+                || forward.at.x > line
+                || !(30.0..FURTHEST).contains(&away)
+            {
+                continue;
+            }
+            let strong = |a: &Agent| 2.2 * a.skills.aerial + 0.9 * a.skills.strength;
+            let against = self
+                .opponents()
+                .filter(|a| a.at.distance(forward.at) < 9.0)
+                .map(strong)
+                .fold(-1.0, f64::max);
+            let comes_down_right = 0.75 + 0.5 * self.technique(index, OptionKind::LongKick);
+            let wins = comes_down_right * logistic(strong(forward) - against - 0.9);
+            // Not at the touchline: a kick that long strays.
+            let at = Vec2::new(forward.at.x, forward.at.y.clamp(14.0, PITCH_WIDTH - 14.0));
+            plays.push(Play {
+                kind: OptionKind::LongKick,
+                at,
+                mate: Some(mate),
+                // Winning it is not yet having it under control, let alone being away with it.
+                worth: wins * self.prospect(forward.at) * freedom(2.0)
+                    - (1.0 - wins) * self.cost_of_losing_it(forward.at),
+                arrives: wins,
+            });
+        }
     }
 
     /// How long a pass takes to a man at `at` who goes on running.
@@ -349,7 +411,9 @@ impl<R: Rng> Scene<'_, R> {
     /// error that grows with poor judgement and, without composure, with pressure.
     fn judge(&mut self, index: usize, play: &Play) -> f64 {
         let pressure = self.felt_pressure(index);
-        let stakes = self.stakes();
+        // Building from the back there is time to weigh it, and less between one option and the next.
+        let unhurried = if self.from_the_back { 0.5 } else { 1.0 };
+        let stakes = self.stakes() * unhurried;
         let weary = self.weariness(index);
         let agent = &self.agents[index];
         let error = (1.0 - 0.9 * agent.skills.decisions)
@@ -363,7 +427,10 @@ impl<R: Rng> Scene<'_, R> {
             OptionKind::Dribble => role.dribble * (1.0 + 0.3 * selfish),
             OptionKind::Hold => 1.0,
             OptionKind::Cross => role.cross,
-            OptionKind::Pass | OptionKind::ThroughBall | OptionKind::LoftedPass => role.pass,
+            OptionKind::Pass
+            | OptionKind::ThroughBall
+            | OptionKind::LoftedPass
+            | OptionKind::LongKick => role.pass,
         };
         // Without vision he takes a mate for free who is not, or misses that he is.
         let sees_it_clearly = match play.kind {
@@ -371,7 +438,9 @@ impl<R: Rng> Scene<'_, R> {
             | OptionKind::ThroughBall
             | OptionKind::LoftedPass
             | OptionKind::Cross => 1.1 - 1.0 * agent.skills.vision,
-            OptionKind::Shoot | OptionKind::Dribble | OptionKind::Hold => 1.0,
+            OptionKind::Shoot | OptionKind::Dribble | OptionKind::Hold | OptionKind::LongKick => {
+                1.0
+            }
         };
         let misjudged = 0.3 * error * sees_it_clearly;
         play.worth * leaning * (1.0 + misjudged * normal(self.rng))
@@ -393,6 +462,11 @@ impl<R: Rng> Scene<'_, R> {
                 agent.urgency = 0.3;
             }
             OptionKind::Cross => self.cross(index, play.at),
+            OptionKind::LongKick => {
+                if let Some(mate) = play.mate {
+                    self.long_kick(index, mate, play.at);
+                }
+            }
             OptionKind::Pass | OptionKind::ThroughBall | OptionKind::LoftedPass => {
                 if let Some(mate) = play.mate {
                     if self.agents[mate].at.x > self.offside_line() + 0.2 {

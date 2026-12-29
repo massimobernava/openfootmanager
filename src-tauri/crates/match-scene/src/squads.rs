@@ -69,6 +69,26 @@ pub fn counter(attack: &[Player], defence: &[Player], at: Vec2) -> Setup {
     }
 }
 
+/// One side starting from its goalkeeper's feet, the other set up as `defence_plays`.
+pub fn from_the_back(attack: &[Player], defence: &[Player], defence_plays: Tactics) -> Setup {
+    Setup {
+        opening: Opening::FromTheBack,
+        defence: defence_plays,
+        ..setup(attack, defence, 0)
+    }
+}
+
+/// A side that goes after the ball as far as the other's goalkeeper, two men at a time, with the
+/// back line up behind them.
+pub fn high_press() -> Tactics {
+    Tactics {
+        line_height: 4.0,
+        pressers: 2,
+        press_from: 0.0,
+        ..Tactics::default()
+    }
+}
+
 /// Where the ball is won in the `index`th of many turnovers: spread over the ground from a side's
 /// own box to the halfway line.
 pub fn won_at(index: usize) -> Vec2 {

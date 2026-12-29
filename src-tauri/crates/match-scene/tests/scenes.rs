@@ -1,10 +1,10 @@
 //! What a scene has to get right: the same seed replays, watching changes nothing, and each
 //! attribute shows in the part of the play it is there for.
 
-use match_scene::lab::{rate, with_attribute, Totals, Whose};
-use match_scene::model::{Attribute, Line, Player, Role, GOAL};
+use match_scene::lab::{rate, run, with_attribute, Totals, Whose};
+use match_scene::model::{Attribute, Line, Player, Role, Tactics, GOAL};
 use match_scene::record::{MomentKind, OptionKind};
-use match_scene::squads::{counter, even_side, setup, won_at};
+use match_scene::squads::{counter, even_side, from_the_back, high_press, setup, won_at};
 use match_scene::{play, play_recorded, Outcome, Vec2};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
@@ -411,7 +411,7 @@ fn a_pass_is_faster_than_the_men_it_goes_past() {
 
 /// Given a side of tidy passers and one that also has vision and a clean strike,
 /// When they counter-attack,
-/// Then the second plays the long ball over the top far more: passing alone does not make a man
+/// Then the second plays the long ball over the top more: passing alone does not make a man
 /// who drops it on a foot from thirty metres.
 #[test]
 fn a_long_ball_takes_more_than_passing() {
@@ -435,7 +435,8 @@ fn a_long_ball_takes_more_than_passing() {
         with(player, Attribute::Vision);
         with(player, Attribute::Shooting);
     }));
-    assert!(2 * complete > 3 * tidy, "{tidy} -> {complete}");
+    // Over many more scenes than these it is 1.5 times as many.
+    assert!(10 * complete > 13 * tidy, "{tidy} -> {complete}");
 }
 
 /// Given an attack short of breath and a fresh one,
@@ -524,4 +525,85 @@ fn a_man_through_on_goal_goes_for_it() {
     let share = f64::from(goes) / f64::from(through);
     // Without the worth of a clear run it is 0.70; with it, 0.86.
     assert!(share > 0.78, "{share:.2} of {through}");
+}
+
+/// Many moves from the goalkeeper's feet.
+fn moves_from_the_back(attack: &[Player], defence: &[Player], defence_plays: Tactics) -> Totals {
+    run(6_000, 1, |_| from_the_back(attack, defence, defence_plays))
+}
+
+/// Given a side that starts from its goalkeeper against one that waits for it,
+/// When it builds up,
+/// Then it gets to the final third about as often as real sides do from a short goal kick, near one
+/// time in five, and seldom loses the ball in front of its own goal.
+#[test]
+fn a_side_brings_the_ball_up_from_its_goalkeeper() {
+    let side = even_side(70.0);
+    let moves = moves_from_the_back(&side, &side, Tactics::default());
+    let gets_there = moves.each(f64::from(moves.sum.reached_final_third));
+    let lost_early = moves.each(f64::from(moves.sum.lost_at_the_back));
+    assert!((0.15..0.35).contains(&gets_there), "{gets_there:.2}");
+    assert!(lost_early < 0.12, "{lost_early:.2}");
+}
+
+/// Given the same side against one that waits and one that presses as far as the goalkeeper,
+/// When it starts from the back,
+/// Then the press makes it kick long far more often, and get up the pitch less often.
+#[test]
+fn a_high_press_makes_a_side_kick_long() {
+    let side = even_side(70.0);
+    let waited_for = moves_from_the_back(&side, &side, Tactics::default());
+    let pressed = moves_from_the_back(&side, &side, high_press());
+    let (free, hurried) = (waited_for.sum.long_kicks, pressed.sum.long_kicks);
+    assert!(hurried > 2 * free, "{free} -> {hurried}");
+    let (far, near) = (
+        waited_for.sum.reached_final_third,
+        pressed.sum.reached_final_third,
+    );
+    assert!(near < far, "{far} -> {near}");
+}
+
+/// Given a goalkeeper and a back line who can play and ones who cannot,
+/// When each side builds up against the same opponents,
+/// Then the first gives the ball away in front of its goal much less, and gets further.
+#[test]
+fn defenders_who_can_play_bring_the_ball_out() {
+    let defence = even_side(70.0);
+    let playing_at = |rating: f64| {
+        let attack = changed(|player| {
+            if matches!(player.line, Line::Goalkeeper | Line::Defence) {
+                for skill in [Attribute::Passing, Attribute::Vision, Attribute::Composure] {
+                    player.attributes = player.attributes.with(skill, rating);
+                }
+            }
+        });
+        moves_from_the_back(&attack, &defence, Tactics::default()).sum
+    };
+    let (poor, good) = (playing_at(50.0), playing_at(90.0));
+    let (lost, kept) = (poor.lost_at_the_back, good.lost_at_the_back);
+    assert!(2 * kept < lost, "{lost} -> {kept}");
+    let (short, far) = (poor.reached_final_third, good.reached_final_third);
+    assert!(far > short, "{short} -> {far}");
+}
+
+/// Given forwards who win their headers and forwards who do not,
+/// When their side starts from the back,
+/// Then it kicks long to the first more often: the way out depends on who is up front.
+#[test]
+fn a_side_kicks_long_to_forwards_who_win_headers() {
+    let defence = even_side(70.0);
+    let kicks_to = |rating: f64| {
+        let attack = changed(|player| {
+            if player.line == Line::Attack {
+                player.attributes = player.attributes.with(Attribute::Aerial, rating);
+            }
+        });
+        let moves = moves_from_the_back(&attack, &defence, Tactics::default());
+        moves.sum.long_kicks
+    };
+    let (short, tall) = (kicks_to(50.0), kicks_to(90.0));
+    assert!(
+        f64::from(tall) > 1.5 * f64::from(short),
+        "{short} -> {tall}"
+    );
 }

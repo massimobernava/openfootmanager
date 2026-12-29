@@ -214,6 +214,9 @@ pub struct Tactics {
     pub line_height: f64,
     /// How many defenders go to the ball.
     pub pressers: usize,
+    /// How far from the other side's goal line the ball has to be before anybody goes to it, in
+    /// metres: 0 presses their goalkeeper. It is read when they build from the back.
+    pub press_from: f64,
 }
 
 impl Default for Tactics {
@@ -222,6 +225,7 @@ impl Default for Tactics {
             width: 1.0,
             line_height: 0.0,
             pressers: 1,
+            press_from: 32.0,
         }
     }
 }
@@ -233,6 +237,8 @@ pub enum Opening {
     Settled,
     /// The attack has just won the ball at `at`, and the other side is caught in its own attack.
     Turnover { at: Vec2 },
+    /// The attack's goalkeeper has the ball at his feet in front of his goal, everybody in place.
+    FromTheBack,
 }
 
 /// Two whole sides and how the scene begins.
@@ -245,8 +251,8 @@ pub struct Setup {
     pub defenders: Vec<Player>,
     pub goalkeeper: Player,
     pub opening: Opening,
-    /// Index into `attackers` of the player on the ball. After a turnover it is whoever is nearest
-    /// to where it was won, and this is not read.
+    /// Index into `attackers` of the player on the ball in a settled attack. After a turnover it is
+    /// whoever is nearest to where it was won, and from the back the goalkeeper.
     pub carrier: usize,
     /// How many outfield players a side think for themselves at a time; the others keep the shape.
     pub thinking: usize,

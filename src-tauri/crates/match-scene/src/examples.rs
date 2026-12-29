@@ -4,7 +4,7 @@
 use match_scene::model::{Attribute, Line, Player, Role, Setup, Tactics};
 use match_scene::play_recorded;
 use match_scene::record::Recording;
-use match_scene::squads::{counter, even_side, setup, won_at};
+use match_scene::squads::{counter, even_side, from_the_back, high_press, setup, won_at};
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 use serde::Serialize;
@@ -27,6 +27,16 @@ pub fn all(scenes: u32, seed: u64) -> Vec<Example> {
     vec![
         example("counter", |index, rng| {
             counter(&side(70.0, rng), &side(70.0, rng), won_at(index))
+        }),
+        example("back", |_, rng| {
+            from_the_back(&side(70.0, rng), &side(70.0, rng), Tactics::default())
+        }),
+        example("pressed", |_, rng| {
+            let mut attack = side(70.0, rng);
+            for name in ["GK", "LCB", "RCB", "DM"] {
+                rate(&mut attack, name, Role::STANDARD, &BUILDER);
+            }
+            from_the_back(&attack, &side(70.0, rng), high_press())
         }),
         example("playmaker", |_, rng| {
             let mut attack = side(70.0, rng);
@@ -94,6 +104,11 @@ const PLAYMAKER: Ratings = [
     (Attribute::Passing, 90.0),
     (Attribute::Vision, 91.0),
     (Attribute::Shooting, 80.0),
+];
+const BUILDER: Ratings = [
+    (Attribute::Passing, 88.0),
+    (Attribute::Vision, 86.0),
+    (Attribute::Composure, 90.0),
 ];
 const CROSSER: Ratings = [
     (Attribute::Passing, 86.0),

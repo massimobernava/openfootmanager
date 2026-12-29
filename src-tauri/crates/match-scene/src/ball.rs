@@ -115,7 +115,7 @@ impl<R: Rng> Scene<'_, R> {
         let skills = &self.agents[index].skills;
         match kind {
             OptionKind::ThroughBall => 0.5 * skills.passing + 0.5 * skills.vision,
-            OptionKind::LoftedPass => {
+            OptionKind::LoftedPass | OptionKind::LongKick => {
                 0.4 * skills.passing + 0.35 * skills.vision + 0.25 * skills.shooting
             }
             OptionKind::Pass
@@ -243,13 +243,29 @@ impl<R: Rng> Scene<'_, R> {
         let skill = self.agents[index].skills.passing;
         let stray = along.length() * 0.1 * (1.0 - 1.1 * skill) * self.unsteadiness(index, along);
         let lands_at = to + Vec2::new(normal(self.rng) * stray, normal(self.rng) * stray);
-        self.set_travel(Travel::InTheAir {
-            lands_at,
-            lands_in: (lands_at - self.ball.at).length() / CROSS_SPEED,
-        });
+        let lands_in = (lands_at - self.ball.at).length() / CROSS_SPEED;
+        self.set_travel(Travel::InTheAir { lands_at, lands_in });
         self.stats.crosses += 1;
         self.mark_moment(MomentKind::Cross, index);
-        self.attack_the_cross(lands_at);
+        self.attack_the_cross(lands_at, lands_in);
+    }
+
+    /// High and far, for a man to win in the air.
+    pub(crate) fn long_kick(&mut self, index: usize, mate: usize, to: Vec2) {
+        let along = to - self.ball.at;
+        let skill = self.technique(index, OptionKind::LongKick);
+        let stray = along.length() * 0.1 * (1.0 - 1.1 * skill) * self.unsteadiness(index, along);
+        let lands_at = to + Vec2::new(normal(self.rng) * stray, normal(self.rng) * stray);
+        let lands_in = (lands_at - self.ball.at).length() / CROSS_SPEED;
+        self.set_travel(Travel::InTheAir { lands_at, lands_in });
+        self.stats.long_kicks += 1;
+        self.mark_moment(MomentKind::LongKick, index);
+        self.attack_the_cross(lands_at, lands_in);
+        // The man it is for goes under it however far it strays.
+        let forward = &mut self.agents[mate];
+        forward.target = lands_at;
+        forward.urgency = 1.0;
+        forward.thinks_at = self.now + lands_in;
     }
 
     /// A ball nobody has: spilled, blocked or knocked too far ahead.

@@ -88,6 +88,10 @@ fn add_stats(sum: &mut SceneStats, one: &SceneStats) {
         chance_quality,
         spilled,
         energy_used,
+        reached_final_third,
+        reached_the_box,
+        lost_at_the_back,
+        long_kicks,
     );
 }
 

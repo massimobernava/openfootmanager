@@ -53,6 +53,42 @@ pub(crate) fn opening(player: &Player, side: Side, tactics: &Tactics, opening: O
             Side::Attack => just_won_it(player, at),
             Side::Defence => just_lost_it(player, at, tactics),
         },
+        Opening::FromTheBack => with_the_ball_at_the_back(player, side, tactics),
+    }
+}
+
+/// Where the ball is as a side starts from its own goal, metres from its goal line.
+pub(crate) const AT_THE_BACK: f64 = 7.0;
+
+/// A player's place while the attack's goalkeeper has the ball. The side building spreads out as
+/// wide and as long as it can, to have a free man somewhere; the other stands in three lines close
+/// to each other, further up the pitch the higher it presses.
+pub(crate) fn with_the_ball_at_the_back(player: &Player, side: Side, tactics: &Tactics) -> Vec2 {
+    let wide = player.lane.abs() > 0.7;
+    match side {
+        Side::Attack => {
+            let (x, spread) = match player.line {
+                Line::Goalkeeper => (AT_THE_BACK - 1.0, 0.0),
+                Line::Defence if wide => (24.0, 31.0),
+                // Either side of the box.
+                Line::Defence => (13.0, 45.0),
+                Line::Midfield if player.lane == 0.0 => (27.0, 0.0),
+                Line::Midfield => (40.0, 30.0),
+                Line::Attack => (56.0 + 0.5 * player.role.depth, 31.0),
+            };
+            Vec2::new(x, CENTRE + player.lane * spread * tactics.width)
+        }
+        Side::Defence => {
+            // The whole block goes up with the men who press.
+            let up = tactics.line_height + 0.3 * (32.0 - tactics.press_from);
+            let x = match player.line {
+                Line::Goalkeeper => 98.0,
+                Line::Defence => 66.0 - up,
+                Line::Midfield => 51.0 - up,
+                Line::Attack => (tactics.press_from + 5.0).max(23.0),
+            };
+            Vec2::new(x, CENTRE + player.lane * 20.0)
+        }
     }
 }
 
@@ -101,13 +137,64 @@ fn place(agent: &Agent, ball: Vec2) -> Vec2 {
 }
 
 impl<R: Rng> Scene<'_, R> {
+    /// How far a move from the back has come, 0 at its own goal and 1 at the final third, where
+    /// every attack has the same shape. 1 in a scene that did not start there.
+    fn up_the_pitch(&self, ball: Vec2) -> f64 {
+        if self.from_the_back {
+            ((ball.x - AT_THE_BACK) / (ENTRY - AT_THE_BACK)).clamp(0.0, 1.0)
+        } else {
+            1.0
+        }
+    }
+
+    /// A player's place in the shape with the ball at `ball`.
+    pub(crate) fn place_of(&self, index: usize, ball: Vec2) -> Vec2 {
+        let agent = &self.agents[index];
+        let up = self.up_the_pitch(ball);
+        if up >= 1.0 {
+            return place(agent, ball);
+        }
+        let there = place(agent, Vec2::new(ENTRY, ball.y));
+        // The side without the ball slides across with it, the other keeps its width.
+        let slides = if agent.side == Side::Defence {
+            0.35
+        } else {
+            0.0
+        };
+        let here = agent.at_the_back + Vec2::new(0.0, slides * (ball.y - CENTRE));
+        kept_on_the_pitch(here + (there - here) * up)
+    }
+
+    /// Around where an attacker near the play looks for space.
+    pub(crate) fn home(&self, index: usize) -> Vec2 {
+        let agent = &self.agents[index];
+        // With the ball in the air they move up to where it comes down.
+        let ball = if self.from_the_back {
+            self.ball_in(0.5)
+        } else {
+            self.ball.at
+        };
+        let up = self.up_the_pitch(ball);
+        if up < 1.0 {
+            return agent.at_the_back + (agent.anchor - agent.at_the_back) * up;
+        }
+        // The shape moves up with the ball. On the break they go ahead of it rather than wait.
+        let moved = ball.x - ENTRY;
+        let further = if moved > 0.0 {
+            0.8 * moved
+        } else {
+            moved + 14.0 * self.hurry()
+        };
+        agent.anchor + Vec2::new(further, 0.0)
+    }
+
     pub(crate) fn keep_shape(&mut self, index: usize) {
         let ball = self.ball_in(0.5);
         let furthest = self.offside_line() - 1.0;
         let now = self.now;
         let hurry = self.hurry();
+        let mut target = self.place_of(index, ball);
         let agent = &mut self.agents[index];
-        let mut target = place(agent, ball);
         if agent.side == Side::Attack && !agent.goalkeeper {
             target.x = target.x.min(furthest);
         }
@@ -132,6 +219,7 @@ impl<R: Rng> Scene<'_, R> {
             return;
         }
         self.looks_again_at = self.now + LOOK_AGAIN;
+        self.is_the_goalkeeper_involved();
         for side in [Side::Attack, Side::Defence] {
             let mut near: Vec<(usize, f64)> = self
                 .agents
@@ -149,6 +237,18 @@ impl<R: Rng> Scene<'_, R> {
                     agent.thinks_at = self.now;
                 }
                 agent.involved = involved;
+            }
+        }
+    }
+}
+
+impl<R: Rng> Scene<'_, R> {
+    /// The attack's own goalkeeper is one more man to pass to while the ball is near him.
+    fn is_the_goalkeeper_involved(&mut self) {
+        let near = self.from_the_back && self.ball.at.x < 40.0;
+        for agent in &mut self.agents {
+            if agent.goalkeeper && agent.side == Side::Attack {
+                agent.involved = near;
             }
         }
     }
