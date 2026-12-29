@@ -713,7 +713,7 @@ mod short_handed_line_tests {
 
     /// Given a home defender at condition 50 who carries 0.9 in defence,
     /// When his skill of 70 is read for a duel,
-    /// Then it is 70 x 0.8 (half fit: 0.6 + 0.4 x 0.5) x 0.9 (his familiarity with his line).
+    /// Then it is 70 x 0.925 (half fit: 0.85 + 0.15 x 0.5) x 0.9 (his familiarity with his line).
     #[test]
     fn a_duel_reads_a_players_condition_and_his_familiarity_with_his_line() {
         let mut home = side("h");
@@ -729,7 +729,7 @@ mod short_handed_line_tests {
             false,
         );
         let skill = state.condition_adjusted_skill(&defender, 70.0);
-        assert!((skill - 70.0 * 0.8 * 0.9).abs() < 1e-9, "{skill}");
+        assert!((skill - 70.0 * 0.925 * 0.9).abs() < 1e-9, "{skill}");
     }
 
     /// Given a full side whose midfielders have stamina 60, tackling 70 and pace 80,

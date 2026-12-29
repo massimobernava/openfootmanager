@@ -54,13 +54,17 @@ const ATTRIBUTES: [Attribute; 19] = [
 ];
 const FIRST_STYLE: usize = LINES.len() * ATTRIBUTES.len();
 const AT_HOME: usize = FIRST_STYLE + STYLES.len();
-const FIRST_CLUB: usize = AT_HOME + 1;
+const RESTED: usize = AT_HOME + 1;
+const FIRST_CLUB: usize = RESTED + 1;
+/// How tired a whole side may come to a match, in points of condition.
+const TIRED_BY: i16 = 30;
 
 /// How a club differs this season from what it is.
 struct Changed {
     /// Points on each attribute of each line, line by line.
     moved: Vec<i16>,
     style: usize,
+    condition: i16,
 }
 
 impl Changed {
@@ -75,6 +79,7 @@ impl Changed {
         Self {
             moved,
             style: rng.random_range(0..STYLES.len()),
+            condition: 100 - rng.random_range(0..=TIRED_BY),
         }
     }
 
@@ -88,7 +93,7 @@ impl Changed {
 }
 
 /// What the home side has been given more of than the visitors: each attribute in each line, in tens of
-/// points, then its style against theirs, the ground, and last which clubs they are.
+/// points, then its style against theirs, the ground, how much fresher they are, and last which clubs they are.
 fn differences(changed: &[Changed], home: usize, away: usize) -> Vec<f64> {
     let mut terms = vec![0.0; FIRST_CLUB + changed.len()];
     let moved = changed[home].moved.iter().zip(&changed[away].moved);
@@ -98,6 +103,7 @@ fn differences(changed: &[Changed], home: usize, away: usize) -> Vec<f64> {
     terms[FIRST_STYLE + changed[home].style] += 1.0;
     terms[FIRST_STYLE + changed[away].style] -= 1.0;
     terms[AT_HOME] = 1.0;
+    terms[RESTED] = f64::from(changed[home].condition - changed[away].condition) / 10.0;
     terms[FIRST_CLUB + home] = 1.0;
     terms[FIRST_CLUB + away] = -1.0;
     terms
@@ -268,6 +274,7 @@ fn change(
             player.attributes = own.clone();
             let line = line_of(&player.natural_position);
             changed[club].apply(line, &mut player.attributes);
+            player.condition = changed[club].condition.clamp(0, 100) as u8;
             player.ovr = natural_ovr(player).round() as u8;
         }
     }
@@ -334,6 +341,7 @@ fn describe(regression: &Regression, clubs: &[(String, String)]) {
         println!("  {:<12}{}", format!("{style:?}"), cell(FIRST_STYLE + nth));
     }
     println!("  {:<12}{}", "at home", cell(AT_HOME));
+    println!("  {:<12}{}", "10 fresher", cell(RESTED));
     println!("  Each club as it is, in an ordinary style");
     for (nth, (_, name)) in clubs.iter().enumerate() {
         println!("  {name:<28}{}", cell(FIRST_CLUB + nth));

@@ -260,7 +260,7 @@ impl Agent {
             facing: Vec2::new(forward, 0.0),
             target: at,
             urgency: 0.5,
-            energy: 0.5 + 0.5 * player.condition / 100.0,
+            energy: 0.8 + 0.2 * player.condition / 100.0,
             breath: (player.breath / 100.0).clamp(0.0, 1.0),
             captain: player.captain,
             booked: player.booked,

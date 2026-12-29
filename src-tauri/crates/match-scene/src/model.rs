@@ -71,7 +71,7 @@ fn skill(rating: f64) -> f64 {
 /// The share of his attributes a player keeps at `condition` (0 to 100). The live engine's own
 /// curve (`engine::shared::condition_factor`), so the two are compared on equally tired players.
 fn condition_factor(condition: f64) -> f64 {
-    0.6 + 0.4 * condition.clamp(0.0, 100.0) / 100.0
+    0.85 + 0.15 * condition.clamp(0.0, 100.0) / 100.0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

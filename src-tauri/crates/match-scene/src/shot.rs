@@ -140,7 +140,10 @@ impl<R: Rng> Scene<'_, R> {
         let dives = 5.0 + 0.5 * agent.skills.agility + 0.45 * agent.skills.reflexes;
         // Being in the right place and set for it counts for as much as the dive: it is what a good
         // goalkeeper takes back from a good finisher, so that the same two do alike in any league.
-        let set_for_it = 0.35 * agent.skills.reflexes + 0.35 * agent.skills.positioning;
+        // Getting there is not all: safe hands keep out what others only touch.
+        let set_for_it = 0.2 * agent.skills.reflexes
+            + 0.25 * agent.skills.positioning
+            + 0.35 * agent.skills.handling;
         // Beaten by the man with the ball, he is on the ground behind him.
         let up = if agent.recovers_at > self.now {
             0.0
@@ -171,5 +174,48 @@ impl<R: Rng> Scene<'_, R> {
         let away = Vec2::new(-1.0, normal(self.rng) * 0.8);
         self.let_loose(away, 7.0);
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rand::rngs::StdRng;
+    use rand::SeedableRng;
+
+    use super::*;
+    use crate::squads::{even_side, setup};
+
+    /// How many of four thousand shots at the corner a goalkeeper of 70, with these hands, keeps out.
+    fn saves_with(handling: f64) -> usize {
+        let side = even_side(70.0);
+        let scene = setup(&side, &side, 0);
+        let mut rng = StdRng::seed_from_u64(1);
+        let mut scene = Scene::new(&scene, &mut rng, None);
+        let keeper = scene.goalkeeper();
+        scene.agents[keeper].at = GOAL - Vec2::new(1.0, 0.0);
+        scene.agents[keeper].skills.handling = handling;
+        let strike = Strike {
+            speed: 27.0,
+            stray: 0.0,
+            blocked: 1.0,
+            hidden: 0.0,
+        };
+        let from = GOAL - Vec2::new(9.0, 0.0);
+        let corner = GOAL + Vec2::new(0.0, GOAL_HALF_WIDTH - 1.0);
+        (0..4_000)
+            .filter(|_| scene.saves(keeper, from, corner, &strike))
+            .count()
+    }
+
+    /// Given the same shots at two goalkeepers alike in all but their hands,
+    /// When each goes for them,
+    /// Then the safer hands keep out clearly more.
+    #[test]
+    fn safe_hands_keep_out_more_shots() {
+        let (unsafe_hands, safe_hands) = (saves_with(-0.4), saves_with(0.4));
+        assert!(
+            safe_hands as f64 > 1.1 * unsafe_hands as f64,
+            "{safe_hands} against {unsafe_hands}"
+        );
     }
 }

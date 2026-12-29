@@ -83,7 +83,7 @@ advantage and a side short of men multiply the result as they are.
 
 When the ball reaches the attacking box, a shot is taken. The shooter is any outfield player on the pitch, weighted by the line he plays in: 1.0 for a forward, 0.25 for a midfielder, 0.09 for a defender (`SHOT_WEIGHT_*` in `shared.rs`, which gives their source). A lone striker in a side of equals so scores about 38% of its open-play goals, and `engine/tests/goal_share_tests.rs` pins the shares. The assister is a midfielder other than the shooter.
 
-1. **Accuracy check** — base accuracy (configurable, default 24%) plus `(shooter_rating - 50) / 200`, from the shooter's `shooting + composure + decisions`, plus `(shooter_ovr - marker_ovr) / 300` and `(assister_ovr - marker_ovr) / 130`, the overall ratings as the players are now, against a defender's. Clamped to 10%–85%.
+1. **Accuracy check** — base accuracy (configurable, default 22.5%) plus `(shooter_rating - 50) / 200`, from the shooter's `shooting + composure + decisions`, plus `(shooter_ovr - marker_ovr) / 300` and `(assister_ovr - marker_ovr) / 130`, the overall ratings as the players are now, against a defender's. Clamped to 10%–85%.
    - **Miss**: 40% chance the shot is blocked, 60% chance off target.
 2. **Conversion check** — base conversion (default 25%, times the defending side's defensive-line modifier and divided by its short-handed cover) plus `(shooter_rating - goalkeeper_rating) / 150`. Clamped to 10%–70%.
 
@@ -142,10 +142,10 @@ A player's overall rating (OVR) is the mean of the 11 core outfield attributes (
 The effective rating accounts for **condition** (stamina/fitness, 0–100):
 
 ```
-effective_overall = overall × (condition / 100)
+effective_rating = rating × (0.85 + 0.15 × condition / 100)
 ```
 
-A tired player (condition 50) performs at half their potential.
+Ten points of condition are worth about one of rating.
 
 ---
 
@@ -254,7 +254,7 @@ All probabilities and multipliers are tuneable via `MatchConfig`:
 | Parameter | Default | Description |
 |---|---|---|
 | `home_advantage` | 1.11 | Multiplier for home team ratings |
-| `shot_accuracy_base` | 0.24 | Base chance a shot is on target |
+| `shot_accuracy_base` | 0.225 | Base chance a shot is on target |
 | `goal_conversion_base` | 0.25 | Base chance an on-target shot scores |
 | `fatigue_per_minute` | 0.20 | Condition loss per minute (live mode) |
 | `foul_probability` | 0.40 | Base chance a tackle results in a foul |

@@ -615,7 +615,7 @@ impl Default for MatchConfig {
             // (`engine/tests/shot_rate_tests.rs`). Set again after #1139's world (0.28 gave 3.1
             // goals a game and home clean sheets under the band); below 0.25 away clean sheets
             // leave theirs. Measure again when the world's quality moves (#1078, the academy).
-            shot_accuracy_base: 0.24,
+            shot_accuracy_base: 0.225,
             goal_conversion_base: 0.25,
             fatigue_per_minute: 0.20,
             foul_probability: 0.40,

@@ -259,15 +259,19 @@ pub(crate) fn pick_assister<R: Rng>(
     Some(PlayerSnap::from(pool[rng.random_range(0..pool.len())]))
 }
 
-/// The share of his skill a player brings at `condition` (0 to 100): all of it fresh, about 80%
-/// half spent, 60% at nothing left. The live match plays him at it, and the AI weighs a
-/// substitute by it.
+/// The share of his skill a player brings at `condition` (0 to 100): all of it fresh, 85% at nothing
+/// left. The live match plays him at it, and the AI weighs a substitute by it.
+///
+/// Ten points of condition are about one of rating: a rested man is worth fielding before one three
+/// points better who is spent. More would let the calendar decide the table, where on real pitches
+/// a few days' rest hardly show in the results (Scoppa 2015, J. Sports Economics 16(5)). At 60% a
+/// side ten points fresher scored 0.65 goals more (`sim-bench --real-league --weights`).
 pub(crate) fn condition_factor(condition: f64) -> f64 {
-    0.6 + 0.4 * (condition / 100.0)
+    0.85 + 0.15 * (condition / 100.0)
 }
 
 /// The most a player's mood may move his match rating either way. The caller's table is a few
-/// percent (ofm_core's is 3%); this is the room the engine allows it, so a table that is wrong
+/// percent (ofm_core's is 1.5%); this is the room the engine allows it, so a table that is wrong
 /// cannot make a side unbeatable or hopeless.
 pub(crate) const MORALE_FACTOR_RANGE: (f64, f64) = (0.9, 1.1);
 

@@ -16,8 +16,7 @@ use engine::{
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
-/// What a tempo adds to the shots of a side is about one in fifty: two hundred matches do not show it.
-const SEEDS: u64 = 1500;
+const SEEDS: u64 = 200;
 const SHOTS: [EventType; 4] = [
     EventType::Goal,
     EventType::ShotSaved,
@@ -154,6 +153,10 @@ fn neutral_is_reproducible() {
 /// seeds. Over TEMPO_SEEDS matches an arm the lead is measured against its own standard error.
 const TEMPO_SEEDS: u64 = 10_000;
 
+/// A tempo adds about one shot in a hundred: which arm led over a few hundred matches depended on the
+/// seeds, and this many show it by more than three standard errors.
+const TEMPO_SHOT_SEEDS: u64 = 20_000;
+
 /// How many standard errors Patient's lead must clear: about 95% one-sided, and well inside the
 /// leads measured (3.2 standard errors at this size before #1132's card rates, 4.9 after).
 const TEMPO_STANDARD_ERRORS: f64 = 2.0;
@@ -226,8 +229,12 @@ fn long_counter_press_keeps_more_possession_than_none() {
 
 #[test]
 fn direct_tempo_shoots_more_than_patient() {
-    let direct = band(with(|c| c.tempo = Tempo::Direct), |t| t.home_shots);
-    let patient = band(with(|c| c.tempo = Tempo::Patient), |t| t.home_shots);
+    let shots = |tempo| -> usize {
+        let told = with(|c| c.tempo = tempo);
+        let played = (0..TEMPO_SHOT_SEEDS).map(|seed| play(told.clone(), seed).home_shots);
+        played.sum()
+    };
+    let (direct, patient) = (shots(Tempo::Direct), shots(Tempo::Patient));
     assert!(
         direct > patient,
         "Direct tempo should produce more shots than Patient: {direct} vs {patient}"
@@ -331,8 +338,12 @@ fn batch_long_counter_press_keeps_more_possession_than_none() {
 
 #[test]
 fn batch_direct_tempo_shoots_more_than_patient() {
-    let direct = band_batch(with(|c| c.tempo = Tempo::Direct), |t| t.home_shots);
-    let patient = band_batch(with(|c| c.tempo = Tempo::Patient), |t| t.home_shots);
+    let shots = |tempo| -> usize {
+        let told = with(|c| c.tempo = tempo);
+        let played = (0..TEMPO_SHOT_SEEDS).map(|seed| play_batch(told.clone(), seed).home_shots);
+        played.sum()
+    };
+    let (direct, patient) = (shots(Tempo::Direct), shots(Tempo::Patient));
     assert!(
         direct > patient,
         "batch: Direct should shoot more than Patient: {direct} vs {patient}"

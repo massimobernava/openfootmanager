@@ -135,7 +135,7 @@ pub fn foot(foot: Footedness) -> Foot {
 /// The wind a man has as an attack begins, 0 to 100: most of it is back since the last one, less the
 /// more tired he is. How tired he is tells on his ratings and his legs already.
 pub fn wind(condition: f64) -> f64 {
-    100.0 - 0.4 * (100.0 - condition)
+    100.0 - 0.15 * (100.0 - condition)
 }
 
 /// How the match stands for one side when an attack comes.
