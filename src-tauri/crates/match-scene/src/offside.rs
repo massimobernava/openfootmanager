@@ -171,7 +171,7 @@ impl<R: Rng> Scene<'_, R> {
         const TOO_NEAR_THEIR_GOAL: f64 = 88.0;
         self.line_called = None;
         let ball = self.ball.at;
-        let not_now = self.from_the_back && ball.x < self.defence.press_from.max(35.0);
+        let not_now = self.builds_up && ball.x < self.defence.press_from.max(35.0);
         if not_now || ball.x > TOO_NEAR_THEIR_GOAL || self.hurry() > CAUGHT_OUT {
             return;
         }

@@ -1,6 +1,8 @@
 mod ai_path;
 mod builder;
 mod html;
+mod played_match;
+mod real_league;
 mod real_match;
 mod scene_ab;
 mod scene_sides;
@@ -103,6 +105,16 @@ struct Cli {
     #[arg(long, value_name = "SAVE")]
     real_match: Option<PathBuf>,
 
+    /// Play whole seasons of a saved career's league with scenes, everybody rested, and compare the
+    /// table with the zone engine's and with the career's own. `--games` is seasons.
+    #[arg(long, value_name = "SAVE")]
+    real_league: Option<PathBuf>,
+
+    /// With `--real-league`: every club plays every style in turn, to see whether one pays more than
+    /// another. `--games` is seasons for each turn.
+    #[arg(long, requires = "real_league")]
+    styles: bool,
+
     // ── MatchConfig overrides ────────────────────────────────────────────────
     #[arg(long, help = "Home advantage multiplier (default 1.08)")]
     home_advantage: Option<f64>,
@@ -164,6 +176,19 @@ impl StyleArg {
     }
 }
 
+/// The runs that start from a saved career, if one was asked for.
+fn play_a_career(cli: &Cli) -> Option<Result<(), String>> {
+    let seed = cli.seed.unwrap_or(42);
+    if let Some(save) = &cli.real_league {
+        if cli.styles {
+            return Some(real_league::styles(save, cli.games, seed));
+        }
+        return Some(real_league::run(save, cli.games, seed));
+    }
+    let save = cli.real_match.as_ref()?;
+    Some(real_match::run(save, cli.games, seed, cli.html.as_deref()))
+}
+
 fn main() {
     let cli = Cli::parse();
 
@@ -208,9 +233,8 @@ fn main() {
         return;
     }
 
-    if let Some(save) = &cli.real_match {
-        let page = cli.html.as_deref();
-        if let Err(error) = real_match::run(save, cli.games, cli.seed.unwrap_or(42), page) {
+    if let Some(done) = play_a_career(&cli) {
+        if let Err(error) = done {
             eprintln!("{error}");
             std::process::exit(1);
         }

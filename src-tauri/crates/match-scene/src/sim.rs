@@ -65,6 +65,8 @@ pub struct SceneStats {
     pub blocked: u32,
     /// The quality of the chances shot from, before who shot.
     pub chance_quality: f64,
+    /// The best of them. Over many scenes, their sum.
+    pub best_chance: f64,
     pub spilled: u32,
     pub energy_used: f64,
     /// Scenes in which a player had the ball in the final third, and in the penalty area.
@@ -79,6 +81,8 @@ pub struct SceneStats {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SceneResult {
     pub outcome: Outcome,
+    /// Where the ball was at the end.
+    pub ended_at: Vec2,
     pub stats: SceneStats,
 }
 
@@ -137,13 +141,17 @@ pub(crate) struct Scene<'a, R: Rng> {
     /// When the players the play is near are next picked, and how many a side.
     pub looks_again_at: f64,
     pub thinking: usize,
-    pub from_the_back: bool,
+    /// It started short of the final third, with both sides in place.
+    pub builds_up: bool,
     /// How far up the back line has been told to be, until the next call.
     pub line_called: Option<f64>,
+    pub attack: Tactics,
     pub defence: Tactics,
     pub stats: SceneStats,
     pub rng: &'a mut R,
     pub recording: Option<&'a mut Recording>,
+    /// Seconds the recording is behind the scene, which does not wait for a shot to fly.
+    pub shown_late: f64,
 }
 
 /// Plays one attack to its end.
@@ -212,8 +220,8 @@ impl Agent {
             foot: player.foot,
             line: player.line,
             ahead: match side {
-                Side::Attack => player.goes_forward(),
-                Side::Defence => player.stays_forward(),
+                Side::Attack => player.goes_forward(tactics),
+                Side::Defence => player.stays_forward(tactics),
             },
             anchor: shape::settled(player, side, tactics),
             at_the_back: shape::with_the_ball_at_the_back(player, side, tactics),
@@ -264,7 +272,7 @@ fn opening_carrier(setup: &Setup, agents: &[Agent]) -> usize {
     let last = setup.attackers.len().saturating_sub(1);
     match setup.opening {
         Opening::Settled => setup.carrier.min(last),
-        Opening::Turnover { at } => (0..=last)
+        Opening::Turnover { at } | Opening::InMidfield { at } => (0..=last)
             .min_by(|a, b| {
                 let far = |index: usize| agents[index].at.distance(at);
                 far(*a).total_cmp(&far(*b))
@@ -303,12 +311,17 @@ impl<'a, R: Rng> Scene<'a, R> {
             now: 0.0,
             looks_again_at: 0.0,
             thinking: setup.thinking,
-            from_the_back: setup.opening == Opening::FromTheBack,
+            builds_up: matches!(
+                setup.opening,
+                Opening::FromTheBack | Opening::InMidfield { .. }
+            ),
             line_called: None,
+            attack: setup.attack,
             defence: setup.defence,
             stats: SceneStats::default(),
             rng,
             recording,
+            shown_late: 0.0,
         };
         scene.open(setup.opening, carrier);
         scene.start_onside();
@@ -335,6 +348,7 @@ impl<'a, R: Rng> Scene<'a, R> {
                 }
             }
             Opening::FromTheBack => {}
+            Opening::InMidfield { at } => self.agents[carrier].at = at,
         }
         self.agents[carrier].target = self.agents[carrier].at;
         self.ball.at = self.agents[carrier].at;
@@ -343,7 +357,7 @@ impl<'a, R: Rng> Scene<'a, R> {
 
     fn run(mut self) -> SceneResult {
         let energy_at_start = self.attacking_energy();
-        let longest = if self.from_the_back {
+        let longest = if self.builds_up {
             LONGEST_FROM_THE_BACK
         } else {
             LONGEST_SCENE
@@ -367,6 +381,7 @@ impl<'a, R: Rng> Scene<'a, R> {
         self.stats.energy_used = energy_at_start - self.attacking_energy();
         SceneResult {
             outcome,
+            ended_at: self.ball.at,
             stats: self.stats,
         }
     }
@@ -376,7 +391,7 @@ impl<'a, R: Rng> Scene<'a, R> {
         attackers.map(|agent| agent.energy).sum()
     }
 
-    fn tick(&mut self) -> Option<Outcome> {
+    pub(crate) fn tick(&mut self) -> Option<Outcome> {
         self.now += TICK;
         self.find_who_is_involved();
         for index in 0..self.agents.len() {
@@ -448,23 +463,26 @@ impl<'a, R: Rng> Scene<'a, R> {
     }
 
     pub(crate) fn mark_moment(&mut self, kind: MomentKind, player: usize) {
-        let time = self.now;
+        let time = self.now + self.shown_late;
         if let Some(recording) = self.recording.as_deref_mut() {
             recording.moments.push(Moment { time, kind, player });
         }
     }
 
     pub(crate) fn record_frame(&mut self) {
+        self.record_ball(self.ball.carrier().is_none());
+    }
+
+    fn record_ball(&mut self, in_flight: bool) {
         if self.recording.is_none() {
             return;
         }
         let line = self.offside_line();
-        let in_flight = self.ball.carrier().is_none();
         let Some(recording) = self.recording.as_deref_mut() else {
             return;
         };
         recording.frames.push(Frame {
-            time: rounded(self.now),
+            time: rounded(self.now + self.shown_late),
             ball: self.ball.at.rounded(),
             carrier: self.ball.carrier(),
             players: self.agents.iter().map(|a| a.at.rounded()).collect(),
@@ -482,20 +500,18 @@ impl<'a, R: Rng> Scene<'a, R> {
         });
     }
 
-    /// The ball's flight to goal: the scene is decided, the viewer still wants to see it.
+    /// The ball's flight to goal: the shot is decided, the viewer still wants to see it.
     pub(crate) fn record_flight(&mut self, to: Vec2, seconds: f64) {
         if self.recording.is_none() {
             return;
         }
         let from = self.ball.at;
-        let started = self.now;
         let steps = (seconds / TICK).ceil().max(1.0) as usize;
         for step in 1..=steps {
             self.ball.at = from + (to - from) * (step as f64 / steps as f64);
-            self.now += TICK;
-            self.record_frame();
+            self.shown_late += TICK;
+            self.record_ball(true);
         }
-        self.now = started;
         self.ball.at = from;
     }
 }

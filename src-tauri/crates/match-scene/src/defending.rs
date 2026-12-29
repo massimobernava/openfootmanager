@@ -23,9 +23,10 @@ impl<R: Rng> Scene<'_, R> {
             return self.stay_with_a_man(index);
         }
         let rank = self.rank_to_the_ball(index);
-        if rank < self.defence.pressers {
+        let pressers = self.go_to_the_ball();
+        if rank < pressers {
             self.contain(index);
-        } else if rank == self.defence.pressers
+        } else if rank == pressers
             && chance(self.rng, 0.7 + 0.28 * self.agents[index].skills.teamwork)
         {
             self.cover(index);
@@ -34,9 +35,18 @@ impl<R: Rng> Scene<'_, R> {
         }
     }
 
+    /// How many go to the man on the ball. A side that closes down sends one more where it can afford
+    /// to: near its goal he would leave somebody free to score.
+    fn go_to_the_ball(&self) -> usize {
+        const NOT_YET_DANGEROUS: f64 = 40.0;
+        let sends_another =
+            self.defence.closes_down > 0.5 && self.ball.at.distance(GOAL) > NOT_YET_DANGEROUS;
+        self.defence.pressers + usize::from(sends_another)
+    }
+
     /// Whether the ball is still where this side has decided to let the other have it.
     fn waits_for_them(&self) -> bool {
-        self.from_the_back && self.ball.at.x < self.defence.press_from
+        self.builds_up && self.ball.at.x < self.defence.press_from
     }
 
     /// While a pass is on its way the two who can be there soonest, and whoever is nearest to the man
@@ -96,7 +106,8 @@ impl<R: Rng> Scene<'_, R> {
         let guess = 0.25 + 0.2 * agent.skills.defending;
         let ball = self.ball_in(guess);
         let goal_side = (GOAL - ball).unit();
-        let stand_off = (1.0 - 0.35 * agent.skills.aggression).max(0.4);
+        let stand_off =
+            (1.0 - 0.35 * agent.skills.aggression - 0.15 * self.defence.closes_down).max(0.4);
         // Against a man running at him he gives ground rather than being passed on the turn.
         let coming = self
             .ball
@@ -153,7 +164,8 @@ impl<R: Rng> Scene<'_, R> {
         // Tighter the closer the man is to scoring. With the side caught out he drops off instead, so
         // as not to be run past: the men coming back need the time.
         let drops = 9.0 * self.hurry() * ((92.0 - man_at.x) / 25.0).clamp(0.0, 1.0);
-        let gap = (3.2 - 9.0 * threat(man_at)).clamp(0.9, 3.2) + drops;
+        let follows = self.defence.follows_his_man;
+        let gap = (3.2 - 9.0 * threat(man_at)).clamp(0.9, 3.2) * (1.0 - 0.35 * follows) + drops;
         let guess = 0.35 + 0.25 * self.agents[index].skills.defending;
         let expected = man_at + running * guess;
         let towards_ball = (self.ball.at - expected).unit();
@@ -161,7 +173,10 @@ impl<R: Rng> Scene<'_, R> {
             + (GOAL - expected).unit() * gap
             + towards_ball * (0.35 * (gap - drops))
             + self.misplaced(index, 1.3);
-        let target = self.with_the_line(index, target);
+        let target = self.hands_him_on(index, target);
+        // Going with his man is what breaks up a line.
+        let in_line = self.with_the_line(index, target);
+        let target = in_line + (target - in_line) * follows;
         let agent = &mut self.agents[index];
         agent.target = kept_on_the_pitch(target);
         agent.urgency = if agent.at.distance(target) > 3.0 || running.length() > 5.0 {
@@ -169,6 +184,21 @@ impl<R: Rng> Scene<'_, R> {
         } else {
             0.6
         };
+    }
+
+    /// A midfielder goes with his man as far as the back line and leaves him to it there: behind it
+    /// he would only be playing the others onside.
+    fn hands_him_on(&self, index: usize, target: Vec2) -> Vec2 {
+        if self.agents[index].line != Line::Midfield {
+            return target;
+        }
+        let back_line = self.opponents().filter(|a| a.line == Line::Defence);
+        let (sum, count) = back_line.fold((0.0, 0.0), |(sum, n), a| (sum + a.at.x, n + 1.0));
+        if count == 0.0 {
+            return target;
+        }
+        let in_front_of_it: f64 = sum / count - 1.5;
+        Vec2::new(target.x.min(in_front_of_it), target.y)
     }
 
     /// The most dangerous attacker near him whom no better placed defender has.
@@ -181,6 +211,8 @@ impl<R: Rng> Scene<'_, R> {
         } else {
             0.0
         };
+        // Close together they let the men out wide have it.
+        let leaves_the_flank = (0.5 + 2.0 * (1.0 - self.defence.spread)).max(0.0);
         let mut best: Option<(usize, f64)> = None;
         for (man, attacker) in self.agents.iter().enumerate() {
             let left_alone = Some(man) == carrier || attacker.goalkeeper || attacker.at.x < from;
@@ -195,18 +227,20 @@ impl<R: Rng> Scene<'_, R> {
             // Far from goal the middle comes first: a man out wide has further to go.
             let wide =
                 (attacker.at.y - GOAL.y).abs() * ((95.0 - attacker.at.x) / 30.0).clamp(0.0, 1.0);
-            let cost = distance + 7.0 * closer as f64 - 25.0 * threat(attacker.at) + 0.5 * wide;
+            let cost = distance + 7.0 * closer as f64 - 25.0 * threat(attacker.at)
+                + leaves_the_flank * wide;
             if best.is_none_or(|(_, least)| cost < least) {
                 best = Some((man, cost));
             }
         }
-        best.filter(|(man, _)| self.agents[*man].at.distance(me) < 22.0)
+        let goes_as_far_as = 22.0 + 10.0 * self.defence.follows_his_man;
+        best.filter(|(man, _)| self.agents[*man].at.distance(me) < goes_as_far_as)
             .map(|(man, _)| man)
     }
 
     fn hold_the_line(&mut self, index: usize) {
         let ball = self.ball.at;
-        if self.from_the_back && ball.x < ENTRY {
+        if self.builds_up && ball.x < ENTRY {
             let place = self.with_the_line(index, self.place_of(index, ball));
             let agent = &mut self.agents[index];
             agent.target = place;

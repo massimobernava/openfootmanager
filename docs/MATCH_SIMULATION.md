@@ -433,6 +433,8 @@ with the side that lost the ball still in its attacking shape: that is a counter
 A third opening is from the back: the goalkeeper has the ball, his side spreads out to bring it up, and
 the other waits in its shape or presses (`Tactics::press_from`). Losing the ball costs more the nearer
 it is to one's own goal, so a pressed side kicks long.
+The fourth is from midfield, with everybody in place: the ball is passed about until there is a way
+through, and a midfielder on his way back leaves his man to the back line instead of dropping behind it.
 Offside is judged where everybody stood when the ball was played, and whistled when the man touches it.
 Passers and runners go by where the line was a moment before, so they get it wrong; a forward who
 reads the game sees sooner that he is beyond it, and runs back. The best leader of the back four calls
@@ -451,23 +453,57 @@ From `src-tauri/`:
 - `cargo run --release -p match-scene -- openings` compares settled attacks with counter-attacks.
 - `cargo run --release -p match-scene -- attributes` raises one attribute at a time and shows what it
   changes.
+- `cargo run --release -p match-scene -- dials` turns one tactical dial at a time and shows what it buys
+  and what it costs.
+- `cargo run --release -p match-scene -- duels` plays one moment on its own (alone with the goalkeeper,
+  taking a man on, in the air, a pass to a marked man) with only the two men's ratings changing, and
+  checks that sides of any level score alike against their own like.
 - `cargo run --release -p sim-bench -- --scene-ab -n 2500` plays the zone engine's attacks again as
   scenes and compares cost, results by strength, scorelines and season tables.
 - `cargo run --release -p sim-bench -- --real-match save.db -n 400 --html match.html` plays the next
   match of a saved career: the save's squads, formations, roles, tactics and condition, the game's own
-  kick-off, AI managers and substitutions, and a scene for every attack. It prints what each starter
+  kick-off, AI managers and substitutions, and a scene for every spell with the ball. It prints what each starter
   did and what his role changed, and writes one match to watch. It opens a copy of the save.
 
-In `--real-match` the scenes keep the score and the managers see it; the zone engine still decides
-possession, when an attack comes, cards, injuries and penalties, and home advantage does not reach the
-scenes. An attack begun with the ball just won is a counter-attack as often as the side's break speed
-and the other's counter-press say (`scene_sides.rs`). An attacking full-back and the man in front of
-him share the flank: the one in front comes inside unless his role keeps him wide (`shape.rs`).
+- `cargo run --release -p sim-bench -- --real-league save.db -n 8` plays whole seasons of the career's
+  league with today's squads, all rested, and sets the table of the scenes beside the zone engine's and
+  the career's own. With `--styles` every club plays every style in turn, which shows whether one pays
+  more than another.
 
-`--scene-ab` is what the scene's constants were set against. It replays every attack as a settled one:
-counter-attacks are not in that comparison. Not modelled yet: build-up and midfield,
-set pieces, traits, and four of the tactical dials: build-up, tempo, shape and marking. Pressing shows
-only in a scene that starts from the goalkeeper.
+In both a match is a chain of scenes: each starts where the last one ended (`flow.rs`), so possession,
+the number of attacks, corners, fouls and penalties come out of the play. The scenes keep the score and
+the managers see it. The zone engine still runs beside them for tiredness, substitutions, cards and
+injuries. A corner, a free kick and a throw-in start an ordinary attack, and a penalty is a fixed chance.
+
+Every scene has a rating from 0 to 100 (`highlight.rs`): how near it came to a goal, and in a match a
+little more when it is late and close. `Detail` names the least rating for each level of what to watch,
+from goals only to everything.
+
+**Tactics** (`scene_sides.rs` turns the game's into the scene's, `Tactics` in `model.rs`):
+
+| Setting | In a scene |
+|---|---|
+| Play style | How many men go forward (and are caught there when the ball is lost), how careful they are with the ball, and above all how often a ball just won becomes a counter-attack |
+| Score and clock | A side one down sends its men forward from the 65th minute, two down from the 45th; one up it keeps them back from the 70th. On top of what the AI managers change |
+| Break speed, the other's counter-press | How often it breaks at once; more often the more men the other side has forward |
+| Tempo | Patient: giving the ball away weighs more, so the surer pass is played |
+| Build-up | How readily it plays over the top |
+| Shape | How wide the block stands; a compact one leaves the flanks |
+| Marking | Man to man is closer to the man and follows him out of the line |
+| Pressing | How near the man on the ball, a second man on him away from goal, and where the ball is won |
+| Line | How far up the back line stands, and where the ball is won |
+| Width | How wide the attack spreads |
+
+The home side gains, and the visitors lose, a share of composure, decisions, teamwork, positioning,
+aggression and stamina that grows with the crowd (`at_home`). The crowd is a parameter with an ordinary
+value for now: the game does not say yet how full a ground is.
+
+An attacking full-back and the man in front of him share the flank: the one in front comes inside
+unless his role keeps him wide (`shape.rs`).
+
+`--scene-ab` is what the scene's constants were set against. It replays every attack as a settled one,
+with neutral tactics: counter-attacks and styles are not in that comparison. Not modelled yet:
+set pieces and traits.
 
 ---
 

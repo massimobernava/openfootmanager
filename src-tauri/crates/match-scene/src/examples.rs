@@ -16,6 +16,7 @@ pub fn all(scenes: u32, seed: u64) -> Vec<Example> {
     let ending_in = |title, end: End, situation: Situation| Example {
         title,
         note: String::new(),
+        clubs: None,
         scenes: recorded(scenes, seed, end, situation),
     };
     let example = |title, situation| ending_in(title, |result| result.stats.shots > 0, situation);

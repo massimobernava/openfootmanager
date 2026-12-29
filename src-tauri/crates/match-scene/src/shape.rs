@@ -32,7 +32,7 @@ pub(crate) fn settled(player: &Player, side: Side, tactics: &Tactics) -> Vec2 {
                 ENTRY + ahead
             } else {
                 // Nobody waits on the goal line, however far forward he is sent.
-                (ENTRY + ahead + player.goes_forward()).min(93.0)
+                (ENTRY + ahead + player.goes_forward(tactics)).min(93.0)
             };
             Vec2::new(x, CENTRE + across)
         }
@@ -40,10 +40,12 @@ pub(crate) fn settled(player: &Player, side: Side, tactics: &Tactics) -> Vec2 {
             let depth = match player.line {
                 Line::Goalkeeper => 101.5,
                 Line::Defence => 88.0 - tactics.line_height,
-                Line::Midfield => 79.0 - tactics.line_height,
+                // Close together is also closer to the men behind.
+                Line::Midfield => 79.0 - tactics.line_height + 10.0 * (1.0 - tactics.spread),
                 Line::Attack => 62.0,
             };
-            Vec2::new(depth - player.stays_forward(), CENTRE + player.lane * 19.0)
+            let across = player.lane * 19.0 * tactics.spread;
+            Vec2::new(depth - player.stays_forward(tactics), CENTRE + across)
         }
     }
 }
@@ -88,10 +90,15 @@ pub(crate) fn opening(player: &Player, side: Side, tactics: &Tactics, opening: O
     match opening {
         Opening::Settled => settled(player, side, tactics),
         Opening::Turnover { at } => match side {
-            Side::Attack => just_won_it(player, at),
+            Side::Attack => just_won_it(player, at, tactics),
             Side::Defence => just_lost_it(player, at, tactics),
         },
         Opening::FromTheBack => with_the_ball_at_the_back(player, side, tactics),
+        Opening::InMidfield { at } => {
+            let here = with_the_ball_at_the_back(player, side, tactics);
+            let there = settled(player, side, tactics);
+            here + (there - here) * share_of_the_way(at)
+        }
     }
 }
 
@@ -131,17 +138,23 @@ pub(crate) fn with_the_ball_at_the_back(player: &Player, side: Side, tactics: &T
                 Line::Midfield => 51.0 - up,
                 Line::Attack => (tactics.press_from + 5.0).max(23.0),
             };
-            Vec2::new(x - player.stays_forward(), CENTRE + player.lane * 20.0)
+            let across = player.lane * 20.0 * tactics.spread;
+            Vec2::new(x - player.stays_forward(tactics), CENTRE + across)
         }
     }
 }
 
+/// How far from its own goal to the final third a side has come, 0 to 1.
+fn share_of_the_way(ball: Vec2) -> f64 {
+    ((ball.x - AT_THE_BACK) / (ENTRY - AT_THE_BACK)).clamp(0.0, 1.0)
+}
+
 /// The side that has just won the ball was defending: narrow, behind it, its forwards left up.
-fn just_won_it(player: &Player, ball: Vec2) -> Vec2 {
+fn just_won_it(player: &Player, ball: Vec2, tactics: &Tactics) -> Vec2 {
     let ahead = match player.line {
         Line::Goalkeeper => return Vec2::new((ball.x - 25.0).clamp(3.0, 14.0), CENTRE),
         Line::Defence => -8.0,
-        Line::Midfield => 2.0 + player.stays_forward(),
+        Line::Midfield => 2.0 + player.stays_forward(tactics),
         Line::Attack => 20.0 + player.role.depth,
     };
     let across = CENTRE + player.lane * 19.0;
@@ -153,7 +166,7 @@ fn just_won_it(player: &Player, ball: Vec2) -> Vec2 {
 fn just_lost_it(player: &Player, ball: Vec2, tactics: &Tactics) -> Vec2 {
     let wide = player.lane.abs() > 0.7;
     // Whoever had been sent forward is caught there; whoever was told to stay is not.
-    let up = 0.8 * player.goes_forward();
+    let up = 0.8 * player.goes_forward(tactics);
     let behind = match player.line {
         Line::Goalkeeper => return Vec2::new((ball.x + 55.0).min(99.0), CENTRE),
         Line::Defence if wide => -4.0,
@@ -187,8 +200,8 @@ impl<R: Rng> Scene<'_, R> {
     /// How far a move from the back has come, 0 at its own goal and 1 at the final third, where
     /// every attack has the same shape. 1 in a scene that did not start there.
     fn up_the_pitch(&self, ball: Vec2) -> f64 {
-        if self.from_the_back {
-            ((ball.x - AT_THE_BACK) / (ENTRY - AT_THE_BACK)).clamp(0.0, 1.0)
+        if self.builds_up {
+            share_of_the_way(ball)
         } else {
             1.0
         }
@@ -216,7 +229,7 @@ impl<R: Rng> Scene<'_, R> {
     pub(crate) fn home(&self, index: usize) -> Vec2 {
         let agent = &self.agents[index];
         // With the ball in the air they move up to where it comes down.
-        let ball = if self.from_the_back {
+        let ball = if self.builds_up {
             self.ball_in(0.5)
         } else {
             self.ball.at
@@ -266,6 +279,17 @@ impl<R: Rng> Scene<'_, R> {
         agent.thinks_at = now + 0.5;
     }
 
+    /// How many of a side join in. One that sends its men forward has another there to be found, and
+    /// one that keeps them back one fewer.
+    fn join_in(&self, side: Side) -> usize {
+        const A_MAN_MORE: f64 = 4.0;
+        if side == Side::Defence {
+            return self.thinking;
+        }
+        let more = (self.attack.commits / A_MAN_MORE).trunc().clamp(-1.0, 2.0);
+        self.thinking.saturating_add_signed(more as isize)
+    }
+
     /// Picks, on each side, the players the play is near. They think; the others keep the shape.
     pub(crate) fn find_who_is_involved(&mut self) {
         if self.now < self.looks_again_at {
@@ -276,6 +300,7 @@ impl<R: Rng> Scene<'_, R> {
         self.follow_the_leaders();
         self.call_the_line();
         for side in [Side::Attack, Side::Defence] {
+            let thinking = self.join_in(side);
             let mut near: Vec<(usize, f64)> = self
                 .agents
                 .iter()
@@ -286,7 +311,7 @@ impl<R: Rng> Scene<'_, R> {
             near.sort_by(|a, b| a.1.total_cmp(&b.1));
             for (rank, (index, _)) in near.into_iter().enumerate() {
                 let close = self.agents[index].at.distance(self.ball.at) < 9.0;
-                let involved = rank < self.thinking || close;
+                let involved = rank < thinking || close;
                 let agent = &mut self.agents[index];
                 if involved && !agent.involved {
                     agent.thinks_at = self.now;
@@ -300,7 +325,7 @@ impl<R: Rng> Scene<'_, R> {
 impl<R: Rng> Scene<'_, R> {
     /// The attack's own goalkeeper is one more man to pass to while the ball is near him.
     fn is_the_goalkeeper_involved(&mut self) {
-        let near = self.from_the_back && self.ball.at.x < 40.0;
+        let near = self.builds_up && self.ball.at.x < 40.0;
         for agent in &mut self.agents {
             if agent.goalkeeper && agent.side == Side::Attack {
                 agent.involved = near;

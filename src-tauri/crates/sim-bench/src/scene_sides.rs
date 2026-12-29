@@ -3,8 +3,9 @@
 
 use domain::player::{Footedness, Position as Slot};
 use engine::{
-    BreakSpeed, CounterPressDuration, DefensiveLine, EventType, MatchEvent, PlayerData, PlayerRole,
-    PressingIntensity, Side, TacticsConfig, TacticsPitchWidth, Zone,
+    BreakSpeed, CounterPressDuration, DefensiveLine, DefensiveShape, EventType, MarkingStyle,
+    MatchEvent, PlayStyle, PlayerData, PlayerRole, PressingIntensity, Side, TacticsBuildUpStyle,
+    TacticsConfig, TacticsPitchWidth, Tempo, Zone,
 };
 use match_scene::model::{Attributes, Foot, Line, Player, Role, Tactics};
 
@@ -13,8 +14,6 @@ use match_scene::model::{Attributes, Foot, Line, Player, Role, Tactics};
 pub struct Attack {
     pub side: Side,
     pub minute: u8,
-    /// Whether the side had only just won the ball, with no pass of its own in between.
-    pub just_won: bool,
     /// Goals from a penalty, which are kept: a scene has none.
     pub penalty: bool,
     pub penalty_goals: u32,
@@ -23,15 +22,13 @@ pub struct Attack {
 /// Finds the attacks in a match's events as they come: unbroken runs of events in one side's final
 /// third or box.
 #[derive(Debug, Default)]
-pub struct AttackReader {
+struct AttackReader {
     /// The side whose attack the last event belonged to.
     open: Option<Side>,
-    /// The side that has passed the ball since it was last lost.
-    building: Option<Side>,
 }
 
 impl AttackReader {
-    pub fn read(&mut self, events: &[MatchEvent]) -> Vec<Attack> {
+    fn read(&mut self, events: &[MatchEvent]) -> Vec<Attack> {
         let mut found: Vec<Attack> = Vec::new();
         for event in events {
             // A pass out from the back, and one cut out there, happen in the other side's final third.
@@ -44,23 +41,11 @@ impl AttackReader {
                 found.push(Attack {
                     side,
                     minute: event.minute,
-                    just_won: self.building != Some(side),
                     penalty: false,
                     penalty_goals: 0,
                 });
             }
             self.open = side;
-            match event.event_type {
-                EventType::PassCompleted => self.building = Some(event.side),
-                // A stoppage or a kick-off lets everybody get back into place.
-                EventType::KickOff
-                | EventType::SecondHalfStart
-                | EventType::FreeKick
-                | EventType::GoalKick
-                | EventType::Corner => self.building = Some(event.side),
-                _ if side.is_some() => self.building = None,
-                _ => {}
-            }
             if let (Some(_), Some(attack)) = (side, found.last_mut()) {
                 attack.penalty |= event.event_type == EventType::PenaltyAwarded;
                 attack.penalty_goals += u32::from(event.event_type == EventType::PenaltyGoal);
@@ -153,15 +138,49 @@ pub fn wind(condition: f64) -> f64 {
     100.0 - 0.4 * (100.0 - condition)
 }
 
-/// How the scene plays a side's dials. It has none yet for the build-up, the tempo, the shape and
-/// the marking. How hard a side presses shows only in a scene that starts at the other's goal: near
-/// its own a second man on the ball is one fewer on somebody else.
-pub fn tactics(told: &TacticsConfig) -> Tactics {
+/// How the match stands for one side when an attack comes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Standing {
+    pub minute: u8,
+    /// Its goals less the other side's.
+    pub ahead_by: i64,
+}
+
+impl Standing {
+    /// Metres its men go further forward for the score and the clock, whatever they were told: all
+    /// of them for a goal at the end, and nobody with a lead to keep. My figures, not measured ones.
+    fn pushes_up(self) -> f64 {
+        let minute = f64::from(self.minute);
+        match self.ahead_by {
+            // One goal can be left for later, two cannot.
+            -1 => 8.0 * ((minute - 65.0) / 25.0).clamp(0.0, 1.0),
+            // Three down it is lost.
+            -2 => 6.0 * ((minute - 45.0) / 35.0).clamp(0.0, 1.0),
+            1 => -5.0 * ((minute - 70.0) / 20.0).clamp(0.0, 1.0),
+            _ => 0.0,
+        }
+    }
+}
+
+/// How a side plays its scenes: its style, its dials and what the score asks for.
+pub fn tactics(style: PlayStyle, told: &TacticsConfig, standing: Standing) -> Tactics {
     let press_from = match told.pressing_intensity {
         PressingIntensity::Passive => 42.0,
         PressingIntensity::Medium => 32.0,
         PressingIntensity::Aggressive => 12.0,
     };
+    let (commits, careful) = match style {
+        PlayStyle::Balanced | PlayStyle::HighPress => (0.0, 1.0),
+        PlayStyle::Attacking => (5.0, 0.9),
+        PlayStyle::Defensive => (-4.0, 1.1),
+        PlayStyle::Possession => (1.0, 1.2),
+        PlayStyle::Counter => (-2.0, 0.95),
+    };
+    let patient = match told.tempo {
+        Tempo::Patient => 1.2,
+        Tempo::Direct => 1.0,
+    };
+    let pushes_up = standing.pushes_up();
     Tactics {
         width: match told.width {
             TacticsPitchWidth::Narrow => 0.85,
@@ -171,31 +190,91 @@ pub fn tactics(told: &TacticsConfig) -> Tactics {
         // The ball is already at the final third in most scenes: how high a side likes to stand shows
         // less there than it does in midfield.
         line_height: match told.defensive_line {
-            DefensiveLine::VeryLow => -4.0,
-            DefensiveLine::Low => -2.0,
+            DefensiveLine::VeryLow => -2.0,
+            DefensiveLine::Low => -1.0,
             DefensiveLine::Medium => 0.0,
             DefensiveLine::High => 2.5,
         },
         pressers: 1,
         press_from,
+        commits: commits + pushes_up,
+        // Nobody keeps the ball for its own sake with a goal to find.
+        careful: careful * patient * (1.0 - 0.03 * pushes_up),
+        long_balls: match told.build_up_style {
+            TacticsBuildUpStyle::Short => 0.75,
+            TacticsBuildUpStyle::Mixed => 1.0,
+            TacticsBuildUpStyle::Long => 1.3,
+        },
+        spread: match told.defensive_shape {
+            DefensiveShape::Stretched => 1.12,
+            DefensiveShape::Normal => 1.0,
+            DefensiveShape::Compact => 0.88,
+        },
+        follows_his_man: match told.marking_style {
+            MarkingStyle::Zonal => 0.0,
+            MarkingStyle::Mixed => 0.4,
+            MarkingStyle::ManToMan => 0.8,
+        },
+        closes_down: match told.pressing_intensity {
+            PressingIntensity::Passive => -1.0,
+            PressingIntensity::Medium => 0.0,
+            PressingIntensity::Aggressive => 1.0,
+        },
     }
 }
 
-/// How often a side that has just won the ball breaks at once: by how fast it is told to, and by how
-/// long the other goes after it on losing it. The rest of the time the other side is back in its
-/// shape when the attack comes.
-pub fn breaks_at_once(told: &TacticsConfig, against: &TacticsConfig) -> f64 {
+/// How often a side that has just won the ball breaks at once: by its style and how fast it is told
+/// to, by how long the other goes after the ball on losing it, and by how many men that side has
+/// `committed` up the pitch. The rest of the time the other is back in its shape when the attack
+/// comes. The shares are assumptions, chosen for how the styles compare.
+pub fn breaks_at_once(
+    style: PlayStyle,
+    told: &TacticsConfig,
+    against: &TacticsConfig,
+    committed: f64,
+) -> f64 {
+    let looks_for_it = match style {
+        // It is what the whole side is set up for.
+        PlayStyle::Counter => 2.0,
+        PlayStyle::Balanced | PlayStyle::HighPress => 1.0,
+        PlayStyle::Attacking => 0.85,
+        // It wins the ball with everybody behind it.
+        PlayStyle::Defensive => 0.8,
+        PlayStyle::Possession => 0.4,
+    };
     let wants_to = match told.break_speed {
-        BreakSpeed::Slow => 0.1,
-        BreakSpeed::Medium => 0.2,
-        BreakSpeed::Fast => 0.35,
+        BreakSpeed::Slow => 0.03,
+        BreakSpeed::Medium => 0.06,
+        BreakSpeed::Fast => 0.1,
     };
     let gets_out = match against.counter_press_duration {
         CounterPressDuration::None => 1.0,
         CounterPressDuration::Short => 0.8,
         CounterPressDuration::Long => 0.65,
     };
-    wants_to * gets_out
+    let finds_room = (1.0 + 0.06 * committed).clamp(0.5, 1.7);
+    (looks_for_it * wants_to * gets_out * finds_room).min(0.9)
+}
+
+/// How full the ground is when nobody has said: the middle of what the game's gates draw.
+pub const ORDINARY_CROWD: f64 = 0.76;
+
+/// What playing at home adds to a side's heads and hearts, and takes from the visitors', as a share
+/// of their ratings. Not all of it is the crowd: it is about half as large in an empty ground. A
+/// full one, `crowd` 1.0, gives most.
+pub fn at_home(attributes: &mut Attributes, home: bool, crowd: f64) {
+    let lift = 0.02 + 0.023 * crowd.clamp(0.0, 1.0);
+    let by = if home { 1.0 + lift } else { 1.0 - lift };
+    for rating in [
+        &mut attributes.composure,
+        &mut attributes.decisions,
+        &mut attributes.teamwork,
+        &mut attributes.positioning,
+        &mut attributes.aggression,
+        &mut attributes.stamina,
+    ] {
+        *rating *= by;
+    }
 }
 
 /// How often a settled attack finds him on the ball as it reaches the final third, against the
@@ -327,21 +406,6 @@ mod tests {
         );
     }
 
-    /// Given a side that passes in midfield and attacks, and one that attacks as soon as it has the
-    /// ball,
-    /// When the attacks are read off the events,
-    /// Then only the second comes with the ball just won.
-    #[test]
-    fn an_attack_with_no_pass_before_it_comes_with_the_ball_just_won() {
-        let found = attacks(&[
-            event(EventType::PassCompleted, Side::Home, Zone::Midfield),
-            event(EventType::DribbleTackled, Side::Home, Zone::AwayDefense),
-            event(EventType::Dribble, Side::Away, Zone::HomeDefense),
-        ]);
-        let just_won: Vec<bool> = found.iter().map(|attack| attack.just_won).collect();
-        assert_eq!(just_won, [false, true]);
-    }
-
     /// Given a 4-2-3-1 and a 3-5-2,
     /// When their slots are given places,
     /// Then nobody shares one, and the left-back is on the left.
@@ -377,11 +441,14 @@ mod tests {
             counter_press_duration,
             ..TacticsConfig::default()
         };
+        let often = |his: &TacticsConfig, theirs: &TacticsConfig| {
+            breaks_at_once(PlayStyle::Balanced, his, theirs, 0.0)
+        };
         let quiet = told(BreakSpeed::Slow, CounterPressDuration::None);
         let chasing = told(BreakSpeed::Slow, CounterPressDuration::Long);
         let fast = told(BreakSpeed::Fast, CounterPressDuration::None);
-        assert!(breaks_at_once(&fast, &chasing) < breaks_at_once(&fast, &quiet));
-        assert!(breaks_at_once(&fast, &chasing) > breaks_at_once(&quiet, &quiet));
+        assert!(often(&fast, &chasing) < often(&fast, &quiet));
+        assert!(often(&fast, &chasing) > often(&quiet, &quiet));
     }
 
     /// Given a player who comes into the match tired,
@@ -390,5 +457,55 @@ mod tests {
     #[test]
     fn a_tired_player_gets_most_of_his_wind_back_between_attacks() {
         assert!(wind(60.0) > 60.0 && wind(60.0) < wind(100.0));
+    }
+
+    /// Given two sides with the same dials,
+    /// When one is told to play on the counter-attack,
+    /// Then it breaks at once clearly more often, and most often against a side that attacks.
+    #[test]
+    fn a_counter_attacking_side_breaks_more_often() {
+        let dials = TacticsConfig {
+            break_speed: BreakSpeed::Fast,
+            ..TacticsConfig::default()
+        };
+        let often = |style, committed| breaks_at_once(style, &dials, &dials, committed);
+        let level = Standing {
+            minute: 1,
+            ahead_by: 0,
+        };
+        let committed = |style| tactics(style, &dials, level).commits;
+        assert!(often(PlayStyle::Counter, 0.0) > 1.5 * often(PlayStyle::Attacking, 0.0));
+        assert!(
+            often(PlayStyle::Counter, committed(PlayStyle::Attacking))
+                > often(PlayStyle::Counter, committed(PlayStyle::Defensive))
+        );
+    }
+
+    /// Given a side a goal down and one a goal up,
+    /// When the match nears its end,
+    /// Then the first sends its men forward and the second keeps them back, and early on neither does.
+    #[test]
+    fn the_score_moves_a_side_up_or_back_late_on() {
+        let commits = |minute, ahead_by| {
+            let standing = Standing { minute, ahead_by };
+            tactics(PlayStyle::Balanced, &TacticsConfig::default(), standing).commits
+        };
+        assert!(commits(88, -1) > 5.0 && commits(88, 1) < -3.0);
+        assert_eq!((commits(20, -1), commits(20, 1)), (0.0, 0.0));
+        assert!(commits(80, -1) < commits(90, -1));
+    }
+
+    /// Given the same players,
+    /// When they play at home in front of nobody and of a full ground,
+    /// Then the home side gains from both, more from the second, and the visitors lose as much.
+    #[test]
+    fn a_full_ground_helps_the_home_side_more() {
+        let composure = |home, crowd| {
+            let mut attributes = Attributes::all(70.0);
+            at_home(&mut attributes, home, crowd);
+            attributes.composure - 70.0
+        };
+        assert!(composure(true, 1.0) > composure(true, 0.0) && composure(true, 0.0) > 0.0);
+        assert!((composure(true, 1.0) + composure(false, 1.0)).abs() < 1e-9);
     }
 }

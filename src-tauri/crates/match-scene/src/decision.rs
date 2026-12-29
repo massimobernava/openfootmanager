@@ -7,6 +7,7 @@ use crate::math::{chance, logistic, normal, Vec2};
 use crate::model::{Line, GOAL, PITCH_LENGTH, PITCH_WIDTH};
 use crate::movement::{top_speed, OPEN_ROAD};
 use crate::record::{Choice, Considered, OptionKind};
+use crate::shape::ENTRY;
 use crate::sim::{Agent, Outcome, Scene, Side};
 use crate::value::{freedom, kept_on_the_pitch, lane_open, pressure, shot_quality, threat};
 
@@ -225,7 +226,16 @@ impl<R: Rng> Scene<'_, R> {
     /// hands to the others.
     fn cost_of_losing_it(&self, at: Vec2) -> f64 {
         let theirs = Vec2::new(PITCH_LENGTH - at.x, at.y);
-        (COST_OF_LOSING_IT * self.stakes()).max(THEY_PUNISH_IT * threat(theirs))
+        // Short of the final third there is always somebody to give it back to, and nothing yet worth
+        // risking the ball for.
+        let nothing_on = if self.builds_up && self.ball.at.x < ENTRY {
+            3.0
+        } else {
+            1.0
+        };
+        self.attack.careful
+            * nothing_on
+            * (COST_OF_LOSING_IT * self.stakes()).max(THEY_PUNISH_IT * threat(theirs))
     }
 
     /// The share of the other side caught behind the ball, 0 to 1: how much there is to lose by
@@ -358,7 +368,7 @@ impl<R: Rng> Scene<'_, R> {
     fn add_long_kick(&self, index: usize, plays: &mut Vec<Play>) {
         const FROM_HIS_OWN_THIRD: f64 = 35.0;
         const FURTHEST: f64 = 62.0;
-        if !self.from_the_back || self.ball.at.x > FROM_HIS_OWN_THIRD {
+        if !self.builds_up || self.ball.at.x > FROM_HIS_OWN_THIRD {
             return;
         }
         let line = self.offside_line();
@@ -432,7 +442,7 @@ impl<R: Rng> Scene<'_, R> {
     fn judge(&mut self, index: usize, play: &Play) -> f64 {
         let pressure = self.felt_pressure(index);
         // Building from the back there is time to weigh it, and less between one option and the next.
-        let unhurried = if self.from_the_back { 0.5 } else { 1.0 };
+        let unhurried = if self.builds_up { 0.5 } else { 1.0 };
         let stakes = self.stakes() * unhurried;
         let weary = self.weariness(index);
         let agent = &self.agents[index];
@@ -447,10 +457,8 @@ impl<R: Rng> Scene<'_, R> {
             OptionKind::Dribble => role.dribble * (1.0 + 0.3 * selfish),
             OptionKind::Hold => 1.0,
             OptionKind::Cross => role.cross,
-            OptionKind::Pass
-            | OptionKind::ThroughBall
-            | OptionKind::LoftedPass
-            | OptionKind::LongKick => role.pass,
+            OptionKind::Pass | OptionKind::ThroughBall => role.pass,
+            OptionKind::LoftedPass | OptionKind::LongKick => role.pass * self.attack.long_balls,
         };
         // Without vision he takes a mate for free who is not, or misses that he is.
         let sees_it_clearly = match play.kind {
@@ -509,7 +517,7 @@ impl<R: Rng> Scene<'_, R> {
         judged: &[f64],
         chosen: usize,
     ) {
-        let time = self.now;
+        let time = self.now + self.shown_late;
         let Some(recording) = self.recording.as_deref_mut() else {
             return;
         };

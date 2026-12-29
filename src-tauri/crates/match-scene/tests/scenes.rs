@@ -4,7 +4,9 @@
 use match_scene::lab::{rate, run, with_attribute, Totals, Whose};
 use match_scene::model::{Attribute, Line, Player, Role, Tactics, GOAL};
 use match_scene::record::{MomentKind, OptionKind};
-use match_scene::squads::{counter, even_side, from_the_back, high_press, setup, won_at};
+use match_scene::squads::{
+    counter, even_side, from_the_back, high_press, in_midfield, setup, won_at,
+};
 use match_scene::{play, play_recorded, Outcome, Vec2};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
@@ -653,6 +655,75 @@ fn a_back_line_steps_up_together_when_the_ball_goes_back() {
     );
 }
 
+/// Given the ball won in midfield with everybody in place,
+/// When the attack is played out against one that opens in the final third,
+/// Then it is more passes and few of them end in a shot: they keep it until there is a way through.
+#[test]
+fn from_midfield_they_keep_the_ball_before_they_try_for_goal() {
+    let side = even_side(70.0);
+    let (mut passes, mut shots) = ([0, 0], [0, 0]);
+    for seed in 0..1_500 {
+        let index = seed as usize;
+        let scenes = [
+            in_midfield(&side, &side, won_at(index)),
+            setup(&side, &side, index),
+        ];
+        for (which, scene) in scenes.iter().enumerate() {
+            let stats = play(scene, &mut StdRng::seed_from_u64(seed)).stats;
+            passes[which] += stats.passes;
+            shots[which] += stats.shots;
+        }
+    }
+    assert!(
+        passes[0] > passes[1] && 2 * shots[0] < shots[1],
+        "{passes:?} {shots:?}"
+    );
+}
+
+/// Given the ball in midfield, with somebody always there to give it back to,
+/// When many attacks are played out,
+/// Then they pass it about five times before it ends: they do not risk it for little.
+#[test]
+fn in_midfield_they_do_not_risk_the_ball_for_little() {
+    let side = even_side(70.0);
+    let attacks = 1_500;
+    let passes: u32 = (0..attacks)
+        .map(|seed| {
+            let scene = in_midfield(&side, &side, won_at(seed as usize));
+            play(&scene, &mut StdRng::seed_from_u64(seed)).stats.passes
+        })
+        .sum();
+    let each = f64::from(passes) / attacks as f64;
+    assert!(each > 4.7, "{each:.2} passes");
+}
+
+/// Given shots the goalkeeper pushes back into play,
+/// When the scene is watched,
+/// Then its clock only ever goes forward: the rebound comes after the shot has reached him.
+#[test]
+fn a_recording_never_goes_back_in_time() {
+    let side = even_side(70.0);
+    let mut rebounds = 0;
+    for seed in 0..1_500 {
+        let scene = setup(&side, &side, seed as usize);
+        let (_, recording) = play_recorded(&scene, &mut StdRng::seed_from_u64(seed));
+        let spilled = |m: &match_scene::record::Moment| m.kind == MomentKind::Spilled;
+        rebounds += u32::from(recording.moments.iter().any(spilled));
+        assert!(
+            recording
+                .frames
+                .windows(2)
+                .all(|two| two[0].time <= two[1].time)
+                && recording
+                    .moments
+                    .windows(2)
+                    .all(|two| two[0].time <= two[1].time),
+            "seed {seed}"
+        );
+    }
+    assert!(rebounds > 10, "only {rebounds} rebounds");
+}
+
 /// Given many recorded attacks and counter-attacks,
 /// When the whistle goes for offside,
 /// Then the player was beyond the line when the ball was last played, wherever he is by now.
@@ -855,6 +926,68 @@ fn an_attacking_full_back_is_caught_up_the_pitch_by_a_counter_attack() {
     assert!(sent > kept + 4.0, "{sent} m against {kept}");
 }
 
+/// The share of the frames of many scenes in which `him` is nearer his own goal than both
+/// centre-backs of his side.
+fn behind_the_centre_backs(
+    scenes: &[match_scene::model::Setup],
+    him: &str,
+    attacking: bool,
+) -> f64 {
+    let (mut behind, mut frames) = (0.0, 0.0);
+    for (seed, scene) in (0u64..).zip(scenes) {
+        let (_, recording) = play_recorded(scene, &mut StdRng::seed_from_u64(seed));
+        let place = |name: &str| {
+            let is_he = |p: &match_scene::record::RecordedPlayer| {
+                p.name == name && (p.side == "attack") == attacking
+            };
+            recording.players.iter().position(is_he).unwrap()
+        };
+        let (him, left, right) = (place(him), place("LCB"), place("RCB"));
+        for frame in &recording.frames {
+            let up = |index: usize| {
+                let x = frame.players[index].x;
+                if attacking {
+                    x
+                } else {
+                    -x
+                }
+            };
+            behind += f64::from(u8::from(up(him) < up(left).min(up(right))));
+            frames += 1.0;
+        }
+    }
+    behind / frames
+}
+
+/// Given a midfielder who plays in front of the defence and is told to hold,
+/// When his side has the ball, in midfield and in the final third, and when it has not,
+/// Then he is hardly ever behind both his centre-backs: he shields them, he is not a third one.
+#[test]
+fn a_holding_midfielder_stays_in_front_of_his_centre_backs() {
+    let other = even_side(70.0);
+    let mut side = in_role(&["DM"], Role::HOLDER);
+    for player in side.iter_mut().filter(|player| player.name == "DM") {
+        player.ahead = -6.0;
+    }
+    let attacks: Vec<_> = (0..300)
+        .flat_map(|index| {
+            [
+                setup(&side, &other, index),
+                in_midfield(&side, &other, won_at(index)),
+            ]
+        })
+        .collect();
+    let defends: Vec<_> = (0..300).map(|index| setup(&other, &side, index)).collect();
+    let (with, without) = (
+        behind_the_centre_backs(&attacks, "DM", true),
+        behind_the_centre_backs(&defends, "DM", false),
+    );
+    assert!(
+        with < 0.08 && without < 0.2,
+        "{with:.2} with the ball, {without:.2} without"
+    );
+}
+
 /// Given a holding midfielder,
 /// When his side attacks,
 /// Then he stays behind the play where the same man with no role joins it.
@@ -916,4 +1049,178 @@ fn a_side_with_a_man_sent_off_can_be_played() {
             assert_eq!(recording.frames[0].players.len(), 21);
         }
     }
+}
+
+/// Many settled attacks, each side playing its own way.
+fn attacks_played(attack: Tactics, defence: Tactics) -> Vec<match_scene::model::Setup> {
+    let side = even_side(70.0);
+    (0..600)
+        .map(|index| match_scene::model::Setup {
+            attack,
+            defence,
+            ..setup(&side, &side, index)
+        })
+        .collect()
+}
+
+/// What `measure` finds in a frame, on average over the frames of many scenes. The attackers come
+/// first in a frame, ten of them, then their goalkeeper, then the ten defenders.
+fn average_in_frames(
+    scenes: &[match_scene::model::Setup],
+    measure: impl Fn(&match_scene::record::Frame) -> Option<f64>,
+) -> f64 {
+    let (mut sum, mut frames) = (0.0, 0.0);
+    for (seed, scene) in (0u64..).zip(scenes) {
+        let (_, recording) = play_recorded(scene, &mut StdRng::seed_from_u64(seed));
+        for value in recording.frames.iter().filter_map(&measure) {
+            sum += value;
+            frames += 1.0;
+        }
+    }
+    sum / frames
+}
+
+/// Given a side that sends its men forward and one that keeps them back,
+/// When each attacks, and when each loses the ball,
+/// Then the midfield of the first is further up both times: what it gains there it risks here.
+#[test]
+fn a_side_that_commits_men_is_caught_with_them_up_the_pitch() {
+    let side = even_side(70.0);
+    let midfielder = |commits: f64| {
+        let plays = Tactics {
+            commits,
+            ..Tactics::default()
+        };
+        let attacks = attacks_played(plays, Tactics::default());
+        let lost: Vec<_> = (0..300)
+            .map(|index| match_scene::model::Setup {
+                defence: plays,
+                ..counter(&side, &side, won_at(index))
+            })
+            .collect();
+        (
+            average_metres(&attacks, "DM", true),
+            GOAL.x - average_metres(&lost, "DM", false),
+        )
+    };
+    let (sent, kept) = (midfielder(6.0), midfielder(-5.0));
+    assert!(sent.0 > kept.0 + 5.0, "attacking {sent:?}, {kept:?}");
+    assert!(sent.1 > kept.1 + 2.0, "caught {sent:?}, {kept:?}");
+}
+
+/// Given a compact block and a stretched one,
+/// When they defend a settled attack,
+/// Then the first takes up less of the pitch's width.
+#[test]
+fn a_compact_side_defends_narrower() {
+    let width = |spread: f64| {
+        let block = Tactics {
+            spread,
+            ..Tactics::default()
+        };
+        average_in_frames(&attacks_played(Tactics::default(), block), |frame| {
+            let across = frame.players[11..21].iter().map(|at| at.y);
+            let (least, most) = (
+                across.clone().fold(f64::INFINITY, f64::min),
+                across.fold(0.0, f64::max),
+            );
+            Some(most - least)
+        })
+    };
+    let (compact, stretched) = (width(0.88), width(1.12));
+    assert!(
+        compact + 2.0 < stretched,
+        "{compact:.1} m, {stretched:.1} m"
+    );
+}
+
+/// Given a side that marks man to man and one that guards its areas,
+/// When they defend a settled attack,
+/// Then the first leaves the attackers without the ball less room.
+#[test]
+fn marking_man_to_man_leaves_the_attackers_less_room() {
+    let room = |follows_his_man: f64| {
+        let marks = Tactics {
+            follows_his_man,
+            ..Tactics::default()
+        };
+        average_in_frames(&attacks_played(Tactics::default(), marks), |frame| {
+            let forwards = &frame.players[0..6];
+            let nearest = |at: &Vec2| {
+                let away = frame.players[11..21]
+                    .iter()
+                    .map(|other| other.distance(*at));
+                away.fold(f64::INFINITY, f64::min)
+            };
+            Some(forwards.iter().map(nearest).sum::<f64>() / 6.0)
+        })
+    };
+    let (man, zone) = (room(0.8), room(0.0));
+    assert!(man + 0.15 < zone, "{man:.2} m, {zone:.2} m");
+}
+
+/// Given a side that closes the ball down and one that stands off,
+/// When the ball is still far from goal,
+/// Then the man who has it feels the first closer.
+#[test]
+fn a_side_that_closes_down_is_nearer_the_ball() {
+    let distance = |closes_down: f64| {
+        let presses = Tactics {
+            closes_down,
+            ..Tactics::default()
+        };
+        average_in_frames(&attacks_played(Tactics::default(), presses), |frame| {
+            let him = frame.players[frame.carrier?];
+            let mut away: Vec<f64> = frame.players[11..21]
+                .iter()
+                .map(|other| other.distance(him))
+                .collect();
+            away.sort_by(f64::total_cmp);
+            (him.distance(GOAL) > 40.0).then_some(away[0] + away[1])
+        })
+    };
+    let (on_him, off_him) = (distance(1.0), distance(-1.0));
+    assert!(on_him + 0.5 < off_him, "{on_him:.2} m, {off_him:.2} m");
+}
+
+/// Given a side told to play it long and one told to keep it short,
+/// When they attack,
+/// Then the first plays more balls over the top.
+#[test]
+fn a_side_told_to_play_long_does() {
+    let side = even_side(70.0);
+    let lofted = |long_balls: f64| {
+        let attack = Tactics {
+            long_balls,
+            ..Tactics::default()
+        };
+        let played = run(SCENES, 1, |scene| match_scene::model::Setup {
+            attack,
+            ..setup(&side, &side, scene as usize)
+        });
+        rate(played.sum.lofted, played.sum.passes)
+    };
+    let (long, short) = (lofted(1.3), lofted(0.75));
+    assert!(long > 1.3 * short, "{short:.3} -> {long:.3}");
+}
+
+/// Given a patient side and one that takes risks,
+/// When they attack,
+/// Then the first plays the surer pass.
+#[test]
+fn a_careful_side_plays_the_surer_pass() {
+    let side = even_side(70.0);
+    let surely = |careful: f64| {
+        let attack = Tactics {
+            careful,
+            ..Tactics::default()
+        };
+        let played = run(SCENES, 1, |scene| match_scene::model::Setup {
+            attack,
+            ..setup(&side, &side, scene as usize)
+        });
+        played.sum.passes_expected / f64::from(played.sum.passes)
+    };
+    let (patient, bold) = (surely(1.3), surely(0.8));
+    assert!(patient > bold + 0.02, "{bold:.3} -> {patient:.3}");
 }

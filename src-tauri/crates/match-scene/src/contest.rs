@@ -4,8 +4,9 @@ use rand::Rng;
 
 use crate::ball::Travel;
 use crate::math::{chance, closest_on_segment, logistic, normal, Vec2};
-use crate::model::GOAL;
+use crate::model::{GOAL, PITCH_LENGTH};
 use crate::record::MomentKind;
+use crate::shape::ENTRY;
 use crate::sim::{Outcome, Scene, Side, TICK};
 
 /// How near the ball a player has to be to play it.
@@ -31,12 +32,19 @@ impl<R: Rng> Scene<'_, R> {
             if defender.side != Side::Defence || defender.recovers_at > self.now || !in_reach {
                 continue;
             }
+            // Far from his goal he has no need to go in: he holds the man up until the others are there.
+            let bides_his_time = if self.ball.at.x < ENTRY {
+                0.5 * (1.0 + 0.3 * self.defence.closes_down)
+            } else {
+                1.0
+            };
             // How far the ball is from the carrier's feet: the moment to go in. A good defender
             // waits for it, an aggressive one goes anyway.
             let exposed = (self.ball.at.distance(self.agents[carrier].at) - 0.5).clamp(0.0, 1.0);
             let patience = (0.5 + 0.4 * defender.skills.defending).clamp(0.0, 1.0);
             let goes_in = (0.33 + 0.16 * defender.skills.aggression)
                 * (1.0 - patience + patience * 2.0 * exposed)
+                * bides_his_time
                 * self.reach_from_behind(index, carrier);
             if chance(self.rng, goes_in) {
                 if let Some(outcome) = self.tackle(index, carrier, exposed) {
@@ -75,7 +83,14 @@ impl<R: Rng> Scene<'_, R> {
             self.mark_moment(MomentKind::Tackled, defender);
             return Some(Outcome::Tackled);
         }
+        // In his own area he knows what it costs.
+        let careful = if self.agents[defender].at.x > PITCH_LENGTH - 16.5 {
+            0.4
+        } else {
+            1.0
+        };
         let late = 0.14
+            * careful
             * (1.0 + 0.7 * self.agents[defender].skills.aggression)
             * (1.0 - 0.4 * self.agents[defender].skills.tackling);
         if chance(self.rng, late) {

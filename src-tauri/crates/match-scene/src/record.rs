@@ -17,6 +17,20 @@ pub struct Recording {
     pub caption: Option<Caption>,
 }
 
+impl Recording {
+    /// Keeps one frame in `every` and the last: the viewer draws the way between two, and a whole
+    /// match stays small enough for a page.
+    pub fn thin_out(&mut self, every: usize) {
+        let last = self.frames.len().saturating_sub(1);
+        let mut index = 0;
+        self.frames.retain(|_| {
+            let kept = index % every.max(1) == 0 || index == last;
+            index += 1;
+            kept
+        });
+    }
+}
+
 /// A scene's place in a match.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Caption {
@@ -26,6 +40,11 @@ pub struct Caption {
     pub began: &'static str,
     /// The score after it.
     pub score: String,
+    /// Whether the home side attacks: the viewer keeps each club on its half and in its colour.
+    pub at_home: bool,
+    /// How much it is worth watching, 0 to 100, on its own and in the match as it stood.
+    pub rating: u8,
+    pub rating_in_match: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

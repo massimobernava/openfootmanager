@@ -6,10 +6,13 @@ mod examples;
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
+use match_scene::duel::{goals_at_level, Duel};
 use match_scene::lab::{rate, run, with_attribute, Totals, Whose};
-use match_scene::model::{Attribute, Tactics};
-use match_scene::squads::{counter, even_side, from_the_back, high_press, setup, won_at};
-use match_scene::Outcome;
+use match_scene::model::{Attribute, Setup, Tactics};
+use match_scene::squads::{
+    counter, even_side, from_the_back, high_press, in_midfield, setup, won_at,
+};
+use match_scene::{Outcome, Vec2};
 
 #[derive(Parser)]
 #[command(
@@ -38,6 +41,13 @@ enum Command {
         #[arg(short = 'n', long, default_value_t = 10_000)]
         scenes: u32,
     },
+    /// One moment of play on its own, his ratings against his opponent's
+    Duels,
+    /// Turn one tactical dial at a time and report what it buys and what it costs
+    Dials {
+        #[arg(short = 'n', long, default_value_t = 14_000)]
+        scenes: u32,
+    },
     /// Raise one attribute at a time from 70 to 88 and report what changes
     Attributes {
         #[arg(short = 'n', long, default_value_t = 10_000)]
@@ -56,6 +66,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             eprintln!("viewer: {}", out.display());
         }
         Command::Openings { scenes } => report_openings(scenes),
+        Command::Duels => report_duels(),
+        Command::Dials { scenes } => report_dials(scenes),
         Command::Attributes { scenes, only } => report_attributes(scenes, only.as_deref()),
     }
     Ok(())
@@ -161,6 +173,99 @@ fn report_attributes(scenes: u32, only: Option<&str>) {
     }
 }
 
+fn report_duels() {
+    const RATINGS: [f64; 6] = [1.0, 30.0, 50.0, 70.0, 85.0, 99.0];
+    for duel in Duel::ALL {
+        println!("\n{duel:?}: % won, his ratings down, his opponent's across");
+        println!("{:>6}{}", "", RATINGS.map(|r| format!("{r:>7}")).concat());
+        for his in RATINGS {
+            let row = RATINGS.map(|theirs| format!("{:>7.1}", 100.0 * duel.won(his, theirs)));
+            println!("{his:>6}{}", row.concat());
+        }
+    }
+    println!("\nGoals % of settled attacks with everybody on both sides alike");
+    for rating in [40.0, 50.0, 60.0, 70.0, 80.0, 90.0] {
+        println!("{rating:>6}{:>7.2}", 100.0 * goals_at_level(rating, 12_000));
+    }
+}
+
+/// Turns one dial of a side's tactics.
+type Turn = fn(&mut Tactics, f64);
+
+/// Each tactical dial turned either way.
+const TURNED: [(&str, Turn, f64); 15] = [
+    ("wide", |t, to| t.width = to, 1.12),
+    ("narrow", |t, to| t.width = to, 0.85),
+    ("commits men", |t, to| t.commits = to, 6.0),
+    ("keeps men back", |t, to| t.commits = to, -5.0),
+    ("careful", |t, to| t.careful = to, 1.3),
+    ("takes risks", |t, to| t.careful = to, 0.8),
+    ("long balls", |t, to| t.long_balls = to, 1.3),
+    ("short passes", |t, to| t.long_balls = to, 0.75),
+    ("high line", |t, to| t.line_height = to, 2.5),
+    ("low line", |t, to| t.line_height = to, -2.0),
+    ("compact", |t, to| t.spread = to, 0.88),
+    ("stretched", |t, to| t.spread = to, 1.12),
+    ("man to man", |t, to| t.follows_his_man = to, 0.8),
+    ("closes down", |t, to| t.closes_down = to, 1.0),
+    ("stands off", |t, to| t.closes_down = to, -1.0),
+];
+
+fn turned(turn: Turn, to: f64) -> Tactics {
+    let mut plays = Tactics::default();
+    turn(&mut plays, to);
+    plays
+}
+
+/// Each dial turned either way, in the four things a side does: attacking a settled defence and on the
+/// break, and defending both. Its own goals up and the other's down is a dial that costs nothing.
+fn report_dials(scenes: u32) {
+    let side = even_side(70.0);
+    let plain = Tactics::default();
+    println!("Goals % of attacks between two sides of 70s, {scenes} scenes each");
+    println!(
+        "  {:<16}{:>16}{:>16}{:>18}{:>18}",
+        "", "scores settled", "on the break", "concedes settled", "on the break"
+    );
+    let goals = |on_the_break: bool, attack: Tactics, defence: Tactics| {
+        let totals = run(scenes, 1, |scene| {
+            let scene = scene as usize;
+            let opens = if on_the_break {
+                counter(&side, &side, won_at(scene) + Vec2::new(12.0, 0.0))
+            } else {
+                setup(&side, &side, scene)
+            };
+            Setup {
+                attack,
+                defence,
+                ..opens
+            }
+        });
+        100.0 * totals.share(Outcome::Goal)
+    };
+    let plain_and_turned = [("as it comes", plain)]
+        .into_iter()
+        .chain(TURNED.map(|(name, turn, to)| (name, turned(turn, to))));
+    for (name, plays) in plain_and_turned {
+        println!(
+            "  {name:<16}{:>16.2}{:>16.2}{:>18.2}{:>18.2}",
+            goals(false, plays, plain),
+            goals(true, plays, plain),
+            goals(false, plain, plays),
+            goals(true, plain, plays),
+        );
+    }
+    let [wide, narrow] = [1.12, 0.85].map(|to| turned(|t, to| t.width = to, to));
+    let [compact, stretched] = [0.88, 1.12].map(|to| turned(|t, to| t.spread = to, to));
+    println!(
+        "  against a compact side: wide {:.2}, narrow {:.2}; a stretched one: wide {:.2}, narrow {:.2}",
+        goals(false, wide, compact),
+        goals(false, narrow, compact),
+        goals(false, wide, stretched),
+        goals(false, narrow, stretched),
+    );
+}
+
 fn report_openings(scenes: u32) {
     let side = even_side(70.0);
     println!("SETTLED");
@@ -169,6 +274,16 @@ fn report_openings(scenes: u32) {
     describe(&run(scenes, 1, |scene| {
         counter(&side, &side, won_at(scene as usize))
     }));
+    println!("\nFROM MIDFIELD, both sides in place");
+    let totals = run(scenes, 1, |scene| {
+        in_midfield(&side, &side, won_at(scene as usize) + Vec2::new(8.0, 0.0))
+    });
+    describe(&totals);
+    println!(
+        "  final third {:.1}%, box {:.1}%",
+        totals.each(f64::from(totals.sum.reached_final_third)) * 100.0,
+        totals.each(f64::from(totals.sum.reached_the_box)) * 100.0
+    );
     for (name, plays) in [
         ("waiting", Tactics::default()),
         ("pressing high", high_press()),

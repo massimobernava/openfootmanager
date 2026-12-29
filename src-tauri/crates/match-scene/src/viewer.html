@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Match scene prototype</title>
 <style>
-  :root { color-scheme: dark; --bg:#0f1720; --panel:#17222e; --line:#2b3a49; --fg:#e8eef4; --soft:#9fb0c0; --attack:#ffd23f; --defence:#6fb7ff; --keeper:#ff8fa3; --chosen:#7ee787; }
+  :root { color-scheme: dark; --bg:#0f1720; --panel:#17222e; --line:#2b3a49; --fg:#e8eef4; --soft:#9fb0c0; --attack:#ffd23f; --defence:#6fb7ff; --keeper:#ff8fa3; --home:#ffd23f; --away:#6fb7ff; --chosen:#7ee787; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui,sans-serif; }
   main { max-width:1560px; margin:auto; padding:16px; display:grid; gap:16px; grid-template-columns:minmax(0,1fr) 340px; }
@@ -28,22 +28,28 @@
   .num { font-variant-numeric:tabular-nums; white-space:nowrap; }
   #log button { all:unset; cursor:pointer; flex:1; }
   #log button:focus-visible { outline:2px solid var(--attack); }
+  #clubs { display:flex; justify-content:space-between; font-weight:600; max-width:calc((100vh - 262px) * 1.557); }
+  #clubs[hidden], #watching[hidden], #onwards[hidden] { display:none; }
+  .home { color:var(--home); } .away { color:var(--away); } #score { color:var(--fg); }
   @media (max-width:900px) { main { grid-template-columns:minmax(0,1fr); } }
 </style>
 <main>
   <header>
     <h1 data-t="title"></h1>
     <div id="examples" role="group"></div>
+    <label id="watching"><span data-t="watch"></span> <select id="level"></select></label>
     <label><span data-t="scene"></span> <select id="scene"></select></label>
   </header>
   <div>
     <p id="about"></p>
+    <p id="clubs"><span class="home"></span><span id="score" class="num"></span><span class="away"></span></p>
     <canvas id="pitch" width="1280" height="822" role="img"></canvas>
     <div class="controls">
       <button id="play" type="button"></button>
       <input id="time" type="range" min="0" step="0.01">
       <span id="clock" class="num"></span>
-      <label><span data-t="speed"></span> <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option></select></label>
+      <label><span data-t="speed"></span> <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+      <label id="onwards"><input id="next" type="checkbox"> <span data-t="onwards"></span></label>
     </div>
   </div>
   <aside>
@@ -52,12 +58,14 @@
   </aside>
 </main>
 <script>
-const EXAMPLES = /*EXAMPLES*/[];
+const EXAMPLES = /*EXAMPLES*/[], LEVELS = /*LEVELS*/[];
 const TEXT = {
   en: { title:"Match scene prototype", scene:"Scene", speed:"Speed", play:"Play", pause:"Pause", moments:"What happened",
     legend:"Worth is the chance of a goal, in percent; below zero, losing the ball there helps the others more than it is worth. In italics, what he did not notice. Green is his choice. Faint players only keep their shape until the play reaches them. The bar is how much breath a player has; the ring marks the captain. The dashed line is the offside line; a red outline, with the ball on its way, marks who was beyond it when it was played.",
-    half:"Half of these scenes are as they come; the other half were picked because they end in a shot.", firstHalf:"First half", secondHalf:"Second half", counterAttack:"counter-attack", settledAttack:"attack",
-    firstHalfAbout:"Yellow attacks, blue defends.", secondHalfAbout:"Yellow attacks, blue defends.", firstHalfHalf:"", secondHalfHalf:"",
+    half:"Half of these scenes are as they come; the other half were picked because they end in a shot.", firstHalf:"First half", secondHalf:"Second half", counterAttack:"counter-attack", ballWon:"ball won", ballKept:"second ball", kickOff:"kick-off", goalKick:"goal kick", fromTheKeeper:"from the goalkeeper", corner:"corner", freeKick:"free kick", throwIn:"throw-in",
+    watch:"Show", onwards:"play them one after another", rating:"rating", level:{Goals:"Goals only",BigChances:"Big chances",Chances:"Chances",Promising:"Dangerous attacks",Everything:"Everything"}, noScene:"nothing at this level",
+    firstHalfAbout:"Each side keeps its colour and its half: circles attack to the right, squares to the left.", secondHalfAbout:"Each side keeps its colour and its half: circles attack to the right, squares to the left.",
+    firstHalfHalf:"", secondHalfHalf:"",
     trapHalf:"Half of these scenes are as they come; the other half were picked because they end in offside.",
     counter:"Counter-attack", counterAbout:"The ball has just been won in the attack's own half and the other side is out of shape.",
     back:"From the back", backAbout:"The goalkeeper starts with the ball and the side spreads out to bring it up. The others wait for it in their own shape.",
@@ -76,8 +84,10 @@ const TEXT = {
     o:{Goal:"Goal",Saved:"Saved",OffTarget:"Off target",Tackled:"Tackled",Intercepted:"Intercepted",Cleared:"Cleared",Corner:"Corner",Offside:"Offside",Foul:"Foul",OutOfPlay:"Out of play",Recycled:"Turned back"} },
   it: { title:"Prototipo delle scene di gioco", scene:"Scena", speed:"Velocità", play:"Avvia", pause:"Pausa", moments:"Che cosa è successo",
     legend:"Il valore è la probabilità di arrivare al gol, in percentuale; sotto zero, il rischio di perderla lì supera il vantaggio. In corsivo ciò che non ha notato. In verde la sua scelta. I giocatori sfumati tengono solo la posizione, finché il gioco non arriva da loro. La barretta è il fiato rimasto, l'anello indica il capitano. La riga tratteggiata è la linea del fuorigioco; il bordo rosso, con la palla in viaggio, segna chi era oltre la linea quando è partita.",
-    half:"Metà di queste scene sono prese a caso; l'altra metà è scelta perché finisce con un tiro.", firstHalf:"Primo tempo", secondHalf:"Secondo tempo", counterAttack:"contropiede", settledAttack:"attacco",
-    firstHalfAbout:"In giallo chi attacca, in blu chi difende.", secondHalfAbout:"In giallo chi attacca, in blu chi difende.", firstHalfHalf:"", secondHalfHalf:"",
+    half:"Metà di queste scene sono prese a caso; l'altra metà è scelta perché finisce con un tiro.", firstHalf:"Primo tempo", secondHalf:"Secondo tempo", counterAttack:"contropiede", ballWon:"palla recuperata", ballKept:"seconda palla", kickOff:"calcio d'inizio", goalKick:"rinvio dal fondo", fromTheKeeper:"riparte il portiere", corner:"angolo", freeKick:"punizione", throwIn:"rimessa",
+    watch:"Mostra", onwards:"una dopo l'altra", rating:"voto", level:{Goals:"Solo i gol",BigChances:"Grandi occasioni",Chances:"Occasioni",Promising:"Azioni pericolose",Everything:"Tutto"}, noScene:"nessuna azione a questo livello",
+    firstHalfAbout:"Ogni squadra ha sempre lo stesso colore e lo stesso lato: i cerchi attaccano a destra, i quadrati a sinistra.", secondHalfAbout:"Ogni squadra ha sempre lo stesso colore e lo stesso lato: i cerchi attaccano a destra, i quadrati a sinistra.",
+    firstHalfHalf:"", secondHalfHalf:"",
     trapHalf:"Metà di queste scene sono prese a caso; l'altra metà è scelta perché finisce in fuorigioco.",
     counter:"Contropiede", counterAbout:"Palla appena recuperata nella propria metà campo, avversari sbilanciati.",
     back:"Costruzione dal basso", backAbout:"Parte il portiere con la palla e la squadra si allarga per portarla avanti. Gli avversari aspettano schierati.",
@@ -105,7 +115,16 @@ const canvas = $("pitch"), pen = canvas.getContext("2d");
 canvas.setAttribute("aria-label", T.pitch);
 // The whole pitch, the attack going right: y grows from the attack's left, the top of the page.
 const SCALE = canvas.width / 109;
-const at = (p) => [(p.x + 2) * SCALE, (p.y + 1) * SCALE];
+// In a match the visitors attack to the left, whoever has the ball.
+let turned = false;
+const at = (p) => turned ? [(107 - p.x) * SCALE, (69 - p.y) * SCALE] : [(p.x + 2) * SCALE, (p.y + 1) * SCALE];
+const angle = (a) => turned ? a + Math.PI : a;
+const COLOURS = { home: ["#ffd23f", "#ff9f1c"], away: ["#6fb7ff", "#c39bff"] };
+/** Which club a player is of, and whether he keeps goal. Out of a match the attack stands for the home side. */
+function club(index) {
+  const player = scene.players[index], attacks = player.side === "attack", first = !scene.caption || scene.caption.at_home;
+  return { club: attacks === first ? "home" : "away", keeper: player.side === "goalkeeper" || player.label === "GK" };
+}
 canvas.height = Math.round(70 * SCALE);
 let example = 0, scene = null, time = 0, playing = false, last = 0, shownChoice = null;
 
@@ -117,11 +136,21 @@ function choose(index) {
   [...$("examples").children].forEach((b, i) => b.setAttribute("aria-pressed", i === index));
   const shown = EXAMPLES[index];
   $("about").textContent = [shown.note, T[shown.title + "About"], T[shown.title + "Half"] ?? T.half].filter(Boolean).join(" ");
-  $("scene").replaceChildren(...EXAMPLES[index].scenes.map((s, i) => { const o = el("option", s.caption ? `${s.caption.minute}' ${s.caption.attacking} · ${T[s.caption.began]} · ${T.o[s.outcome]} (${s.caption.score})` : `${i + 1} · ${T.o[s.outcome]}`); o.value = i; return o; }));
-  open(0);
+  const match = Boolean(shown.clubs);
+  $("clubs").hidden = $("watching").hidden = $("onwards").hidden = !match;
+  if (match) [".home", ".away"].forEach((side, i) => { $("clubs").querySelector(side).textContent = i ? `■ ${shown.clubs[i]}` : `● ${shown.clubs[i]}`; });
+  list();
+}
+/** The scenes worth showing to somebody who wants this much, in the order they came. */
+function list() {
+  const scenes = EXAMPLES[example].scenes, least = EXAMPLES[example].clubs ? +$("level").value : 0;
+  const wanted = scenes.map((s, i) => [s, i]).filter(([s]) => (s.caption?.rating_in_match ?? 100) >= least);
+  const name = (s, i) => s.caption ? `${s.caption.minute}' ${s.caption.attacking} · ${T[s.caption.began]} · ${T.o[s.outcome]} (${s.caption.score}) · ${T.rating} ${s.caption.rating_in_match}` : `${i + 1} · ${T.o[s.outcome]}`;
+  $("scene").replaceChildren(...wanted.map(([s, i]) => { const o = el("option", name(s, i)); o.value = i; return o; }));
+  if (wanted.length) open(wanted[0][1]); else { const o = el("option", T.noScene); o.value = -1; $("scene").append(o); }
 }
 function open(index) {
-  scene = EXAMPLES[example].scenes[index]; time = 0; shownChoice = undefined;
+  scene = EXAMPLES[example].scenes[index]; time = 0; turned = scene.caption ? !scene.caption.at_home : false; $("score").textContent = scene.caption ? `${scene.caption.minute}' · ${scene.caption.score}` : ""; shownChoice = undefined;
   $("time").max = scene.frames.at(-1).time;
   $("log").replaceChildren(...scene.moments.map((m) => {
     const li = document.createElement("li"), b = el("button", `${scene.players[m.player].name} ${T.k[m.kind]}`);
@@ -138,9 +167,9 @@ function moment() {
   return { frame: a, ball: mix(a.ball, b.ball), players: a.players.map((p, n) => mix(p, b.players[n])) };
 }
 function rect(x1, x2, y1, y2) { const [l, t] = at({ x: x1, y: y1 }), [r, b] = at({ x: x2, y: y2 }); pen.strokeRect(l, t, r - l, b - t); }
-function arc(x, from, to, radius = 9.15) { const [cx, cy] = at({ x, y: 34 }); pen.beginPath(); pen.arc(cx, cy, radius * SCALE, from, to); pen.stroke(); }
+function arc(x, from, to, radius = 9.15) { const [cx, cy] = at({ x, y: 34 }); pen.beginPath(); pen.arc(cx, cy, radius * SCALE, angle(from), angle(to)); pen.stroke(); }
 function pitch() {
-  for (let x = -2, stripe = 0; x < 107; x += 7, stripe++) { pen.fillStyle = stripe % 2 ? "#1f6b41" : "#23754a"; pen.fillRect(at({ x, y: 0 })[0], 0, 7 * SCALE + 1, canvas.height); }
+  for (let x = 0, stripe = 0; x < 109; x += 7, stripe++) { pen.fillStyle = stripe % 2 ? "#1f6b41" : "#23754a"; pen.fillRect(x * SCALE, 0, 7 * SCALE + 1, canvas.height); }
   pen.strokeStyle = "rgba(255,255,255,.65)"; pen.lineWidth = 2;
   rect(0, 105, 0, 68); rect(88.5, 105, 13.84, 54.16); rect(99.5, 105, 24.84, 43.16); rect(105, 106.6, 30.34, 37.66);
   rect(0, 16.5, 13.84, 54.16); rect(0, 5.5, 24.84, 43.16); rect(-1.6, 0, 30.34, 37.66);
@@ -176,10 +205,10 @@ function draw() {
   const offside = now.frame.offside_line; line({ x: offside, y: 0 }, { x: offside, y: 68 }, "rgba(255,210,63,.8)", 2, [10, 8]);
   now.players.forEach((p, i) => {
     const side = scene.players[i].side, [x, y] = at(p);
-    pen.fillStyle = { attack: "#ffd23f", defence: "#6fb7ff", goalkeeper: "#ff8fa3" }[side];
+    const his = club(i); pen.fillStyle = COLOURS[his.club][his.keeper ? 1 : 0];
     // Fainter while he only keeps the shape.
     pen.globalAlpha = side === "goalkeeper" || now.frame.involved[i] ? 1 : 0.55;
-    pen.beginPath(); side === "attack" ? pen.arc(x, y, 14, 0, 7) : pen.rect(x - 12, y - 12, 24, 24); pen.fill();
+    pen.beginPath(); his.club === "home" ? pen.arc(x, y, 14, 0, 7) : pen.rect(x - 12, y - 12, 24, 24); pen.fill();
     pen.globalAlpha = 1;
     if (now.frame.offside.includes(i)) { pen.strokeStyle = "#ff3b3b"; pen.lineWidth = 5; pen.stroke(); }
     if (i === carrier) { pen.strokeStyle = "#fff"; pen.lineWidth = 4; pen.stroke(); }
@@ -216,12 +245,19 @@ function tick(stamp) {
   if (!playing) return;
   time += Math.min(0.1, (stamp - last) / 1000) * $("speed").value; last = stamp;
   const end = scene.frames.at(-1).time;
-  if (time >= end) { time = end; playing = false; }
+  if (time >= end) {
+    const next = $("scene").selectedIndex + 1;
+    if (EXAMPLES[example].clubs && $("next").checked && next < $("scene").options.length) { $("scene").selectedIndex = next; open(+$("scene").value); }
+    else { time = end; playing = false; }
+  }
   draw(); requestAnimationFrame(tick);
 }
 $("play").onclick = () => { playing = !playing; if (playing) { if (time >= scene.frames.at(-1).time) time = 0; last = performance.now(); requestAnimationFrame(tick); } draw(); };
 $("time").oninput = (e) => { playing = false; time = +e.target.value; draw(); };
-$("scene").onchange = (e) => open(+e.target.value);
+$("scene").onchange = (e) => { if (+e.target.value >= 0) open(+e.target.value); };
+$("level").append(...LEVELS.map(([name, least]) => { const o = el("option", T.level[name]); o.value = least; return o; }));
+$("level").value = LEVELS.find(([name]) => name === "Chances")[1];
+$("level").onchange = () => { playing = false; list(); };
 $("examples").append(...EXAMPLES.map((e, i) => { const b = el("button", T[e.title]); b.type = "button"; b.onclick = () => choose(i); return b; }));
 choose(0);
 </script>

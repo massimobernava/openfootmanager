@@ -86,6 +86,7 @@ fn add_stats(sum: &mut SceneStats, one: &SceneStats) {
         on_target,
         blocked,
         chance_quality,
+        best_chance,
         spilled,
         energy_used,
         reached_final_third,

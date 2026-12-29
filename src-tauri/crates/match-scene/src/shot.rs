@@ -33,10 +33,10 @@ impl<R: Rng> Scene<'_, R> {
         let skill = self.agents[index].skills.shooting;
         let towards = GOAL - self.ball.at;
         // With nobody on him he can pick his spot.
-        let time_to_aim = 0.78 + 0.32 * self.felt_pressure(index);
+        let time_to_aim = 0.66 + 0.46 * self.felt_pressure(index);
         let strike = Strike {
             speed: 23.0 + 7.0 * skill,
-            stray: 0.15 * (1.0 - 0.95 * skill) * time_to_aim * self.unsteadiness(index, towards),
+            stray: 0.215 * (-1.5 * skill).exp() * time_to_aim * self.unsteadiness(index, towards),
         };
         self.strike(index, strike)
     }
@@ -45,7 +45,7 @@ impl<R: Rng> Scene<'_, R> {
         let skills = &self.agents[index].skills;
         let strike = Strike {
             speed: 14.0 + 2.0 * skills.strength,
-            stray: 0.16 * (1.0 - 0.6 * skills.aerial - 0.3 * skills.shooting),
+            stray: 0.19 * (1.0 - 0.6 * skills.aerial - 0.3 * skills.shooting),
         };
         self.strike(index, strike)
     }
@@ -54,7 +54,9 @@ impl<R: Rng> Scene<'_, R> {
         let from = self.ball.at;
         self.note_who_is_offside(index);
         self.stats.shots += 1;
-        self.stats.chance_quality += shot_quality(from);
+        let quality = shot_quality(from);
+        self.stats.chance_quality += quality;
+        self.stats.best_chance = self.stats.best_chance.max(quality);
         self.mark_moment(MomentKind::Shot, index);
         let blockers: Vec<(usize, f64)> = self
             .shot_blockers(from)
@@ -116,7 +118,10 @@ impl<R: Rng> Scene<'_, R> {
         let seconds = from.distance(passes) / speed;
         let sees_it = 0.2 - 0.12 * agent.skills.reflexes;
         let dives = 5.0 + 0.7 * agent.skills.agility + 0.9 * agent.skills.reflexes;
-        let reach = 1.35 + (seconds - sees_it).max(0.0) * dives;
+        // Being in the right place and set for it counts for as much as the dive: it is what a good
+        // goalkeeper takes back from a good finisher, so that the same two do alike in any league.
+        let set_for_it = 0.8 * agent.skills.reflexes + 0.8 * agent.skills.positioning;
+        let reach = 1.35 + set_for_it + (seconds - sees_it).max(0.0) * dives;
         chance(self.rng, logistic((reach - away) * 2.6).min(0.96))
     }
 

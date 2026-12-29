@@ -11,6 +11,9 @@ pub struct Example {
     pub title: &'static str,
     /// What the texts cannot know, such as which match it is; shown before what it is about.
     pub note: String,
+    /// The two clubs of a match, the home side first. Each keeps its colour and its half of the pitch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clubs: Option<[String; 2]>,
     pub scenes: Vec<Recording>,
 }
 
@@ -18,7 +21,10 @@ pub struct Example {
 pub fn html(examples: &[Example]) -> Result<String, serde_json::Error> {
     let examples = serde_json::to_string(examples)?;
     // A name with `</script>` in it would close the page's own script.
-    Ok(include_str!("viewer.html").replace("/*EXAMPLES*/[]", &examples.replace("</", "<\\/")))
+    let levels = serde_json::to_string(&crate::highlight::levels())?;
+    Ok(include_str!("viewer.html")
+        .replace("/*LEVELS*/[]", &levels)
+        .replace("/*EXAMPLES*/[]", &examples.replace("</", "<\\/")))
 }
 
 #[cfg(test)]
@@ -33,6 +39,7 @@ mod tests {
         let example = |note: &str| Example {
             title: "counter",
             note: note.to_string(),
+            clubs: None,
             scenes: Vec::new(),
         };
         let ends = |page: String| page.matches("</script>").count();

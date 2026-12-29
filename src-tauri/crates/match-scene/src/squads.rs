@@ -74,6 +74,14 @@ pub fn counter(attack: &[Player], defence: &[Player], at: Vec2) -> Setup {
     }
 }
 
+/// One side with the ball in midfield at `at`, both in their shape.
+pub fn in_midfield(attack: &[Player], defence: &[Player], at: Vec2) -> Setup {
+    Setup {
+        opening: Opening::InMidfield { at },
+        ..setup(attack, defence, 0)
+    }
+}
+
 /// One side starting from its goalkeeper's feet, the other set up as `defence_plays`.
 pub fn from_the_back(attack: &[Player], defence: &[Player], defence_plays: Tactics) -> Setup {
     Setup {

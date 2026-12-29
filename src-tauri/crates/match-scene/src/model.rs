@@ -37,6 +37,11 @@ macro_rules! attributes {
                 match attribute { $(Attribute::$variant => self.$field),+ }
             }
 
+            /// The attributes on the scale of [`skill`], for a fresh player.
+            pub(crate) fn as_skills(self) -> Self {
+                self.scaled(1.0)
+            }
+
             /// The attributes as a player this tired brings them, each on the scale of [`skill`].
             fn scaled(self, factor: f64) -> Self {
                 Self { $($field: skill(self.$field * factor)),+ }
@@ -279,15 +284,39 @@ impl Player {
     }
 
     /// Metres ahead of his line's ordinary place with his side on the ball: his position and what
-    /// his role adds.
-    pub(crate) fn goes_forward(&self) -> f64 {
-        self.ahead + self.role.depth
+    /// his role adds, and what the whole side does.
+    pub(crate) fn goes_forward(&self, tactics: &Tactics) -> f64 {
+        // The forwards are up there anyway, and somebody stays with theirs.
+        let sent = match self.line {
+            Line::Goalkeeper | Line::Attack => 0.0,
+            Line::Midfield => 1.0,
+            Line::Defence if self.lane.abs() > 0.7 => 1.0,
+            Line::Defence => 0.4,
+        };
+        let forward = self.ahead + self.role.depth + sent * tactics.commits;
+        // However deep he is told to sit, a midfielder shields the centre-backs from in front.
+        if self.line == Line::Midfield {
+            forward.max(-5.0)
+        } else {
+            forward
+        }
     }
 
     /// The same without it. The side closes up, a role that holds him back keeps him in front of the
     /// defence, and one that sends him forward has no say.
-    pub(crate) fn stays_forward(&self) -> f64 {
-        0.6 * self.ahead + 0.4 * self.role.depth.min(0.0)
+    pub(crate) fn stays_forward(&self, tactics: &Tactics) -> f64 {
+        // Men sent forward are not all back when it is the other side's turn.
+        let late = if self.line == Line::Midfield {
+            0.35 * tactics.commits
+        } else {
+            0.0
+        };
+        let forward = 0.6 * self.ahead + 0.4 * self.role.depth.min(0.0) + late;
+        if self.line == Line::Midfield {
+            forward.max(-3.5)
+        } else {
+            forward
+        }
     }
 }
 
@@ -303,6 +332,21 @@ pub struct Tactics {
     /// How far from the other side's goal line the ball has to be before anybody goes to it, in
     /// metres: 0 presses their goalkeeper. It is read when they build from the back.
     pub press_from: f64,
+    /// Metres the men behind the forwards go further up with the ball. They are caught there when it
+    /// is lost.
+    pub commits: f64,
+    /// How much giving the ball away weighs with them: above 1.0 they keep it until something is on.
+    pub careful: f64,
+    /// How readily they play it long or over the top.
+    pub long_balls: f64,
+    /// How far apart they stand without the ball: below 1.0 they close the middle and leave the
+    /// flanks.
+    pub spread: f64,
+    /// From 0, everybody guards his own area, to 1, everybody follows his man wherever he goes.
+    pub follows_his_man: f64,
+    /// From -1, standing off the man on the ball, to 1, being on him at once and two of them where
+    /// there is little to lose by it.
+    pub closes_down: f64,
 }
 
 impl Default for Tactics {
@@ -312,6 +356,12 @@ impl Default for Tactics {
             line_height: 0.0,
             pressers: 1,
             press_from: 32.0,
+            commits: 0.0,
+            careful: 1.0,
+            long_balls: 1.0,
+            spread: 1.0,
+            follows_his_man: 0.0,
+            closes_down: 0.0,
         }
     }
 }
@@ -325,6 +375,9 @@ pub enum Opening {
     Turnover { at: Vec2 },
     /// The attack's goalkeeper has the ball at his feet in front of his goal, everybody in place.
     FromTheBack,
+    /// The attack has the ball at `at`, short of the final third, both sides in their shape: it still
+    /// has the midfield to get through.
+    InMidfield { at: Vec2 },
 }
 
 /// Two whole sides and how the scene begins.
@@ -338,7 +391,7 @@ pub struct Setup {
     pub goalkeeper: Player,
     pub opening: Opening,
     /// Index into `attackers` of the player on the ball in a settled attack. After a turnover it is
-    /// whoever is nearest to where it was won, and from the back the goalkeeper.
+    /// whoever is nearest to where it was won, in midfield too, and from the back the goalkeeper.
     pub carrier: usize,
     /// How many outfield players a side think for themselves at a time; the others keep the shape.
     pub thinking: usize,
