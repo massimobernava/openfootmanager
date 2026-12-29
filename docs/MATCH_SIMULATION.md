@@ -473,6 +473,9 @@ From `src-tauri/`:
   changes.
 - `cargo run --release -p match-scene -- dials` turns one tactical dial at a time and shows what it buys
   and what it costs.
+- `cargo run --release -p sim-bench -- --real-league SAVE` sets both engines against what each pairing
+  should give (`sim-bench/src/expected.rs`): goals to expect from how strong the two elevens are, measured
+  on real matches and on neither engine. It is what they are to be calibrated on, not a career's results.
 - `cargo run --release -p match-scene -- duels` plays one moment on its own (alone with the goalkeeper,
   taking a man on, in the air, a pass to a marked man, a penalty, a free kick, a corner) with only the
   ratings of the men in it changing, and

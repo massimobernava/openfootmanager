@@ -9,6 +9,7 @@ use domain::team::PlayStyle;
 use engine::Side;
 use ofm_core::ai_tactics::blueprint_for;
 
+use crate::expected;
 use crate::played_match::{
     describe, next_fixture, open_a_copy, play_fixture, Fixture, Starts, Totals,
 };
@@ -81,6 +82,31 @@ impl Table {
         self.goals[1] += f64::from(score[1]);
     }
 
+    /// Adds a match as it should go, its results in the shares they should come.
+    fn expect(&mut self, home: usize, away: usize, strength: [f64; 2]) {
+        let goals = expected::goals(strength);
+        let results = expected::results(goals);
+        let [won, drawn, lost] = results;
+        let sides = [
+            (home, 3.0 * won + drawn, goals[0], goals[1]),
+            (away, 3.0 * lost + drawn, goals[1], goals[0]),
+        ];
+        for (club, points, scored, conceded) in sides {
+            self.rows[club].merge(&Row {
+                played: 1.0,
+                points,
+                scored,
+                conceded,
+            });
+        }
+        for (count, chance) in self.home.iter_mut().zip(results) {
+            *count += chance;
+        }
+        for (sum, goals) in self.goals.iter_mut().zip(goals) {
+            *sum += goals;
+        }
+    }
+
     fn describe(&self, name: &str) {
         let matches = self.home.iter().sum::<f64>().max(1.0);
         let [won, drawn, lost] = self.home.map(|count| 100.0 * count / matches);
@@ -92,6 +118,27 @@ impl Table {
             self.goals[1] / matches,
             spread(&points),
         );
+    }
+}
+
+/// How much an engine makes of the difference between two sides.
+#[derive(Debug, Clone, Copy, Default)]
+struct Slope {
+    squares: f64,
+    products: f64,
+}
+
+impl Slope {
+    /// `better` is how much stronger the home side is, `ahead` by how many goals it won.
+    fn add(&mut self, better: f64, ahead: f64) {
+        self.squares += better * better;
+        self.products += better * ahead;
+    }
+
+    /// Goals of difference for a point of strength. Every pairing is met on both grounds, so what
+    /// playing at home is worth cancels out.
+    fn goals_a_point(&self) -> f64 {
+        self.products / self.squares.max(f64::EPSILON)
     }
 }
 
@@ -222,6 +269,9 @@ pub fn run(save: &Path, seasons: u32, seed: u64) -> Result<(), String> {
     let Season {
         scenes,
         zone,
+        expected,
+        strength,
+        slopes,
         counters,
         both,
         starts,
@@ -232,31 +282,49 @@ pub fn run(save: &Path, seasons: u32, seed: u64) -> Result<(), String> {
         clubs.len(),
         meetings.len()
     );
+    expected.describe("should be");
     scenes.describe("scenes");
     zone.describe("zone engine");
     career.describe("the career");
+    let [should, by_scenes, by_zone] = slopes.map(|slope| slope.goals_a_point());
+    println!(
+        "  goals of difference for a point of strength: {should:.2} as it should be, \
+         {by_scenes:.2} scenes, {by_zone:.2} zone engine"
+    );
     describe(&both);
     starts.describe(both[0].matches);
     println!(
-        "\n  {:<20}{:>8}{:>8}{:>8}{:>18}{:>12}",
-        "points a match", "career", "scenes", "zone", "scenes, goals", "counters"
+        "\n  {:<16}{:>9}{:>8}{:>8}{:>8}{:>15}{:>15}{:>15}{:>10}",
+        "points a match",
+        "strength",
+        "should",
+        "scenes",
+        "zone",
+        "should, goals",
+        "scenes, goals",
+        "zone, goals",
+        "counters"
     );
     let mut order: Vec<usize> = (0..clubs.len()).collect();
     order.sort_by(|a, b| {
-        let points = |club: usize| career.rows[club].points_a_match();
+        let points = |club: usize| expected.rows[club].points_a_match();
         points(*b).total_cmp(&points(*a))
     });
     for club in order {
-        let row = &scenes.rows[club];
+        let rows = [&expected, &scenes, &zone].map(|table| &table.rows[club]);
+        let points = rows.map(|row| format!("{:>8.2}", row.points_a_match()));
+        let goals = rows.map(|row| {
+            let (scored, conceded) = (row.a_match(row.scored), row.a_match(row.conceded));
+            format!("{scored:>8.2} - {conceded:.2}")
+        });
+        let played = rows[1].played.max(1.0);
         println!(
-            "  {:<20}{:>8.2}{:>8.2}{:>8.2}{:>11.2} - {:.2}{:>12.1}",
+            "  {:<16}{:>9.1}{}{}{:>10.1}",
             clubs[club].1,
-            career.rows[club].points_a_match(),
-            row.points_a_match(),
-            zone.rows[club].points_a_match(),
-            row.a_match(row.scored),
-            row.a_match(row.conceded),
-            counters[club] / row.played.max(1.0),
+            strength[club] / played,
+            points.concat(),
+            goals.concat(),
+            counters[club] / played,
         );
     }
     Ok(())
@@ -277,6 +345,12 @@ fn clubs(fixture: &Fixture) -> Result<Vec<(String, String)>, String> {
 struct Season {
     scenes: Table,
     zone: Table,
+    /// The same matches as they should go, by the elevens that played them.
+    expected: Table,
+    /// Each club's strength, added up over its matches.
+    strength: Vec<f64>,
+    /// As it should be, for the scenes and for the zone engine.
+    slopes: [Slope; 3],
     /// Each club's counter-attacks.
     counters: Vec<f64>,
     /// What the home sides did, and the visitors.
@@ -298,20 +372,31 @@ fn play_seasons(
         let both = [Side::Home, Side::Away].map(|side| played.totals(side));
         let mut starts = Starts::default();
         starts.count(&played);
-        Ok::<_, String>((meeting, both, played.zone, starts))
+        Ok::<_, String>((meeting, both, played.zone, played.strength, starts))
     });
     let (mut scenes, mut zone) = (Table::of(clubs), Table::of(clubs));
+    let mut expected = Table::of(clubs);
+    let mut strength = vec![0.0; clubs];
+    let mut slopes = [Slope::default(); 3];
     let mut counters = vec![0.0; clubs];
     let mut sum = [Totals::default(); 2];
     let mut starts = Starts::default();
     for one in played {
-        let (meeting, both, by_zone, how) = one?;
+        let (meeting, both, by_zone, strengths, how) = one?;
         starts.add(&how);
-        scenes.add(
-            meeting.home,
-            meeting.away,
-            both.map(|side| side.goals as u32),
-        );
+        let by_scenes = both.map(|side| side.goals as u32);
+        scenes.add(meeting.home, meeting.away, by_scenes);
+        expected.expect(meeting.home, meeting.away, strengths);
+        strength[meeting.home] += strengths[0];
+        strength[meeting.away] += strengths[1];
+        let scores = [
+            expected::goals(strengths),
+            by_scenes.map(f64::from),
+            by_zone.map(f64::from),
+        ];
+        for (slope, [home, away]) in slopes.iter_mut().zip(scores) {
+            slope.add(strengths[0] - strengths[1], home - away);
+        }
         zone.add(meeting.home, meeting.away, by_zone);
         counters[meeting.home] += both[0].counters;
         counters[meeting.away] += both[1].counters;
@@ -322,6 +407,9 @@ fn play_seasons(
     Ok(Season {
         scenes,
         zone,
+        expected,
+        strength,
+        slopes,
         counters,
         both: sum,
         starts,
@@ -349,5 +437,33 @@ mod tests {
         assert_eq!(table.rows, [row(1.0, 3.0, 5.0), row(4.0, 5.0, 3.0)]);
         assert_eq!(table.home, [0.0, 1.0, 1.0]);
         assert_eq!(table.goals, [3.0, 5.0]);
+    }
+
+    /// Given a stronger club at home to a weaker one,
+    /// When the match goes into the table as it should go,
+    /// Then the points and goals are shares of a result, and the stronger club has more of them.
+    #[test]
+    fn a_match_is_expected_in_shares() {
+        let mut table = Table::of(2);
+        table.expect(0, 1, [76.0, 71.0]);
+        let [strong, weak] = [table.rows[0], table.rows[1]];
+        assert!(strong.points > 1.5 * weak.points && strong.points < 3.0);
+        assert_eq!(
+            (strong.scored, strong.conceded),
+            (weak.conceded, weak.scored)
+        );
+        assert!((table.home.iter().sum::<f64>() - 1.0).abs() < 1e-5);
+    }
+
+    /// Given an engine that gives half a goal for each point of strength, and a goal for the ground,
+    /// When every pairing is met on both grounds,
+    /// Then what is measured is the half goal alone.
+    #[test]
+    fn the_ground_does_not_count_as_strength() {
+        let mut slope = Slope::default();
+        for better in [4.0, -4.0, 1.0, -1.0] {
+            slope.add(better, 0.5 * better + 1.0);
+        }
+        assert!((slope.goals_a_point() - 0.5).abs() < 1e-9);
     }
 }

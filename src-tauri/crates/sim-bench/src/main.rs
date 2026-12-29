@@ -1,5 +1,6 @@
 mod ai_path;
 mod builder;
+mod expected;
 mod html;
 mod played_match;
 mod real_league;

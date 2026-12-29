@@ -29,6 +29,7 @@ use ofm_core::seed::rng_from_u64;
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 
+use crate::expected::strength;
 use crate::scene_sides::{
     at_home, attributes, breaks_at_once, brings_it_up, foot, places, role, tactics, wind, Standing,
     ORDINARY_CROWD,
@@ -108,6 +109,8 @@ pub(crate) struct Match {
     pub names: [String; 2],
     pub scenes: Vec<Played>,
     pub zone: [u32; 2],
+    /// How strong each eleven was at kick-off.
+    pub strength: [f64; 2],
 }
 
 /// What a side did in a match, or in many.
@@ -658,6 +661,7 @@ pub(crate) fn play_fixture(fixture: &Fixture, index: usize, seed: u64) -> Result
         names,
         scenes: Vec::new(),
         zone: [0, 0],
+        strength: [Side::Home, Side::Away].map(|side| strength(session.match_state.team(side))),
     };
     let mut chain = Chain {
         feet: &fixture.feet,
