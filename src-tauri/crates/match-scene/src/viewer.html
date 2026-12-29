@@ -43,7 +43,7 @@
       <button id="play" type="button"></button>
       <input id="time" type="range" min="0" step="0.01">
       <span id="clock" class="num"></span>
-      <label><span data-t="speed"></span> <select id="speed"><option value="0.25">0.25×</option><option value="0.5" selected>0.5×</option><option value="1">1×</option></select></label>
+      <label><span data-t="speed"></span> <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option></select></label>
     </div>
   </div>
   <aside>
@@ -55,24 +55,34 @@
 const EXAMPLES = /*EXAMPLES*/[];
 const TEXT = {
   en: { title:"Match scene prototype", scene:"Scene", speed:"Speed", play:"Play", pause:"Pause", moments:"What happened",
-    legend:"Worth is the chance of a goal, in percent. In italics, what he did not notice. Green is his choice. Faint players only keep their shape until the play reaches them.",
-    fast:"Fast winger", fastAbout:"RW: pace 88, vision 50, told to stay wide.",
-    reader:"Reading winger", readerAbout:"RW: pace 62, vision 90, passing 86, decisions 84, told to play inside and pass.",
-    dribbler:"Dribbling winger", dribblerAbout:"RW: agility 90, dribbling 90, teamwork 45, told to cut in.",
-    counter:"Counter-attack", counterAbout:"The ball has just been won in the attack's own half and the other side is out of shape. Six of these twelve were picked because they end in a shot: on average one in ten does.",
-    nobody:"Ball loose", decided:"His choice at", missed:"not seen", noTraits:"70 in everything", pitch:"Pitch from above, attack going right",
-    Shoot:"Shoot", Pass:"Pass to", ThroughBall:"Ball ahead of", Cross:"Cross to", Dribble:"Carry it", Hold:"Shield it",
-    k:{Pass:"passes",ThroughBall:"plays it into space",Cross:"crosses",Received:"controls it",Miscontrolled:"loses his touch",BeatHisMan:"rides the tackle",Tackled:"wins the tackle",Intercepted:"cuts it out",Cleared:"clears",HeaderWon:"wins the header",Shot:"shoots",Blocked:"blocks",Saved:"saves",Spilled:"spills it",Goal:"scores",OffTarget:"misses the target",Offside:"is offside",Foul:"commits a foul"},
+    legend:"Worth is the chance of a goal, in percent. In italics, what he did not notice. Green is his choice. Faint players only keep their shape until the play reaches them. The bar is how much breath a player has; the ring marks the captain.",
+    half:"Half of these scenes are as they come; the other half were picked because they end in a shot.",
+    counter:"Counter-attack", counterAbout:"The ball has just been won in the attack's own half and the other side is out of shape.",
+    playmaker:"Playmaker", playmakerAbout:"LCM starts with the ball: passing 90, vision 91, shooting 80. Watch for the long ball and the ball into space.",
+    crosses:"Down the wings", crossesAbout:"Two wide wingers who cross well, and ST: aerial 90, strength 86.",
+    highLine:"High line", highLineAbout:"The defence stands eleven metres further up. ST: pace 92, looking to run in behind.",
+    press:"Pressing", pressAbout:"Two defenders go to the ball instead of one: less time for the man on it, more room elsewhere.",
+    mismatch:"Strong against weak", mismatchAbout:"A side rated about 82 attacks one rated about 60.",
+    tired:"Last minutes", tiredAbout:"The defence is worn out and short of breath; the attack is fresh.",
+    dribbler:"Dribbler", dribblerAbout:"RW: agility 90, dribbling 90, teamwork 45, told to cut in.",
+    nobody:"Ball loose", decided:"His choice at", missed:"not seen", noTraits:"nothing stands out", pitch:"Pitch from above, attack going right",
+    Shoot:"Shoot", Pass:"Pass to", ThroughBall:"Ball ahead of", LoftedPass:"Long ball to", Cross:"Cross to", Dribble:"Carry it", Hold:"Shield it",
+    k:{Pass:"passes",ThroughBall:"plays it into space",LoftedPass:"lifts it over the top",Cross:"crosses",Received:"controls it",Miscontrolled:"loses his touch",BeatHisMan:"rides the tackle",Tackled:"wins the tackle",Intercepted:"cuts it out",Cleared:"clears",HeaderWon:"wins the header",Shot:"shoots",Blocked:"blocks",Saved:"saves",Spilled:"spills it",Goal:"scores",OffTarget:"misses the target",Offside:"is offside",Foul:"commits a foul"},
     o:{Goal:"Goal",Saved:"Saved",OffTarget:"Off target",Tackled:"Tackled",Intercepted:"Intercepted",Cleared:"Cleared",Corner:"Corner",Offside:"Offside",Foul:"Foul",OutOfPlay:"Out of play",Recycled:"Turned back"} },
   it: { title:"Prototipo delle scene di gioco", scene:"Scena", speed:"Velocità", play:"Avvia", pause:"Pausa", moments:"Che cosa è successo",
-    legend:"Il valore è la probabilità di arrivare al gol, in percentuale. In corsivo ciò che non ha notato. In verde la sua scelta. I giocatori sfumati tengono solo la posizione, finché il gioco non arriva da loro.",
-    fast:"Ala veloce", fastAbout:"RW: velocità 88, visione 50, deve restare larga.",
-    reader:"Ala che legge il gioco", readerAbout:"RW: velocità 62, visione 90, passaggio 86, decisioni 84, deve accentrarsi e passare.",
-    dribbler:"Ala dribblatrice", dribblerAbout:"RW: agilità 90, dribbling 90, gioco di squadra 45, deve tagliare verso la porta.",
-    counter:"Contropiede", counterAbout:"Palla appena recuperata nella propria metà campo, avversari sbilanciati. Sei di queste dodici sono scelte perché finiscono con un tiro: in media ci arriva una su dieci.",
-    nobody:"Palla libera", decided:"La sua scelta a", missed:"non visto", noTraits:"70 in tutto", pitch:"Campo dall'alto, attacco verso destra",
-    Shoot:"Tiro", Pass:"Passaggio a", ThroughBall:"Palla in profondità per", Cross:"Cross per", Dribble:"Avanza palla al piede", Hold:"Protegge palla",
-    k:{Pass:"passa",ThroughBall:"serve nello spazio",Cross:"crossa",Received:"controlla",Miscontrolled:"sbaglia il controllo",BeatHisMan:"resiste al contrasto",Tackled:"vince il contrasto",Intercepted:"intercetta",Cleared:"allontana",HeaderWon:"vince il duello aereo",Shot:"tira",Blocked:"respinge il tiro",Saved:"para",Spilled:"non trattiene",Goal:"segna",OffTarget:"manca la porta",Offside:"è in fuorigioco",Foul:"commette fallo"},
+    legend:"Il valore è la probabilità di arrivare al gol, in percentuale. In corsivo ciò che non ha notato. In verde la sua scelta. I giocatori sfumati tengono solo la posizione, finché il gioco non arriva da loro. La barretta è il fiato rimasto, l'anello indica il capitano.",
+    half:"Metà di queste scene sono prese a caso; l'altra metà è scelta perché finisce con un tiro.",
+    counter:"Contropiede", counterAbout:"Palla appena recuperata nella propria metà campo, avversari sbilanciati.",
+    playmaker:"Regista", playmakerAbout:"Parte LCM con la palla: passaggio 90, visione 91, tiro 80. Guarda i lanci e le palle in profondità.",
+    crosses:"Gioco sulle fasce", crossesAbout:"Due ali larghe che crossano bene, e ST: gioco aereo 90, forza 86.",
+    highLine:"Difesa alta", highLineAbout:"La difesa sta undici metri più avanti. ST: velocità 92, cerca lo spazio alle spalle.",
+    press:"Pressing", pressAbout:"Due difensori vanno sulla palla invece di uno: meno tempo per chi ce l'ha, più spazio altrove.",
+    mismatch:"Forte contro debole", mismatchAbout:"Una squadra da circa 82 attacca una da circa 60.",
+    tired:"Ultimi minuti", tiredAbout:"La difesa è stanca e senza fiato, l'attacco è fresco.",
+    dribbler:"Dribblatore", dribblerAbout:"RW: agilità 90, dribbling 90, gioco di squadra 45, deve tagliare verso la porta.",
+    nobody:"Palla libera", decided:"La sua scelta a", missed:"non visto", noTraits:"nessuna qualità spicca", pitch:"Campo dall'alto, attacco verso destra",
+    Shoot:"Tiro", Pass:"Passaggio a", ThroughBall:"Palla in profondità per", LoftedPass:"Lancio per", Cross:"Cross per", Dribble:"Avanza palla al piede", Hold:"Protegge palla",
+    k:{Pass:"passa",ThroughBall:"serve nello spazio",LoftedPass:"lancia lungo",Cross:"crossa",Received:"controlla",Miscontrolled:"sbaglia il controllo",BeatHisMan:"resiste al contrasto",Tackled:"vince il contrasto",Intercepted:"intercetta",Cleared:"allontana",HeaderWon:"vince il duello aereo",Shot:"tira",Blocked:"respinge il tiro",Saved:"para",Spilled:"non trattiene",Goal:"segna",OffTarget:"manca la porta",Offside:"è in fuorigioco",Foul:"commette fallo"},
     o:{Goal:"Gol",Saved:"Parata",OffTarget:"Fuori",Tackled:"Contrasto perso",Intercepted:"Intercettato",Cleared:"Allontanata",Corner:"Angolo",Offside:"Fuorigioco",Foul:"Fallo",OutOfPlay:"Palla fuori",Recycled:"Azione rallentata"},
     a:{pace:"velocità",stamina:"resistenza",strength:"forza",agility:"agilità",passing:"passaggio",shooting:"tiro",tackling:"contrasto",dribbling:"dribbling",defending:"difesa",positioning:"posizionamento",vision:"visione",decisions:"decisioni",composure:"freddezza",aggression:"aggressività",teamwork:"gioco di squadra",leadership:"leadership",handling:"presa",reflexes:"riflessi",aerial:"gioco aereo"} },
 };
@@ -93,7 +103,7 @@ function el(tag, text, className) { const n = document.createElement(tag); n.tex
 function choose(index) {
   example = index;
   [...$("examples").children].forEach((b, i) => b.setAttribute("aria-pressed", i === index));
-  $("about").textContent = T[EXAMPLES[index].about];
+  $("about").textContent = `${T[EXAMPLES[index].title + "About"]} ${T.half}`;
   $("scene").replaceChildren(...EXAMPLES[index].scenes.map((s, i) => { const o = el("option", `${i + 1} · ${T.o[s.outcome]}`); o.value = i; return o; }));
   open(0);
 }
@@ -160,7 +170,13 @@ function draw() {
     if (i === carrier) { pen.strokeStyle = "#fff"; pen.lineWidth = 4; pen.stroke(); }
     pen.fillStyle = "#10202c"; pen.font = "bold 11px system-ui"; pen.textAlign = "center"; pen.fillText(scene.players[i].name, x, y + 4);
     const speed = now.frame.speeds[i] * 3.6;
-    if (speed > 12) { pen.fillStyle = "#fff"; pen.font = "13px system-ui"; pen.fillText(`${speed.toFixed(0)} km/h`, x, y + 28); }
+    if (scene.players[i].captain) { pen.strokeStyle = "#10202c"; pen.lineWidth = 2; pen.beginPath(); pen.arc(x, y, 18, 0, 7); pen.stroke(); }
+    if (now.frame.involved[i] && side !== "goalkeeper") {
+      const breath = now.frame.breath[i];
+      pen.fillStyle = "rgba(16,32,44,.7)"; pen.fillRect(x - 13, y + 15, 26, 4);
+      pen.fillStyle = breath > 0.6 ? "#7ee787" : breath > 0.35 ? "#ffd23f" : "#ff6b6b"; pen.fillRect(x - 13, y + 15, 26 * breath, 4);
+    }
+    if (speed > 12) { pen.fillStyle = "#fff"; pen.font = "13px system-ui"; pen.fillText(`${speed.toFixed(0)} km/h`, x, y + 32); }
   });
   const [bx, by] = at(now.ball); pen.fillStyle = "#fff"; pen.strokeStyle = "#10202c"; pen.lineWidth = 2; pen.beginPath(); pen.arc(bx, by, 7, 0, 7); pen.fill(); pen.stroke();
   $("time").value = time; $("clock").textContent = `${time.toFixed(1)}s`; $("play").textContent = playing ? T.pause : T.play;

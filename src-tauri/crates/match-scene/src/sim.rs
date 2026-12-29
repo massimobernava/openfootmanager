@@ -48,6 +48,9 @@ pub struct SceneStats {
     pub passes_received: u32,
     pub through_balls: u32,
     pub through_balls_received: u32,
+    /// Passes over the top, counted in `passes` as well.
+    pub lofted: u32,
+    pub lofted_received: u32,
     pub crosses: u32,
     pub headers_won: u32,
     pub aerial_duels: u32,
@@ -93,6 +96,9 @@ pub(crate) struct Agent {
     /// How hard he is running, 0 to 1.
     pub urgency: f64,
     pub energy: f64,
+    /// His wind, 0 to 1: a sprint takes it, a few seconds at a walk give some back.
+    pub breath: f64,
+    pub captain: bool,
     pub thinks_at: f64,
     /// Beaten or off balance until then.
     pub recovers_at: f64,
@@ -138,6 +144,9 @@ pub fn play_recorded(setup: &Setup, rng: &mut impl Rng) -> (SceneResult, Recordi
 fn recorded_players(setup: &Setup) -> Vec<RecordedPlayer> {
     let recorded = |player: &Player, side| {
         let mut strengths: Vec<(&'static str, u8)> = crate::lab::ratings(&player.attributes);
+        // An outfield player's hands are nobody's business.
+        let in_goal = player.line == Line::Goalkeeper;
+        strengths.retain(|(name, _)| in_goal || !matches!(*name, "handling" | "reflexes"));
         strengths.sort_by_key(|(_, rating)| std::cmp::Reverse(rating.abs_diff(70)));
         strengths.retain(|(_, rating)| rating.abs_diff(70) >= 8);
         strengths.truncate(5);
@@ -145,6 +154,7 @@ fn recorded_players(setup: &Setup) -> Vec<RecordedPlayer> {
             name: player.name.clone(),
             side,
             role: player.role.name,
+            captain: player.captain,
             strengths,
         }
     };
@@ -184,6 +194,8 @@ impl Agent {
             target: at,
             urgency: 0.5,
             energy: 0.5 + 0.5 * player.condition / 100.0,
+            breath: (player.breath / 100.0).clamp(0.0, 1.0),
+            captain: player.captain,
             thinks_at,
             recovers_at: 0.0,
             shielding: false,
@@ -367,14 +379,38 @@ impl<'a, R: Rng> Scene<'a, R> {
         second.max(self.ball.at.x).max(PITCH_LENGTH / 2.0)
     }
 
-    /// The best leader's hold on the team-mates around him, 0 for an ordinary one.
+    /// How well led a player is, 0 for ordinarily: by whoever near him leads best, most of all in his
+    /// own line, and by the captain, wherever on the pitch he is.
     pub(crate) fn leadership_around(&self, index: usize) -> f64 {
+        const WITHIN_EARSHOT: f64 = 20.0;
+        const OF_ANOTHER_LINE: f64 = 0.15;
         let me = &self.agents[index];
-        self.agents
-            .iter()
-            .filter(|a| a.side == me.side && a.at.distance(me.at) < 20.0)
-            .map(|a| a.skills.leadership)
-            .fold(-0.85, f64::max)
+        let mates = self.agents.iter().filter(|a| a.side == me.side);
+        let mut near = -0.85f64;
+        let mut captain = 0.0;
+        for mate in mates {
+            if mate.captain {
+                captain = mate.skills.leadership;
+            }
+            if mate.at.distance(me.at) < WITHIN_EARSHOT {
+                let further = if mate.line == me.line {
+                    0.0
+                } else {
+                    OF_ANOTHER_LINE
+                };
+                near = near.max(mate.skills.leadership - further);
+            }
+        }
+        1.0 * near + 0.6 * captain
+    }
+
+    /// How much a player's head has gone with his legs, 0 to 1: short of breath after a run or two,
+    /// and worn down by the match. He sees less, judges worse and kicks less cleanly. Being well led
+    /// keeps him at it.
+    pub(crate) fn weariness(&self, index: usize) -> f64 {
+        let agent = &self.agents[index];
+        let spent = 0.65 * (1.0 - agent.breath) + 0.6 * (1.0 - agent.energy);
+        (spent * (1.0 - 0.4 * self.leadership_around(index))).clamp(0.0, 1.0)
     }
 
     pub(crate) fn mark_moment(&mut self, kind: MomentKind, player: usize) {
@@ -398,6 +434,7 @@ impl<'a, R: Rng> Scene<'a, R> {
                 .iter()
                 .map(|a| rounded(a.velocity.length()))
                 .collect(),
+            breath: self.agents.iter().map(|a| rounded(a.breath)).collect(),
             involved: self.agents.iter().map(|a| a.involved).collect(),
         });
     }

@@ -1,0 +1,161 @@
+//! The situations the viewer shows: different sides, orders and moments, so that each part of the
+//! play can be watched where it matters.
+
+use match_scene::model::{Attribute, Line, Player, Role, Setup, Tactics};
+use match_scene::play_recorded;
+use match_scene::record::Recording;
+use match_scene::squads::{counter, even_side, setup, won_at};
+use rand::rngs::StdRng;
+use rand::{RngExt, SeedableRng};
+use serde::Serialize;
+
+#[derive(Serialize)]
+pub struct Example {
+    /// Key of its name in the viewer's texts, and of what it is about with `About` after it.
+    title: &'static str,
+    scenes: Vec<Recording>,
+}
+
+/// How far, either way, a player's attributes are from his side's level: nobody is 70 in everything.
+const CHARACTER: f64 = 11.0;
+
+pub fn all(scenes: u32, seed: u64) -> Vec<Example> {
+    let example = |title, situation: fn(usize, &mut StdRng) -> Setup| Example {
+        title,
+        scenes: recorded(scenes, seed, situation),
+    };
+    vec![
+        example("counter", |index, rng| {
+            counter(&side(70.0, rng), &side(70.0, rng), won_at(index))
+        }),
+        example("playmaker", |_, rng| {
+            let mut attack = side(70.0, rng);
+            rate(&mut attack, "LCM", Role::PLAYMAKER, &PLAYMAKER);
+            setup(&attack, &side(70.0, rng), LEFT_MIDFIELDER)
+        }),
+        example("crosses", |index, rng| {
+            let mut attack = side(70.0, rng);
+            for wide in ["LW", "RW"] {
+                rate(&mut attack, wide, Role::WIDE_FORWARD, &CROSSER);
+            }
+            rate(&mut attack, "ST", Role::TARGET_MAN, &HEADER);
+            let wing = if index % 2 == 0 {
+                LEFT_WINGER
+            } else {
+                RIGHT_WINGER
+            };
+            setup(&attack, &side(70.0, rng), wing)
+        }),
+        example("highLine", |index, rng| {
+            let mut attack = side(70.0, rng);
+            rate(&mut attack, "ST", Role::POACHER, &SPRINTER);
+            Setup {
+                defence: Tactics {
+                    line_height: 11.0,
+                    ..Tactics::default()
+                },
+                ..setup(&attack, &side(70.0, rng), LEFT_MIDFIELDER + index % 3)
+            }
+        }),
+        example("press", |index, rng| Setup {
+            defence: Tactics {
+                pressers: 2,
+                line_height: 4.0,
+                ..Tactics::default()
+            },
+            ..setup(&side(70.0, rng), &side(70.0, rng), index)
+        }),
+        example("mismatch", |index, rng| {
+            setup(&side(82.0, rng), &side(60.0, rng), index)
+        }),
+        example("tired", |index, rng| {
+            let mut defence = side(70.0, rng);
+            for player in &mut defence {
+                player.condition = 50.0;
+                player.breath = 40.0;
+            }
+            setup(&side(70.0, rng), &defence, index)
+        }),
+        example("dribbler", |_, rng| {
+            let mut attack = side(70.0, rng);
+            rate(&mut attack, "RW", Role::INSIDE_FORWARD, &DRIBBLER);
+            setup(&attack, &side(70.0, rng), RIGHT_WINGER)
+        }),
+    ]
+}
+
+/// Places in `Setup::attackers` of an `even_side`: the forwards first, each line left to right.
+const LEFT_WINGER: usize = 0;
+const RIGHT_WINGER: usize = 2;
+const LEFT_MIDFIELDER: usize = 3;
+
+type Ratings = [(Attribute, f64); 3];
+const PLAYMAKER: Ratings = [
+    (Attribute::Passing, 90.0),
+    (Attribute::Vision, 91.0),
+    (Attribute::Shooting, 80.0),
+];
+const CROSSER: Ratings = [
+    (Attribute::Passing, 86.0),
+    (Attribute::Pace, 82.0),
+    (Attribute::Dribbling, 80.0),
+];
+const HEADER: Ratings = [
+    (Attribute::Aerial, 90.0),
+    (Attribute::Strength, 86.0),
+    (Attribute::Positioning, 82.0),
+];
+const SPRINTER: Ratings = [
+    (Attribute::Pace, 92.0),
+    (Attribute::Positioning, 84.0),
+    (Attribute::Shooting, 82.0),
+];
+const DRIBBLER: Ratings = [
+    (Attribute::Agility, 90.0),
+    (Attribute::Dribbling, 90.0),
+    (Attribute::Teamwork, 45.0),
+];
+
+/// Half of the scenes as they come, and half the next that end in a shot, because most attacks break
+/// down before one.
+fn recorded(scenes: u32, seed: u64, situation: fn(usize, &mut StdRng) -> Setup) -> Vec<Recording> {
+    let as_they_come = scenes / 2;
+    let mut played = (0u32..).map(|scene| {
+        let mut rng = StdRng::seed_from_u64(seed.wrapping_add(u64::from(scene)));
+        let setup = situation(scene as usize, &mut rng);
+        play_recorded(&setup, &mut rng)
+    });
+    let first = played.by_ref().take(as_they_come as usize);
+    let mut recorded: Vec<Recording> = first.map(|(_, recording)| recording).collect();
+    let with_a_shot = played.filter(|(result, _)| result.stats.shots > 0);
+    recorded.extend(
+        with_a_shot
+            .take((scenes - as_they_come) as usize)
+            .map(|(_, recording)| recording),
+    );
+    recorded
+}
+
+/// A side at this level whose players are not all alike.
+fn side(level: f64, rng: &mut StdRng) -> Vec<Player> {
+    let mut side = even_side(level);
+    for player in &mut side {
+        for attribute in Attribute::ALL.iter().copied() {
+            let rating = level + rng.random_range(-CHARACTER..CHARACTER);
+            player.attributes = player.attributes.with(attribute, rating.round());
+        }
+        if player.line == Line::Goalkeeper {
+            player.role = Role::STANDARD;
+        }
+    }
+    side
+}
+
+fn rate(side: &mut [Player], name: &str, role: Role, ratings: &Ratings) {
+    for player in side.iter_mut().filter(|player| player.name == name) {
+        player.role = role;
+        for (attribute, rating) in ratings {
+            player.attributes = player.attributes.with(*attribute, *rating);
+        }
+    }
+}

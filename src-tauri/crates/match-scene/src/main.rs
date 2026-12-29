@@ -1,17 +1,15 @@
 //! The prototype's tools: `view` writes a page to watch scenes in, `attributes` measures what each
 //! attribute changes. Developer output, in English.
 
+mod examples;
+
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use match_scene::lab::{rate, run, with_attribute, Totals, Whose};
-use match_scene::model::{Attribute, Player, Role};
-use match_scene::record::Recording;
-use match_scene::squads::{counter, even_side, example_attack, setup, winger, won_at};
-use match_scene::{play_recorded, Outcome};
-use rand::rngs::StdRng;
-use rand::SeedableRng;
-use serde::Serialize;
+use match_scene::model::Attribute;
+use match_scene::squads::{counter, even_side, setup, won_at};
+use match_scene::Outcome;
 
 #[derive(Parser)]
 #[command(
@@ -30,7 +28,7 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
         /// Scenes for each example
-        #[arg(long, default_value_t = 12)]
+        #[arg(long, default_value_t = 8)]
         scenes: u32,
         #[arg(long, default_value_t = 1)]
         seed: u64,
@@ -50,17 +48,10 @@ enum Command {
     },
 }
 
-#[derive(Serialize)]
-struct Example {
-    title: &'static str,
-    about: &'static str,
-    scenes: Vec<Recording>,
-}
-
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     match Cli::parse().command {
         Command::View { out, scenes, seed } => {
-            let examples = serde_json::to_string(&examples(scenes, seed))?;
+            let examples = serde_json::to_string(&examples::all(scenes, seed))?;
             // A name with `</script>` in it would close the page's own script.
             let page = include_str!("viewer.html")
                 .replace("/*EXAMPLES*/[]", &examples.replace("</", "<\\/"));
@@ -73,93 +64,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn examples(scenes: u32, seed: u64) -> Vec<Example> {
-    let of = |title, about, winger: Player| {
-        let (attack, defence) = (example_attack(winger), even_side(70.0));
-        // The winger is on the ball: he is the last of the attack line.
-        let recorded = (0..scenes)
-            .map(|scene| {
-                let mut rng = StdRng::seed_from_u64(seed.wrapping_add(u64::from(scene)));
-                play_recorded(&setup(&attack, &defence, 2), &mut rng).1
-            })
-            .collect();
-        Example {
-            title,
-            about,
-            scenes: recorded,
-        }
-    };
-    use Attribute::{Agility, Decisions, Dribbling, Pace, Passing, Teamwork, Vision};
-    vec![
-        counters(scenes, seed),
-        of(
-            "fast",
-            "fastAbout",
-            winger("RW", Role::WIDE_FORWARD, &[(Pace, 88.0), (Vision, 50.0)]),
-        ),
-        of(
-            "reader",
-            "readerAbout",
-            winger(
-                "RW",
-                Role::INVERTED_WINGER,
-                &[
-                    (Pace, 62.0),
-                    (Vision, 90.0),
-                    (Passing, 86.0),
-                    (Decisions, 84.0),
-                ],
-            ),
-        ),
-        of(
-            "dribbler",
-            "dribblerAbout",
-            winger(
-                "RW",
-                Role::INSIDE_FORWARD,
-                &[(Agility, 90.0), (Dribbling, 90.0), (Teamwork, 45.0)],
-            ),
-        ),
-    ]
-}
-
-/// Counter-attacks: half of them as they come, half the next that end in a shot, because most
-/// break down before one.
-fn counters(scenes: u32, seed: u64) -> Example {
-    let winger = winger("RW", Role::WIDE_FORWARD, &[(Attribute::Pace, 88.0)]);
-    let (attack, defence) = (example_attack(winger), even_side(70.0));
-    let mut played = (0u32..).map(|scene| {
-        let mut rng = StdRng::seed_from_u64(seed.wrapping_add(u64::from(scene)));
-        play_recorded(
-            &counter(&attack, &defence, won_at(scene as usize)),
-            &mut rng,
-        )
-    });
-    let as_they_come = scenes / 2;
-    let mut recorded: Vec<Recording> = played
-        .by_ref()
-        .take(as_they_come as usize)
-        .map(|(_, recording)| recording)
-        .collect();
-    recorded.extend(
-        played
-            .filter(|(result, _)| result.stats.shots > 0)
-            .take((scenes - as_they_come) as usize)
-            .map(|(_, recording)| recording),
-    );
-    Example {
-        title: "counter",
-        about: "counterAbout",
-        scenes: recorded,
-    }
-}
-
 /// What each attribute is there to change, read off the scenes.
 fn signature(attribute: Attribute, whose: Whose) -> (&'static str, fn(&Totals) -> f64) {
     match (attribute, whose) {
         (Attribute::Vision, _) => ("mates noticed", |t| rate(t.sum.mates_seen, t.sum.mates)),
-        (Attribute::Passing, _) => ("passes received", |t| {
-            rate(t.sum.passes_received, t.sum.passes)
+        (Attribute::Passing, _) => ("ground passes in", |t| {
+            let along_the_ground = t.sum.passes - t.sum.lofted;
+            let received = t.sum.passes_received - t.sum.lofted_received;
+            rate(received, along_the_ground)
         }),
         (Attribute::Shooting, _) => ("shots on target", |t| rate(t.sum.on_target, t.sum.shots)),
         (Attribute::Decisions, _) => ("worth missed a choice", |t| {

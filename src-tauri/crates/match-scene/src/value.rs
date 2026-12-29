@@ -14,14 +14,14 @@ pub fn shot_quality(from: Vec2) -> f64 {
     let mouth = to_left.angle_to(to_right);
     // How much of the goal he sees, against a player the same distance out in front of it.
     let openness = (mouth / (2.0 * (GOAL_HALF_WIDTH / distance).atan())).clamp(0.0, 1.0);
-    logistic(1.2 - 0.2 * distance) * openness
+    logistic(1.0 - 0.2 * distance) * openness
 }
 
 /// What having the ball here is worth to the attack, before asking who is near.
 pub fn threat(at: Vec2) -> f64 {
     // Nearer the goal, not the goal line: the corner flag is a poor place to have the ball.
     let progress = (1.0 - at.distance(GOAL) / 52.0).clamp(0.0, 1.0);
-    0.01 + 0.06 * progress + 0.75 * shot_quality(at)
+    0.01 + 0.06 * progress + 0.62 * shot_quality(at)
 }
 
 /// The share of a position's threat left with the nearest opponent this many metres away.

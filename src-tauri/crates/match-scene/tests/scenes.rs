@@ -2,10 +2,10 @@
 //! attribute shows in the part of the play it is there for.
 
 use match_scene::lab::{rate, with_attribute, Totals, Whose};
-use match_scene::model::{Attribute, Player, Role};
-use match_scene::record::MomentKind;
+use match_scene::model::{Attribute, Line, Player, Role, GOAL};
+use match_scene::record::{MomentKind, OptionKind};
 use match_scene::squads::{counter, even_side, setup, won_at};
-use match_scene::{play, play_recorded, Outcome};
+use match_scene::{play, play_recorded, Outcome, Vec2};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
@@ -153,16 +153,16 @@ fn vision_is_how_many_team_mates_he_notices() {
     let (low, high) = low_and_high(Whose::Attack, Attribute::Vision, |t| {
         rate(t.sum.mates_seen, t.sum.mates)
     });
-    assert!(high > 1.8 * low, "{low} -> {high}");
+    assert!(high > 1.6 * low, "{low} -> {high}");
 }
 
 /// Given passers with poor and with good vision,
 /// When a mate runs in behind,
-/// Then the good ones play it ahead of him more often: they read where he will be.
+/// Then the good ones play it ahead of him, or over the top, more often: they read where he will be.
 #[test]
 fn vision_is_also_the_ball_ahead_of_the_run() {
     let (low, high) = low_and_high(Whose::Attack, Attribute::Vision, |t| {
-        rate(t.sum.through_balls, t.sum.passes)
+        rate(t.sum.through_balls + t.sum.lofted, t.sum.passes)
     });
     assert!(high > low + 0.05, "{low} -> {high}");
 }
@@ -180,11 +180,14 @@ fn decisions_are_how_close_he_comes_to_the_best_he_saw() {
 
 /// Given poor and good passers,
 /// When they pass,
-/// Then more of the good ones' passes reach a team-mate.
+/// Then more of the good ones' passes along the ground reach a team-mate. Their long balls are
+/// another matter: the better the passer, the harder the ones he tries.
 #[test]
 fn passing_is_how_many_passes_arrive() {
     let (low, high) = low_and_high(Whose::Attack, Attribute::Passing, |t| {
-        rate(t.sum.passes_received, t.sum.passes)
+        let along_the_ground = t.sum.passes - t.sum.lofted;
+        let received = t.sum.passes_received - t.sum.lofted_received;
+        rate(received, along_the_ground)
     });
     assert!(high > low + 0.02, "{low} -> {high}");
 }
@@ -322,4 +325,203 @@ fn runners_and_readers_of_the_same_average_are_a_match_for_each_other() {
         (0.75..1.33).contains(&ratio),
         "runners to readers {ratio:.2}"
     );
+}
+
+/// `side`, with each player changed by `change`.
+fn changed(change: impl Fn(&mut Player)) -> Vec<Player> {
+    let mut side = even_side(70.0);
+    side.iter_mut().for_each(change);
+    side
+}
+
+/// Given counter-attacks,
+/// When the ball has been won two to four seconds ago,
+/// Then the midfielders are running to join them, not watching.
+#[test]
+fn midfielders_run_to_join_a_counter_attack() {
+    let side = even_side(70.0);
+    let (mut metres_a_second, mut looks) = (0.0, 0u32);
+    for seed in 0..300 {
+        let setup = counter(&side, &side, won_at(seed as usize));
+        let (_, recording) = play_recorded(&setup, &mut StdRng::seed_from_u64(seed));
+        for frame in recording.frames.iter().skip(20).take(20) {
+            // The forwards come first among the attackers, then the three midfielders.
+            for player in (3..6).filter(|player| frame.carrier != Some(*player)) {
+                metres_a_second += frame.speeds[player];
+                looks += 1;
+            }
+        }
+    }
+    let average = metres_a_second / f64::from(looks);
+    assert!(average > 5.0, "{average:.1} m/s");
+}
+
+/// Given counter-attacks,
+/// When a player has passed the ball,
+/// Then he is hardly ever standing still a second later.
+#[test]
+fn a_player_who_has_passed_goes_on_with_the_move() {
+    let side = even_side(70.0);
+    let (mut passers, mut standing) = (0u32, 0u32);
+    for seed in 0..300 {
+        let setup = counter(&side, &side, won_at(seed as usize));
+        let (_, recording) = play_recorded(&setup, &mut StdRng::seed_from_u64(seed));
+        for moment in &recording.moments {
+            let passed = matches!(
+                moment.kind,
+                MomentKind::Pass | MomentKind::ThroughBall | MomentKind::LoftedPass
+            );
+            let later = (moment.time * 10.0).round() as usize + 10;
+            let Some(second_later) = recording.frames[..].get(later..later + 6) else {
+                continue;
+            };
+            if passed {
+                passers += 1;
+                let still = |frame: &match_scene::record::Frame| frame.speeds[moment.player] < 1.5;
+                standing += u32::from(second_later.iter().all(still));
+            }
+        }
+    }
+    let share = f64::from(standing) / f64::from(passers);
+    assert!(share < 0.06, "{share:.2} of {passers} stood and watched");
+}
+
+/// Given passes along the ground that reach the man they are for,
+/// When their pace is measured from foot to foot,
+/// Then they average more than 34 km/h: a slower ball lets the defence come across.
+#[test]
+fn a_pass_is_faster_than_the_men_it_goes_past() {
+    let side = even_side(70.0);
+    let (mut metres, mut seconds) = (0.0, 0.0);
+    for seed in 0..600 {
+        let setup = setup(&side, &side, seed as usize);
+        let (_, recording) = play_recorded(&setup, &mut StdRng::seed_from_u64(seed));
+        for pair in recording.moments.windows(2) {
+            let reached = pair[0].kind == MomentKind::Pass && pair[1].kind == MomentKind::Received;
+            let frame = |time: f64| &recording.frames[(time * 10.0).round() as usize];
+            if reached {
+                metres += frame(pair[0].time).ball.distance(frame(pair[1].time).ball);
+                seconds += pair[1].time - pair[0].time;
+            }
+        }
+    }
+    let pace = metres / seconds;
+    assert!(pace > 9.5, "{pace:.1} m/s");
+}
+
+/// Given a side of tidy passers and one that also has vision and a clean strike,
+/// When they counter-attack,
+/// Then the second plays the long ball over the top far more: passing alone does not make a man
+/// who drops it on a foot from thirty metres.
+#[test]
+fn a_long_ball_takes_more_than_passing() {
+    let lofted = |attack: &[Player]| {
+        let defence = even_side(70.0);
+        let mut balls = 0;
+        for seed in 0..600 {
+            let setup = counter(attack, &defence, won_at(seed as usize));
+            let (_, recording) = play_recorded(&setup, &mut StdRng::seed_from_u64(seed));
+            let long = recording.moments.iter();
+            balls += long.filter(|m| m.kind == MomentKind::LoftedPass).count();
+        }
+        balls
+    };
+    let with = |player: &mut Player, attribute| {
+        player.attributes = player.attributes.with(attribute, 90.0);
+    };
+    let tidy = lofted(&changed(|player| with(player, Attribute::Passing)));
+    let complete = lofted(&changed(|player| {
+        with(player, Attribute::Passing);
+        with(player, Attribute::Vision);
+        with(player, Attribute::Shooting);
+    }));
+    assert!(2 * complete > 3 * tidy, "{tidy} -> {complete}");
+}
+
+/// Given an attack short of breath and a fresh one,
+/// When each plays the same attacks,
+/// Then the tired one makes less of them.
+#[test]
+fn a_side_out_of_breath_makes_worse_chances() {
+    let defence = even_side(70.0);
+    let fresh = chances(&even_side(70.0), &defence);
+    let blown = chances(&changed(|player| player.breath = 40.0), &defence);
+    assert!(blown < 0.9 * fresh, "{fresh:.0} -> {blown:.0}");
+}
+
+/// Given a defence whose captain leads and one whose captain does not,
+/// When both face the same attacks,
+/// Then the well led one concedes less: he reaches the whole side.
+#[test]
+fn a_captain_who_leads_steadies_the_whole_defence() {
+    let attack = even_side(70.0);
+    let led_by = |leadership: f64| {
+        changed(|player| {
+            if player.captain {
+                player.attributes = player.attributes.with(Attribute::Leadership, leadership);
+            }
+        })
+    };
+    let (poor, good) = (
+        chances(&attack, &led_by(30.0)),
+        chances(&attack, &led_by(95.0)),
+    );
+    assert!(good < 0.98 * poor, "{poor:.0} -> {good:.0}");
+}
+
+/// Given a back line of men who lead and one of men who do not, none of them captain,
+/// When both face the same attacks,
+/// Then the first gives less away: a leader lifts those around him without the armband.
+#[test]
+fn leaders_at_the_back_help_those_around_them() {
+    let attack = even_side(70.0);
+    let led_by = |leadership: f64| {
+        changed(|player| {
+            if player.line == Line::Defence {
+                player.attributes = player.attributes.with(Attribute::Leadership, leadership);
+            }
+        })
+    };
+    // The effect is near 4%: over fewer scenes than these, chance hides it.
+    let shots = |defence: &[Player]| -> u32 {
+        (0..20_000)
+            .map(|seed| {
+                let setup = setup(&attack, defence, seed as usize);
+                play(&setup, &mut StdRng::seed_from_u64(seed)).stats.shots
+            })
+            .sum()
+    };
+    let (poor, good) = (shots(&led_by(30.0)), shots(&led_by(95.0)));
+    assert!(f64::from(good) < 0.98 * f64::from(poor), "{poor} -> {good}");
+}
+
+/// Given counter-attacks in which somebody is through but still far out, with no defender nearer the
+/// goal than he is and none on him,
+/// When he chooses,
+/// Then he nearly always goes for goal himself instead of giving the ball to somebody else.
+#[test]
+fn a_man_through_on_goal_goes_for_it() {
+    let side = even_side(70.0);
+    let (mut through, mut goes) = (0u32, 0u32);
+    for seed in 0..3_000 {
+        let setup = counter(&side, &side, won_at(seed as usize));
+        let (_, recording) = play_recorded(&setup, &mut StdRng::seed_from_u64(seed));
+        for choice in &recording.choices {
+            let frame = &recording.frames[(choice.time * 10.0).round() as usize];
+            let me = frame.players[choice.player];
+            let away = me.distance(GOAL);
+            let defenders = &frame.players[11..21];
+            let beaten = |at: &Vec2| at.distance(GOAL) > away + 1.0 && at.distance(me) > 4.0;
+            let central = (me.y - GOAL.y).abs() < 14.0 && me.x > 60.0 && away > 25.0;
+            if central && defenders.iter().all(beaten) {
+                through += 1;
+                let kind = choice.options[choice.chosen].kind;
+                goes += u32::from(matches!(kind, OptionKind::Dribble | OptionKind::Shoot));
+            }
+        }
+    }
+    assert!(through > 100, "only {through} to look at");
+    let share = f64::from(goes) / f64::from(through);
+    // Without the worth of a clear run it is 0.70; with it, 0.86.
+    assert!(share > 0.78, "{share:.2} of {through}");
 }

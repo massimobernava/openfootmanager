@@ -3,10 +3,10 @@
 use rand::Rng;
 
 use crate::ball::Travel;
-use crate::math::{chance, logistic, normal, Vec2};
+use crate::math::{chance, closest_on_segment, logistic, normal, Vec2};
 use crate::model::GOAL;
 use crate::record::MomentKind;
-use crate::sim::{Outcome, Scene, Side};
+use crate::sim::{Outcome, Scene, Side, TICK};
 
 /// How near the ball a player has to be to play it.
 const REACH: f64 = 1.1;
@@ -30,12 +30,10 @@ impl<R: Rng> Scene<'_, R> {
                 continue;
             }
             // How far the ball is from the carrier's feet: the moment to go in. A good defender
-            // waits for it, one with judgement knows it, an aggressive one goes anyway.
+            // waits for it, an aggressive one goes anyway.
             let exposed = (self.ball.at.distance(self.agents[carrier].at) - 0.5).clamp(0.0, 1.0);
-            let patience =
-                (0.5 + 0.4 * defender.skills.defending + 0.6 * defender.skills.decisions)
-                    .clamp(0.0, 1.0);
-            let goes_in = (0.19 + 0.1 * defender.skills.aggression)
+            let patience = (0.5 + 0.4 * defender.skills.defending).clamp(0.0, 1.0);
+            let goes_in = (0.33 + 0.16 * defender.skills.aggression)
                 * (1.0 - patience + patience * 2.0 * exposed)
                 * self.reach_from_behind(index, carrier);
             if chance(self.rng, goes_in) {
@@ -67,9 +65,9 @@ impl<R: Rng> Scene<'_, R> {
         let holds_it = if shielding {
             1.1 * c.skills.strength + 0.4 * c.skills.dribbling
         } else {
-            0.9 * c.skills.dribbling + 0.5 * c.skills.agility + 0.7 * c.skills.strength
+            0.9 * c.skills.dribbling + 0.9 * c.skills.agility + 0.9 * c.skills.strength
         };
-        let takes_it = 1.6 * d.tackling + 0.9 * d.defending + 0.6 * d.strength;
+        let takes_it = 1.6 * d.tackling + 0.9 * d.defending + 0.8 * d.strength;
         let wins = logistic(-0.35 + takes_it - holds_it + 0.9 * exposed);
         if chance(self.rng, wins) {
             self.mark_moment(MomentKind::Tackled, defender);
@@ -99,6 +97,9 @@ impl<R: Rng> Scene<'_, R> {
         else {
             return None;
         };
+        if self.now < self.ball.overhead_until {
+            return None;
+        }
         let let_go = self.now - self.ball.since > 0.5;
         let mut near: Vec<(usize, f64)> = Vec::new();
         for (index, agent) in self.agents.iter().enumerate() {
@@ -106,9 +107,13 @@ impl<R: Rng> Scene<'_, R> {
                 Side::Defence => 0.25 * agent.skills.positioning,
                 Side::Attack => 0.0,
             };
-            let distance = agent.at.distance(self.ball.at) - reads;
+            // A hard pass covers more than a stride between two looks: what counts is its path.
+            let path = closest_on_segment(self.ball.at - velocity * TICK, self.ball.at, agent.at);
+            let distance = agent.at.distance(path) - reads;
             let may = agent.recovers_at <= self.now && (passer != Some(index) || let_go);
-            if may && distance < REACH {
+            // The man it is meant for is waiting for it, and stretches.
+            let reach = if meant_for == Some(index) { 1.5 } else { REACH };
+            if may && distance < reach {
                 near.push((index, distance));
             }
         }
@@ -120,7 +125,7 @@ impl<R: Rng> Scene<'_, R> {
                     // A fast ball goes past a leg; a player who reads the game is set for it.
                     let skills = &self.agents[index].skills;
                     let reads =
-                        0.54 - speed * 0.022 + 0.16 * skills.positioning + 0.12 * skills.defending;
+                        0.61 - speed * 0.02 + 0.16 * skills.positioning + 0.12 * skills.defending;
                     if chance(self.rng, reads.clamp(0.1, 0.95)) {
                         let (moment, outcome) = if meant_for.is_some() {
                             (MomentKind::Intercepted, Outcome::Intercepted)
@@ -144,7 +149,15 @@ impl<R: Rng> Scene<'_, R> {
     fn take_a_touch(&mut self, index: usize, ball_speed: f64) {
         let pressure = self.felt_pressure(index);
         let agent = &self.agents[index];
-        let heavy = (0.004 * ball_speed + 0.09 * pressure * (1.0 - 0.9 * agent.skills.composure))
+        // Out of the air it is harder to kill.
+        let dropping = if self.ball.overhead_until > self.ball.since {
+            0.07
+        } else {
+            0.0
+        };
+        let heavy = (0.004 * ball_speed
+            + dropping
+            + 0.09 * pressure * (1.0 - 0.9 * agent.skills.composure))
             * (1.0 - 1.0 * agent.skills.dribbling);
         if chance(self.rng, heavy) {
             self.stats.miscontrols += 1;
@@ -161,6 +174,8 @@ impl<R: Rng> Scene<'_, R> {
         {
             self.stats.passes_received += 1;
             self.stats.through_balls_received += u32::from(through);
+            let lofted = self.ball.overhead_until > self.ball.since;
+            self.stats.lofted_received += u32::from(lofted);
         }
         self.mark_moment(MomentKind::Received, index);
         self.set_travel(Travel::Held(index));

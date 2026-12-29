@@ -9,9 +9,9 @@ use crate::value::kept_on_the_pitch;
 /// The cosine of the angle, about a radian, past which a change of speed is a change of direction.
 const COS_OF_A_TURN: f64 = 0.54;
 
-/// Top speed in metres a second: about 29 km/h for a 70 and 29.5 for an 88.
+/// Top speed in metres a second: about 29 km/h for a 70 and 30 for an 88.
 pub(crate) fn top_speed(agent: &Agent) -> f64 {
-    (8.0 + 0.7 * agent.skills.pace) * (0.85 + 0.15 * agent.energy)
+    (8.0 + 1.3 * agent.skills.pace) * (0.85 + 0.15 * agent.energy) * (0.88 + 0.12 * agent.breath)
 }
 
 /// How hard he can push off, in metres a second squared. Straight ahead it is pace and agility
@@ -27,16 +27,36 @@ fn push(agent: &Agent, change: Vec2) -> f64 {
     push * (0.85 + 0.15 * agent.energy)
 }
 
+/// The share of his top speed a player keeps with the ball when nobody is in front of him and he can
+/// knock it on and run.
+pub(crate) const OPEN_ROAD: f64 = 0.87;
+
 impl<R: Rng> Scene<'_, R> {
+    /// The share of his top speed he keeps with the ball at his feet, more for a better dribbler.
+    pub(crate) fn pace_on_the_ball(&self, index: usize) -> f64 {
+        const ROOM: f64 = 14.0;
+        let agent = &self.agents[index];
+        let in_his_way = self.opponents().any(|a| {
+            let away = a.at - agent.at;
+            away.length() < ROOM && away.unit().dot(agent.facing) > 0.3
+        });
+        let close_control = 0.78 + 0.05 * agent.skills.dribbling;
+        if in_his_way {
+            close_control
+        } else {
+            close_control + OPEN_ROAD - 0.78
+        }
+    }
+
     pub(crate) fn move_everyone(&mut self) {
         let carrier = self.ball.carrier();
         let now = self.now;
         let ball = self.ball.at;
+        let on_the_ball = carrier.map_or(1.0, |index| self.pace_on_the_ball(index));
         for (index, agent) in self.agents.iter_mut().enumerate() {
             let mut pace = agent.urgency;
             if carrier == Some(index) {
-                // Running with the ball costs speed, less for a better dribbler.
-                pace *= 0.78 + 0.05 * agent.skills.dribbling;
+                pace *= on_the_ball;
             }
             if agent.recovers_at > now {
                 pace *= 0.4;
@@ -58,6 +78,16 @@ fn move_one(agent: &mut Agent, pace: f64, ball: Vec2) {
     if speed > 0.75 * fastest {
         agent.energy = (agent.energy - (0.03 - 0.018 * agent.skills.stamina) * TICK).max(0.0);
     }
+    // Ten seconds or so flat out empty an ordinary player's lungs, and it takes longer to fill them.
+    let effort = speed / fastest;
+    let change = if effort > 0.75 {
+        -(0.1 - 0.1 * agent.skills.stamina)
+    } else if effort < 0.45 {
+        0.04 + 0.04 * agent.skills.stamina
+    } else {
+        0.0
+    };
+    agent.breath = (agent.breath + change * TICK).clamp(0.0, 1.0);
     // He faces where he runs, or the ball when he is nearly still.
     let wanted_facing = if speed > 1.5 {
         agent.velocity

@@ -1,9 +1,7 @@
-//! Elevens to play scenes with: a flat one to measure against, and a pair with characters.
+//! Elevens to play scenes with, and the ways one can open.
 
 use crate::math::Vec2;
-use crate::model::{
-    outfield, Attribute, Attributes, Foot, Line, Opening, Player, Role, Setup, Tactics,
-};
+use crate::model::{outfield, Attributes, Foot, Line, Opening, Player, Role, Setup, Tactics};
 
 /// Outfield players a side who think for themselves at a time, unless told otherwise.
 pub const PLAYERS_THINKING: usize = 6;
@@ -22,7 +20,8 @@ const FOUR_THREE_THREE: [(&str, Line, f64, Role); 11] = [
     ("RW", Line::Attack, 0.9, Role::STANDARD),
 ];
 
-/// A 4-3-3 of players rated `rating` in everything, on the Standard role.
+/// A 4-3-3 of players rated `rating` in everything, on the Standard role. The holding midfielder is
+/// captain.
 pub fn even_side(rating: f64) -> Vec<Player> {
     FOUR_THREE_THREE
         .iter()
@@ -32,6 +31,8 @@ pub fn even_side(rating: f64) -> Vec<Player> {
             lane: *lane,
             attributes: Attributes::all(rating),
             condition: 100.0,
+            breath: 100.0,
+            captain: *name == "DM",
             foot: Foot::Both,
             role: *role,
         })
@@ -75,70 +76,4 @@ pub fn won_at(index: usize) -> Vec2 {
         24.0 + (index * 7 % 27) as f64,
         14.0 + (index * 11 % 41) as f64,
     )
-}
-
-/// The attacking side of the viewer's examples, with `winger` on the right.
-pub fn example_attack(winger: Player) -> Vec<Player> {
-    let mut side = even_side(70.0);
-    let set = |player: &mut Player, foot, role, ratings: &[(Attribute, f64)]| {
-        player.foot = foot;
-        player.role = role;
-        for (attribute, rating) in ratings {
-            player.attributes = player.attributes.with(*attribute, *rating);
-        }
-    };
-    for player in &mut side {
-        match player.name.as_str() {
-            "LCM" => set(
-                player,
-                Foot::Left,
-                Role::PLAYMAKER,
-                &[(Attribute::Vision, 86.0), (Attribute::Passing, 84.0)],
-            ),
-            "RCM" => set(
-                player,
-                Foot::Right,
-                Role::RUNNER,
-                &[(Attribute::Positioning, 82.0), (Attribute::Teamwork, 85.0)],
-            ),
-            "LW" => set(
-                player,
-                Foot::Right,
-                Role::INSIDE_FORWARD,
-                &[(Attribute::Dribbling, 82.0), (Attribute::Agility, 84.0)],
-            ),
-            "ST" => set(
-                player,
-                Foot::Right,
-                Role::TARGET_MAN,
-                &[
-                    (Attribute::Aerial, 86.0),
-                    (Attribute::Strength, 84.0),
-                    (Attribute::Shooting, 78.0),
-                ],
-            ),
-            _ => {}
-        }
-    }
-    side.retain(|player| player.name != "RW");
-    side.push(winger);
-    side
-}
-
-/// A right winger, 70 in everything but what is listed.
-pub fn winger(name: &str, role: Role, ratings: &[(Attribute, f64)]) -> Player {
-    let attributes = ratings
-        .iter()
-        .fold(Attributes::all(70.0), |all, (attribute, rating)| {
-            all.with(*attribute, *rating)
-        });
-    Player {
-        name: name.to_string(),
-        line: Line::Attack,
-        lane: 0.9,
-        attributes,
-        condition: 100.0,
-        foot: Foot::Right,
-        role,
-    }
 }

@@ -54,13 +54,13 @@ attributes! {
     reflexes => Reflexes, aerial => Aerial,
 }
 
-/// How far a rating is from a good professional's 70, in steps of 72 points: 0 at 70, 0.25 at 88,
-/// -0.4 at 40. Every formula adds a share of it to an ordinary value, so 70 means "as measured".
+/// How far a rating is from a good professional's 70, in steps of 92 points: 0 at 70, 0.2 at 88,
+/// -0.33 at 40. Every formula adds a share of it to an ordinary value, so 70 means "as measured".
 ///
 /// The step is calibrated: attributes compound along a move, and at 30 points a side rated ten
 /// better won 85% of its matches where the zone engine's wins 65% (`sim-bench --scene-ab`).
 fn skill(rating: f64) -> f64 {
-    ((rating - 70.0) / 72.0).clamp(-0.85, 0.42)
+    ((rating - 70.0) / 92.0).clamp(-0.85, 0.42)
 }
 
 /// The share of his attributes a player keeps at `condition` (0 to 100). The live engine's own
@@ -189,7 +189,11 @@ pub struct Player {
     /// Across the pitch: -1 the attack's left touchline, 0 the centre, 1 the right.
     pub lane: f64,
     pub attributes: Attributes,
+    /// How much of the match he has left in his legs, 0 to 100.
     pub condition: f64,
+    /// How far he has got his wind back from the last thing he did, 0 to 100.
+    pub breath: f64,
+    pub captain: bool,
     pub foot: Foot,
     pub role: Role,
 }

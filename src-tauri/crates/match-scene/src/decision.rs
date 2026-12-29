@@ -2,10 +2,10 @@
 
 use rand::Rng;
 
-use crate::ball::{firmness, passing_speed};
+use crate::ball::flight_of_a_loft;
 use crate::math::{chance, logistic, normal, Vec2};
 use crate::model::{GOAL, PITCH_LENGTH, PITCH_WIDTH};
-use crate::movement::top_speed;
+use crate::movement::{top_speed, OPEN_ROAD};
 use crate::record::{Choice, Considered, OptionKind};
 use crate::sim::{Outcome, Scene, Side};
 use crate::value::{freedom, kept_on_the_pitch, lane_open, pressure, shot_quality, threat};
@@ -16,6 +16,8 @@ const COST_OF_LOSING_IT: f64 = 0.03;
 const SHOOTING_RANGE: f64 = 35.0;
 /// What an open field ahead adds to a position, at most.
 const OPEN_FIELD: f64 = 0.12;
+/// How often a player alone with the goalkeeper scores.
+const ONE_ON_ONE: f64 = 0.35;
 
 #[derive(Clone, Copy)]
 struct Play {
@@ -73,19 +75,23 @@ impl<R: Rng> Scene<'_, R> {
     /// wide only with vision, and fewer of them with an opponent on him.
     fn look_around(&mut self, index: usize) {
         let pressure = self.felt_pressure(index);
+        let weary = self.weariness(index);
         for mate in 0..self.agents.len() {
             if mate == index || !self.is_a_mate_in_play(mate) {
                 continue;
             }
             let me = &self.agents[index];
             let to_mate = self.agents[mate].at - me.at;
-            let range = 24.0 + 26.0 * me.skills.vision;
+            // A team player shows himself and calls for it.
+            let calls = self.agents[mate].skills.teamwork;
+            let range = 24.0 + 15.0 * me.skills.vision + 14.0 * calls;
             // Wider than where he runs: he looks over his shoulder.
-            let field = 1.75 + 1.0 * me.skills.vision;
+            let field = 1.75 + 0.5 * me.skills.vision + 0.4 * calls;
             let distracted = pressure * (0.35 - 0.35 * me.skills.composure);
             let notices = logistic((range - to_mate.length()) / 4.0)
                 * logistic((field - me.facing.angle_to(to_mate)) * 4.0)
-                * (1.0 - distracted);
+                * (1.0 - distracted)
+                * (1.0 - 0.4 * weary);
             let remembers = 1.0 + 0.6 * me.skills.vision;
             if chance(self.rng, notices) {
                 self.agents[index].noticed_until[mate] = self.now + remembers;
@@ -111,6 +117,31 @@ impl<R: Rng> Scene<'_, R> {
         let far_enough = ((away - 18.0) / 22.0).clamp(0.0, 1.0);
         let near_enough = 1.0 - away / (1.15 * PITCH_LENGTH);
         threat(at) + OPEN_FIELD * open_field * far_enough * near_enough
+    }
+
+    /// What having the ball at `at` is worth to this player: the ground and the room he has there or,
+    /// with nobody left to beat, the goal itself, however far off it still is.
+    fn worth_to(&self, index: usize, at: Vec2, nearest: f64) -> f64 {
+        let in_play = self.prospect(at) * freedom(nearest);
+        in_play.max(ONE_ON_ONE * self.clear_run(index, at))
+    }
+
+    /// The chance that, with the ball at `at`, he gets to within ten metres of goal before anybody
+    /// but the goalkeeper can stop him.
+    fn clear_run(&self, index: usize, at: Vec2) -> f64 {
+        let in_front_of_goal = GOAL - Vec2::new(10.0, 0.0);
+        if at.x < 50.0 {
+            return 0.0;
+        }
+        let speed = top_speed(&self.agents[index]) * OPEN_ROAD;
+        let mine = at.distance(in_front_of_goal) / speed;
+        self.opponents()
+            .filter(|a| !a.goalkeeper && a.recovers_at <= self.now)
+            .map(|a| {
+                let theirs = 0.2 + (a.at.distance(in_front_of_goal) - 1.0).max(0.0) / 7.6;
+                logistic((theirs - mine) * 3.0)
+            })
+            .fold(1.0, f64::min)
     }
 
     /// How much is at stake where the ball is, against the final third's 1.0. Losing the ball and
@@ -139,7 +170,9 @@ impl<R: Rng> Scene<'_, R> {
         let worth = shot_quality(self.ball.at)
             * (1.0 + 0.6 * agent.skills.shooting)
             * (1.25 - 0.4 * pressure)
-            * 0.72f64.powf(blocked);
+            * 0.72f64.powf(blocked)
+            // A shot gives the ball away as well, if less dangerously than a tackle does.
+            - 0.5 * self.cost_of_losing_it();
         Play {
             kind: OptionKind::Shoot,
             at: GOAL,
@@ -166,7 +199,7 @@ impl<R: Rng> Scene<'_, R> {
     /// Carrying it a few metres, one way or another: can he be there before the nearest defender?
     fn add_dribbles(&self, index: usize, plays: &mut Vec<Play>) {
         let agent = &self.agents[index];
-        let speed = top_speed(agent) * (0.76 + 0.05 * agent.skills.dribbling);
+        let speed = top_speed(agent) * self.pace_on_the_ball(index);
         // With nobody near he looks further ahead.
         let stride = (0.6 * self.nearest_defender(agent.at)).clamp(5.0, 12.0);
         // A settled attack has a few opponents behind the ball too, and time.
@@ -190,7 +223,7 @@ impl<R: Rng> Scene<'_, R> {
             let gained = (agent.at.distance(GOAL) - at.distance(GOAL)) / stride;
             let in_time = 1.0 - 0.45 * hurry * (1.0 - gained).clamp(0.0, 1.0);
             let worth =
-                keeps * self.prospect(at) * freedom(self.nearest_defender(at).max(2.5)) * in_time
+                keeps * self.worth_to(index, at, self.nearest_defender(at).max(2.5)) * in_time
                     - (1.0 - keeps) * self.cost_of_losing_it();
             plays.push(Play {
                 kind: OptionKind::Dribble,
@@ -206,36 +239,72 @@ impl<R: Rng> Scene<'_, R> {
     fn add_passes(&self, index: usize, mate: usize, plays: &mut Vec<Play>) {
         let receiver = &self.agents[mate];
         let offside = receiver.at.x > self.offside_line() + 0.2;
-        // How far ahead of the play he thinks. A passer without it plays to where the mate is now.
-        let reads = (1.05 + 1.9 * self.agents[index].skills.vision).max(0.0);
+        // How far ahead of the play he thinks. A passer without it plays behind a man who runs.
+        let reads = (1.25 + 0.9 * self.agents[index].skills.vision).max(0.0);
         let run = self.run_of(mate);
-        for lead in [0.0, 0.5, 1.0, 1.6] {
-            if lead > reads || (lead > 0.0 && run.length() < 3.0) {
+        let flight = self.flight_to(receiver.at, run);
+        for further in [0.0, 0.5, 1.0] {
+            if further > 0.0 && (0.6 * further > reads - 0.8 || run.length() < 3.0) {
                 break;
             }
-            let at = kept_on_the_pitch(receiver.at + run * lead);
+            let at = kept_on_the_pitch(receiver.at + run * (flight.min(reads) + further));
             let distance = self.ball.at.distance(at);
             if distance < 4.0 {
                 continue;
             }
-            let speed = passing_speed(distance) * firmness(self.agents[index].skills.passing);
+            let speed = self.speed_of_a_pass(index, mate, at);
             let arrives = lane_open(self.ball.at, at, speed, self.opponents().map(|a| a.at))
                 * self.first_to(mate, at)
                 * if offside { 0.15 } else { 1.0 };
             plays.push(Play {
-                kind: if lead >= 1.0 {
+                kind: if further > 0.0 {
                     OptionKind::ThroughBall
                 } else {
                     OptionKind::Pass
                 },
                 at,
                 mate: Some(mate),
-                worth: arrives * self.prospect(at) * freedom(self.nearest_defender(at))
+                worth: arrives * self.worth_to(mate, at, self.nearest_defender(at))
                     - (1.0 - arrives) * self.cost_of_losing_it(),
                 arrives,
             });
         }
+        self.add_loft(index, mate, offside, plays);
         self.add_cross(mate, offside, plays);
+    }
+
+    /// Over whoever stands between them: what matters is who can be where it comes down.
+    fn add_loft(&self, index: usize, mate: usize, offside: bool, plays: &mut Vec<Play>) {
+        let receiver = &self.agents[mate];
+        let away = self.ball.at.distance(receiver.at);
+        // Into the box it is a cross, or nothing: there is no room left behind it.
+        let near_goal = receiver.at.distance(GOAL) < 20.0;
+        if offside || near_goal || !(17.0..45.0).contains(&away) {
+            return;
+        }
+        let reads = (1.25 + 0.9 * self.agents[index].skills.vision).max(0.0);
+        let lead = flight_of_a_loft(away).min(reads);
+        let at = kept_on_the_pitch(receiver.at + self.run_of(mate) * lead);
+        let flight = flight_of_a_loft(self.ball.at.distance(at));
+        let theirs = self.nearest_defender(at) / 7.5 + 0.35;
+        let skill = self.technique(index, OptionKind::LoftedPass);
+        let finds_him = (0.48 + 2.0 * skill - 0.012 * (away - 17.0)).clamp(0.1, 0.92);
+        let arrives = finds_him * logistic((theirs - 0.8 * flight) * 3.5 + 0.8);
+        plays.push(Play {
+            kind: OptionKind::LoftedPass,
+            at,
+            mate: Some(mate),
+            worth: arrives * self.worth_to(mate, at, self.nearest_defender(at))
+                - (1.0 - arrives) * self.cost_of_losing_it(),
+            arrives,
+        });
+    }
+
+    /// How long a pass takes to a man at `at` who goes on running.
+    fn flight_to(&self, at: Vec2, run: Vec2) -> f64 {
+        const METRES_A_SECOND: f64 = 11.5;
+        let first = self.ball.at.distance(at) / METRES_A_SECOND;
+        self.ball.at.distance(at + run * first) / METRES_A_SECOND
     }
 
     /// How a mate is moving, or about to: a run in behind waits for the ball at the offside line,
@@ -281,9 +350,11 @@ impl<R: Rng> Scene<'_, R> {
     fn judge(&mut self, index: usize, play: &Play) -> f64 {
         let pressure = self.felt_pressure(index);
         let stakes = self.stakes();
+        let weary = self.weariness(index);
         let agent = &self.agents[index];
         let error = (1.0 - 0.9 * agent.skills.decisions)
-            * (1.0 + pressure * (0.5 - 0.8 * agent.skills.composure));
+            * (1.0 + pressure * (0.5 - 0.8 * agent.skills.composure))
+            * (1.0 + 0.7 * weary);
         let role = &agent.role;
         // A selfish player sees more in going alone than there is; a team player sees it as it is.
         let selfish = -agent.skills.teamwork.min(0.0);
@@ -292,13 +363,14 @@ impl<R: Rng> Scene<'_, R> {
             OptionKind::Dribble => role.dribble * (1.0 + 0.3 * selfish),
             OptionKind::Hold => 1.0,
             OptionKind::Cross => role.cross,
-            OptionKind::Pass | OptionKind::ThroughBall => role.pass,
+            OptionKind::Pass | OptionKind::ThroughBall | OptionKind::LoftedPass => role.pass,
         };
         // Without vision he takes a mate for free who is not, or misses that he is.
         let sees_it_clearly = match play.kind {
-            OptionKind::Pass | OptionKind::ThroughBall | OptionKind::Cross => {
-                1.4 - 2.6 * agent.skills.vision
-            }
+            OptionKind::Pass
+            | OptionKind::ThroughBall
+            | OptionKind::LoftedPass
+            | OptionKind::Cross => 1.1 - 1.0 * agent.skills.vision,
             OptionKind::Shoot | OptionKind::Dribble | OptionKind::Hold => 1.0,
         };
         let misjudged = 0.3 * error * sees_it_clearly;
@@ -321,14 +393,18 @@ impl<R: Rng> Scene<'_, R> {
                 agent.urgency = 0.3;
             }
             OptionKind::Cross => self.cross(index, play.at),
-            OptionKind::Pass | OptionKind::ThroughBall => {
+            OptionKind::Pass | OptionKind::ThroughBall | OptionKind::LoftedPass => {
                 if let Some(mate) = play.mate {
                     if self.agents[mate].at.x > self.offside_line() + 0.2 {
                         self.mark_moment(crate::record::MomentKind::Offside, mate);
                         return Some(Outcome::Offside);
                     }
                     self.stats.passes_expected += play.arrives;
-                    self.pass(index, mate, play.at, play.kind == OptionKind::ThroughBall);
+                    if play.kind == OptionKind::LoftedPass {
+                        self.loft(index, mate, play.at);
+                    } else {
+                        self.pass(index, mate, play.at, play.kind == OptionKind::ThroughBall);
+                    }
                 }
             }
         }

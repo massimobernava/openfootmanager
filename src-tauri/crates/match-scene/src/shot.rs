@@ -32,9 +32,11 @@ impl<R: Rng> Scene<'_, R> {
     pub(crate) fn shoot(&mut self, index: usize) -> Option<Outcome> {
         let skill = self.agents[index].skills.shooting;
         let towards = GOAL - self.ball.at;
+        // With nobody on him he can pick his spot.
+        let time_to_aim = 0.78 + 0.32 * self.felt_pressure(index);
         let strike = Strike {
             speed: 23.0 + 7.0 * skill,
-            stray: 0.15 * (1.0 - 0.95 * skill) * self.unsteadiness(index, towards),
+            stray: 0.15 * (1.0 - 0.95 * skill) * time_to_aim * self.unsteadiness(index, towards),
         };
         self.strike(index, strike)
     }
@@ -111,7 +113,7 @@ impl<R: Rng> Scene<'_, R> {
         let passes = closest_on_segment(from, to, agent.at);
         let away = passes.distance(agent.at);
         let seconds = from.distance(passes) / speed;
-        let sees_it = 0.27 - 0.12 * agent.skills.reflexes;
+        let sees_it = 0.2 - 0.12 * agent.skills.reflexes;
         let dives = 5.0 + 0.7 * agent.skills.agility + 0.9 * agent.skills.reflexes;
         let reach = 1.35 + (seconds - sees_it).max(0.0) * dives;
         chance(self.rng, logistic((reach - away) * 2.6).min(0.96))

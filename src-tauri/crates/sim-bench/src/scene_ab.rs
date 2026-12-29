@@ -110,6 +110,8 @@ fn scene_side(team: &TeamData) -> Vec<Player> {
         Position::Forward => Line::Attack,
     };
     let mut placed = [0usize; 4];
+    // The zone engine's captain is whoever the manager names; here it is the best leader.
+    let captain = team.players.iter().max_by_key(|p| p.leadership);
     team.players
         .iter()
         .map(|p| {
@@ -124,6 +126,8 @@ fn scene_side(team: &TeamData) -> Vec<Player> {
                 lane: lane(line, place, count),
                 attributes: attributes(p),
                 condition: f64::from(p.condition),
+                breath: 100.0,
+                captain: captain.is_some_and(|c| c.id == p.id),
                 foot: Foot::Both,
                 role: role(p.role),
             }
@@ -178,6 +182,8 @@ fn tired(side: &[Player], minute: u8) -> Vec<Player> {
         // `deplete_stamina_tick` at an ordinary fitness of 77.
         let worn = 0.2 * (1.0 - stamina * 0.5) * 0.84 * f64::from(minute);
         player.condition = (player.condition - worn).max(5.0);
+        // He gets his wind back between attacks, less of it the more the match has taken.
+        player.breath = player.condition;
     }
     side
 }

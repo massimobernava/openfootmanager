@@ -11,10 +11,12 @@ use crate::value::{kept_on_the_pitch, threat};
 impl<R: Rng> Scene<'_, R> {
     pub(crate) fn defend(&mut self, index: usize) {
         let agent = &self.agents[index];
-        self.agents[index].thinks_at = self.now + 0.35 - 0.1 * agent.skills.positioning;
-        if matches!(self.ball.travel, Travel::Rolling { .. }) && self.rank_to_the_ball(index) < 2 {
-            self.chase(index);
-            return;
+        self.agents[index].thinks_at =
+            self.now + 0.3 - 0.1 * agent.skills.positioning - 0.1 * agent.skills.decisions;
+        if let Travel::Rolling { meant_for, .. } = self.ball.travel {
+            if self.goes_to_the_pass(index, meant_for) {
+                return;
+            }
         }
         let rank = self.rank_to_the_ball(index);
         if rank < self.defence.pressers {
@@ -26,6 +28,38 @@ impl<R: Rng> Scene<'_, R> {
         } else {
             self.stay_with_a_man(index);
         }
+    }
+
+    /// While a pass is on its way the two who can be there soonest, and whoever is nearest to the man
+    /// it is for, run to where it is going, not to where it is: to cut it out, or to be on him, goal
+    /// side, as he receives it.
+    fn goes_to_the_pass(&mut self, index: usize, meant_for: Option<usize>) -> bool {
+        let (_, mine) = self.meets_the_ball(index);
+        let receives = meant_for.map(|man| self.meets_the_ball(man));
+        let others = || {
+            (0..self.agents.len()).filter(|other| {
+                let agent = &self.agents[*other];
+                *other != index && agent.side == Side::Defence && !agent.goalkeeper
+            })
+        };
+        let sooner = others().filter(|other| self.meets_the_ball(*other).1 < mine);
+        let is_nearest_to_him = receives.is_some_and(|(at, _)| {
+            let my_way = self.agents[index].at.distance(at);
+            others().all(|other| self.agents[other].at.distance(at) > my_way)
+        });
+        if !is_nearest_to_him && sooner.count() >= 2 {
+            return false;
+        }
+        match receives {
+            Some((at, theirs)) if mine > theirs => {
+                let agent = &mut self.agents[index];
+                agent.target = kept_on_the_pitch(at + (GOAL - at).unit() * 1.5);
+                agent.urgency = 1.0;
+            }
+            Some(_) | None => self.chase(index),
+        }
+        self.agents[index].thinks_at = self.now + 0.2;
+        true
     }
 
     /// 0 for the defender best placed to go to the ball. One goal side of it counts as closer.
@@ -99,19 +133,24 @@ impl<R: Rng> Scene<'_, R> {
             return self.hold_the_line(index);
         };
         // Marking is done together: one who does not play for the others watches the ball a moment too
-        // long, and stays where he was going.
-        if !chance(self.rng, 0.85 + 0.5 * self.agents[index].skills.teamwork) {
+        // long, as a tired one does unless somebody is talking to him, and stays where he was going.
+        let keeps_at_it =
+            0.9 + 0.4 * self.agents[index].skills.teamwork + 0.35 * self.leadership_around(index)
+                - 0.4 * self.weariness(index);
+        if !chance(self.rng, keeps_at_it) {
             return;
         }
         let (man_at, running) = (self.agents[man].at, self.agents[man].velocity);
-        // Tighter the closer the man is to scoring.
-        let gap = (3.2 - 9.0 * threat(man_at)).clamp(0.9, 3.2);
+        // Tighter the closer the man is to scoring. With the side caught out he drops off instead, so
+        // as not to be run past: the men coming back need the time.
+        let drops = 9.0 * self.hurry() * ((92.0 - man_at.x) / 25.0).clamp(0.0, 1.0);
+        let gap = (3.2 - 9.0 * threat(man_at)).clamp(0.9, 3.2) + drops;
         let guess = 0.35 + 0.25 * self.agents[index].skills.defending;
         let expected = man_at + running * guess;
         let towards_ball = (self.ball.at - expected).unit();
         let target = expected
             + (GOAL - expected).unit() * gap
-            + towards_ball * (0.35 * gap)
+            + towards_ball * (0.35 * (gap - drops))
             + self.misplaced(index, 1.3);
         let agent = &mut self.agents[index];
         agent.target = kept_on_the_pitch(target);
@@ -136,7 +175,10 @@ impl<R: Rng> Scene<'_, R> {
                 .opponents()
                 .filter(|a| !a.goalkeeper && a.at.distance(attacker.at) + 0.1 < distance)
                 .count();
-            let cost = distance + 7.0 * closer as f64 - 25.0 * threat(attacker.at);
+            // Far from goal the middle comes first: a man out wide has further to go.
+            let wide =
+                (attacker.at.y - GOAL.y).abs() * ((95.0 - attacker.at.x) / 30.0).clamp(0.0, 1.0);
+            let cost = distance + 7.0 * closer as f64 - 25.0 * threat(attacker.at) + 0.5 * wide;
             if best.is_none_or(|(_, least)| cost < least) {
                 best = Some((man, cost));
             }
@@ -163,7 +205,7 @@ impl<R: Rng> Scene<'_, R> {
     fn misplaced(&mut self, index: usize, metres: f64) -> Vec2 {
         let reads = self.agents[index].skills.positioning;
         let led = self.leadership_around(index);
-        let off = metres * (1.0 - 0.7 * reads) * (1.0 - 0.35 * led);
+        let off = metres * (1.0 - 0.7 * reads) * (1.0 - 0.5 * led) * (1.0 + self.weariness(index));
         Vec2::new(normal(self.rng) * off, normal(self.rng) * off)
     }
 

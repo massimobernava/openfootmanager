@@ -431,6 +431,9 @@ nearest the play think for themselves; the others keep the shape until it reache
 almost nothing. A scene opens settled, with the ball arriving in the final third, or on a turnover,
 with the side that lost the ball still in its attacking shape: that is a counter-attack.
 Each player notices, chooses, moves, executes and contests, and each attribute acts at its own step.
+A pass draws on more than passing: a through ball on vision too, a long one over the top on vision
+and shooting, a first-time one on composure. Sprinting costs breath, and a player short of it sees
+less, judges worse and defends later. Leaders steady the players near them, the captain the whole side.
 From `src-tauri/`:
 
 - `cargo run --release -p match-scene -- view --out scenes.html` writes a page to watch scenes in,

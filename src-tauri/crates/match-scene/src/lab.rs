@@ -73,6 +73,8 @@ fn add_stats(sum: &mut SceneStats, one: &SceneStats) {
         passes_received,
         through_balls,
         through_balls_received,
+        lofted,
+        lofted_received,
         crosses,
         headers_won,
         aerial_duels,

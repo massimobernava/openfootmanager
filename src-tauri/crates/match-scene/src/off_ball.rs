@@ -4,8 +4,9 @@ use rand::{Rng, RngExt};
 
 use crate::ball::{passing_speed, Travel};
 use crate::math::{chance, normal, Vec2};
+use crate::model::{Line, GOAL, PITCH_LENGTH};
 use crate::shape::ENTRY;
-use crate::sim::{Scene, Side};
+use crate::sim::{Scene, Side, TICK};
 use crate::value::{freedom, kept_on_the_pitch, lane_open};
 
 impl<R: Rng> Scene<'_, R> {
@@ -20,20 +21,43 @@ impl<R: Rng> Scene<'_, R> {
             }
         }
         // A team player works for the man on the ball each time he looks up; the others watch.
-        let works = chance(self.rng, 0.6 + 0.4 * agent.skills.teamwork);
+        let works = chance(self.rng, 0.82 + 0.2 * agent.skills.teamwork);
         self.agents[index].thinks_at = self.now + reads_again;
         if !works {
+            // He goes on where he was going, without conviction: easy to mark.
             let agent = &mut self.agents[index];
-            // Standing where he is, he is easy to mark.
-            agent.target = agent.at;
-            agent.urgency = 0.25;
+            agent.urgency *= 0.5;
             agent.running_behind = false;
             return;
         }
-        if self.goes_in_behind(index) {
+        if self.breaks_forward(index) || self.goes_in_behind(index) {
             return;
         }
         self.finds_space(index);
+    }
+
+    /// On the break everybody who can get ahead of the ball sprints there, spread across the pitch,
+    /// so that the defenders still back have more men to follow than they are.
+    fn breaks_forward(&mut self, index: usize) -> bool {
+        let ball = self.ball_in(0.5);
+        let agent = &self.agents[index];
+        let too_far_back = agent.at.x < ball.x - 22.0 || agent.line == Line::Defence;
+        if self.hurry() < 0.5 || ball.x > 85.0 || too_far_back {
+            return false;
+        }
+        // Down his own side while there is ground to cover, and in towards the goal near it.
+        let lane = GOAL.y + (agent.anchor.y - GOAL.y) * (1.0 - 0.5 * (ball.x / PITCH_LENGTH));
+        let ahead = if agent.line == Line::Attack {
+            24.0
+        } else {
+            14.0
+        };
+        let agent = &mut self.agents[index];
+        agent.target = kept_on_the_pitch(Vec2::new(ball.x + ahead, lane));
+        agent.urgency = 1.0;
+        agent.running_behind = agent.line == Line::Attack;
+        self.stay_onside(index);
+        true
     }
 
     /// A run past the last defender, started level with him, when there is ground to run into.
@@ -45,7 +69,7 @@ impl<R: Rng> Scene<'_, R> {
             self.agents[index].running_behind = false;
             return false;
         }
-        let eager = (0.22 + 0.12 * agent.skills.positioning + 0.12 * agent.skills.teamwork)
+        let eager = (0.22 + 0.12 * agent.skills.positioning + 0.25 * agent.skills.teamwork)
             * agent.role.run_behind;
         if !agent.running_behind && !chance(self.rng, eager) {
             return false;
@@ -139,7 +163,7 @@ impl<R: Rng> Scene<'_, R> {
         agent.urgency = if breaking && agent.at.x < best.0.x {
             1.0
         } else if agent.at.distance(best.0) > 5.0 {
-            0.8
+            0.72
         } else {
             0.55
         };
@@ -187,19 +211,42 @@ impl<R: Rng> Scene<'_, R> {
         }
     }
 
-    /// Goes to meet a rolling ball where he can first reach it.
-    pub(crate) fn chase(&mut self, index: usize) {
+    /// Where he can first reach a rolling ball, and in how many seconds. A ball that will get there
+    /// a moment before him is still the one to go for: it may be slower than he thinks, and letting
+    /// it by means chasing it.
+    pub(crate) fn meets_the_ball(&self, index: usize) -> (Vec2, f64) {
+        const NEARLY: f64 = 0.25;
+        const LOOKS_AHEAD: u32 = 40;
         let agent = &self.agents[index];
         let speed = crate::movement::top_speed(agent);
-        let mut meeting = self.ball_in(3.0);
-        for step in 1..=12 {
-            let seconds = f64::from(step) * 0.25;
+        let mut nearly: Option<(Vec2, f64, f64)> = None;
+        for step in 1..=LOOKS_AHEAD {
+            let seconds = f64::from(step) * TICK;
             let at = self.ball_in(seconds);
-            if agent.at.distance(at) <= speed * seconds {
-                meeting = at;
-                break;
+            let away = at - agent.at;
+            // Getting up to speed, longer when he is going the other way.
+            let already = (agent.velocity.dot(away.unit()) / speed).clamp(-1.0, 1.0);
+            let needs = 0.3 * (1.0 - already) + (away.length() - 0.6).max(0.0) / speed;
+            if needs <= seconds {
+                return match nearly {
+                    Some((at, needs, _)) if step > 12 => (at, needs),
+                    Some(_) | None => (at, needs),
+                };
+            }
+            let late = needs - seconds;
+            if late < NEARLY && nearly.is_none_or(|(_, _, least)| late < least) {
+                nearly = Some((at, needs, late));
             }
         }
+        let at = self.ball_in(f64::from(LOOKS_AHEAD) * TICK);
+        nearly.map_or((at, agent.at.distance(at) / speed), |(at, needs, _)| {
+            (at, needs)
+        })
+    }
+
+    /// Goes to meet a rolling ball where he can first reach it.
+    pub(crate) fn chase(&mut self, index: usize) {
+        let (meeting, _) = self.meets_the_ball(index);
         let agent = &mut self.agents[index];
         agent.target = meeting;
         agent.urgency = 1.0;

@@ -20,6 +20,7 @@ pub struct RecordedPlayer {
     pub name: String,
     pub side: &'static str,
     pub role: &'static str,
+    pub captain: bool,
     /// The attributes that set him apart, as `(name, rating)`.
     pub strengths: Vec<(&'static str, u8)>,
 }
@@ -32,6 +33,8 @@ pub struct Frame {
     pub players: Vec<Vec2>,
     /// Metres a second, player by player.
     pub speeds: Vec<f64>,
+    /// Each player's wind, 0 to 1.
+    pub breath: Vec<f64>,
     /// Who thinks for himself at this moment; the others keep the shape.
     pub involved: Vec<bool>,
 }
@@ -41,6 +44,8 @@ pub enum OptionKind {
     Shoot,
     Pass,
     ThroughBall,
+    /// Over the heads of those in between, to a man further away.
+    LoftedPass,
     Cross,
     Dribble,
     Hold,
@@ -70,6 +75,7 @@ pub struct Choice {
 pub enum MomentKind {
     Pass,
     ThroughBall,
+    LoftedPass,
     Cross,
     Received,
     Miscontrolled,

@@ -105,16 +105,20 @@ impl<R: Rng> Scene<'_, R> {
         let ball = self.ball_in(0.5);
         let furthest = self.offside_line() - 1.0;
         let now = self.now;
+        let hurry = self.hurry();
         let agent = &mut self.agents[index];
         let mut target = place(agent, ball);
         if agent.side == Side::Attack && !agent.goalkeeper {
             target.x = target.x.min(furthest);
         }
+        let breaking = agent.side == Side::Attack && agent.line != Line::Defence && hurry > 0.5;
         let caught_ahead = agent.side == Side::Defence && agent.at.x < target.x - 4.0;
         agent.urgency = match (caught_ahead, agent.line) {
             // The forwards leave the running back to the others.
             (true, Line::Attack) => 0.5,
             (true, _) => 0.7 + 0.3 * agent.skills.teamwork,
+            // A break is joined at a run or not at all.
+            (false, _) if breaking && agent.at.x < target.x => 0.8 + 0.2 * agent.skills.teamwork,
             (false, _) => (agent.at.distance(target) / 14.0).clamp(0.3, 0.75),
         };
         agent.target = target;
