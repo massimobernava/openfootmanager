@@ -56,6 +56,8 @@ fn player(team_id: &str, id: &str, position: Position) -> Player {
     player.team_id = Some(team_id.to_string());
     player.condition = 100;
     player.fitness = 75;
+    // As the game keeps it: the duels go by it as well.
+    player.ovr = 65;
     player
 }
 
@@ -220,7 +222,7 @@ fn against(
 fn nothing(_: &mut LiveMatchSession) {}
 
 // The out-of-position factor (0.90) on a defender's rating moves an opponent's duel rate by about
-// +0.024 between these identical 65-rated sides at the default home advantage, and on a
+// +0.077 between these identical 65-rated sides at the default home advantage, and on a
 // goalkeeper's rating moves its conversion on target by about +0.043 (conversion is
 // base + (shooter - keeper) / 150, and the keeper loses a tenth of about 65). The bands are half
 // to one and a half times that; their floors are about three times the seed-to-seed noise at the
@@ -236,7 +238,7 @@ fn strikers_fielded_in_defence_lose_more_duels_than_natural_defenders() {
     let misplaced = against(MATCHES, &|| strikers_at_the_back("alpha"), &nothing);
     let delta = misplaced.duel_rate() - natural.duel_rate();
     assert!(
-        (0.012..=0.036).contains(&delta),
+        (0.038..=0.116).contains(&delta),
         "the opponent's duel rate moved {delta:+.4}"
     );
 }
@@ -305,7 +307,7 @@ fn strikers_brought_on_in_defence_play_at_the_defences_cost() {
     );
     let delta = misplaced.duel_rate() - natural.duel_rate();
     assert!(
-        (0.012..=0.036).contains(&delta),
+        (0.038..=0.116).contains(&delta),
         "the opponent's duel rate moved {delta:+.4}"
     );
 }

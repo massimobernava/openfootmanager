@@ -101,8 +101,7 @@ impl LiveMatchState {
         let att_rating = self.condition_adjusted_skill(&attacker, att_raw)
             * trait_bonus(&attacker, TraitContext::Midfield);
         let def_rating = self.condition_adjusted_skill(&defender, def_raw)
-            * trait_bonus(&defender, TraitContext::Tackling)
-            * self.short_handed_cover(def_side);
+            * trait_bonus(&defender, TraitContext::Tackling);
 
         let att_mod = play_style_modifier(
             self.team_ref(att_side).play_style,
@@ -120,10 +119,14 @@ impl LiveMatchState {
                 false,
             ) * role_modifier(Position::Midfielder, defender.role, PlayStylePhase::Defense);
         let att_eff = att_rating
+            * self.how_much_the_better_man_tells(&attacker, &defender)
             * att_mod
             * crate::shared::home_mod(att_side, &self.config)
             * tactics_tempo_progression(&self.team_ref(att_side).tactics);
-        let def_eff = def_rating * def_mod * crate::shared::home_mod(def_side, &self.config);
+        let def_eff = def_rating
+            * self.short_handed_cover(def_side)
+            * def_mod
+            * crate::shared::home_mod(def_side, &self.config);
         let success = att_eff / (att_eff + def_eff);
 
         if rng.random_range(0.0..1.0f64) < success {
@@ -188,13 +191,12 @@ impl LiveMatchState {
         let def_raw = (defender.defending as f64
             + defender.tackling as f64
             + defender.positioning as f64
-            + defender.aerial as f64)
+            + defender.pace as f64)
             / 4.0;
         let att_rating = self.condition_adjusted_skill(&attacker, att_raw)
             * trait_bonus(&attacker, TraitContext::Dribbling);
         let def_rating = self.condition_adjusted_skill(&defender, def_raw)
-            * trait_bonus(&defender, TraitContext::Tackling)
-            * self.short_handed_cover(def_side);
+            * trait_bonus(&defender, TraitContext::Tackling);
 
         let att_mod = play_style_modifier(
             self.team_ref(att_side).play_style,
@@ -206,8 +208,12 @@ impl LiveMatchState {
             PlayStylePhase::Defense,
             true,
         ) * role_modifier(Position::Defender, defender.role, PlayStylePhase::Defense);
-        let att_eff = att_rating * att_mod * crate::shared::home_mod(att_side, &self.config);
+        let att_eff = att_rating
+            * self.how_much_the_better_man_tells(&attacker, &defender)
+            * att_mod
+            * crate::shared::home_mod(att_side, &self.config);
         let def_eff = def_rating
+            * self.short_handed_cover(def_side)
             * def_mod
             * crate::shared::home_mod(def_side, &self.config)
             * tactics_shape_modifier(&self.team_ref(def_side).tactics)
@@ -348,7 +354,7 @@ impl LiveMatchState {
             * trait_bonus(&goalkeeper, TraitContext::Goalkeeping);
 
         let accuracy =
-            (self.config.shot_accuracy_base + (shoot_rating - 50.0) / 200.0).clamp(0.15, 0.85);
+            self.chance_on_target((&shooter, shoot_rating), assister.as_ref(), def_side, rng);
 
         if rng.random_range(0.0..1.0f64) > accuracy {
             let detail = EventDetail::Shot {
@@ -421,6 +427,23 @@ impl LiveMatchState {
         }
 
         events
+    }
+
+    /// The chance that a shot is on target: how well he strikes it, how good he is against whoever is
+    /// on him, for a good defender hurries him and gets in the way, and how good the man who played
+    /// the ball to him.
+    fn chance_on_target<R: Rng>(
+        &self,
+        (shooter, shoot_rating): (&PlayerSnap, f64),
+        maker: Option<&PlayerSnap>,
+        def_side: Side,
+        rng: &mut R,
+    ) -> f64 {
+        let marker = self.overall(&self.snap_player(def_side, Position::Defender, rng));
+        let strikes_it = (shoot_rating - 50.0) / 200.0;
+        let gets_free = (self.overall(shooter) - marker) / 300.0;
+        let is_served = maker.map_or(0.0, |maker| (self.overall(maker) - marker) / 130.0);
+        (self.config.shot_accuracy_base + strikes_it + gets_free + is_served).clamp(0.10, 0.85)
     }
 
     // -----------------------------------------------------------------------

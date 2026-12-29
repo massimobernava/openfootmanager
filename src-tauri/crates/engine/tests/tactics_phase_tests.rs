@@ -16,7 +16,8 @@ use engine::{
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
-const SEEDS: u64 = 200;
+/// What a tempo adds to the shots of a side is about one in fifty: two hundred matches do not show it.
+const SEEDS: u64 = 1500;
 const SHOTS: [EventType; 4] = [
     EventType::Goal,
     EventType::ShotSaved,

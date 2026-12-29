@@ -179,7 +179,7 @@ fn a_flat_league_world_is_rejected_before_a_day_is_played() {
 
 /// A seed whose opening results get that manager sacked. In most seeds he wins enough early on to
 /// save his job, so a change to how matches play out can call for another one.
-const SACKED_SEED: u64 = 6;
+const SACKED_SEED: u64 = 46;
 
 /// A manager the board is about to sack: satisfaction gone and a warning
 /// already given. Left alone, the game fires them on the first day and every

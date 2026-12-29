@@ -15,7 +15,7 @@
 //!   clean sheets under the band): lower still, away clean sheets leave their band first.
 
 use engine::live_match::LiveMatchState;
-use engine::{EventType, MatchConfig};
+use engine::{EventType, MatchConfig, Position};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
@@ -129,3 +129,44 @@ const ACCURACY_HIGH: f64 = 0.53;
 /// the noise of a share over some 16,000 shots on target.
 const CONVERSION_LOW: f64 = 0.246;
 const CONVERSION_HIGH: f64 = 0.286;
+
+/// The goals a match an equal side scores against the same side with `line` moved by `points`.
+fn goals_against_a_line_moved_by(line: Position, points: i16) -> f64 {
+    let mut goals = 0;
+    for seed in 0..SEEDS {
+        let mut away = equal_side("a");
+        for player in away.players.iter_mut().filter(|p| p.position == line) {
+            let moved = |value: u8| (i16::from(value) + points) as u8;
+            player.ovr = moved(player.ovr);
+            player.defending = moved(player.defending);
+            player.tackling = moved(player.tackling);
+            player.positioning = moved(player.positioning);
+            player.pace = moved(player.pace);
+        }
+        let mut state = LiveMatchState::new(
+            equal_side("h"),
+            away,
+            MatchConfig::default(),
+            vec![],
+            vec![],
+            false,
+        );
+        let mut rng = StdRng::seed_from_u64(seed);
+        while !state.step_minute(&mut rng).is_finished {}
+        goals += u32::from(state.snapshot().home_score);
+    }
+    f64::from(goals) / SEEDS as f64
+}
+
+/// Given a side that meets the same opponents with a back four of 70 and with one of 80,
+/// When they play many matches,
+/// Then it scores at least a fifth fewer against the better one: a defence is worth building.
+#[test]
+fn a_better_back_line_concedes_clearly_fewer() {
+    let ordinary = goals_against_a_line_moved_by(Position::Defender, 0);
+    let better = goals_against_a_line_moved_by(Position::Defender, 10);
+    assert!(
+        better < 0.8 * ordinary,
+        "{better:.2} against {ordinary:.2} goals a match"
+    );
+}

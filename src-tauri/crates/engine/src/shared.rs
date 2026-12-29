@@ -14,6 +14,8 @@ use crate::types::{
 #[allow(dead_code)]
 pub(crate) struct PlayerSnap {
     pub id: String,
+    /// How good he is altogether.
+    pub ovr: u8,
     pub pace: u8,
     pub stamina: u8,
     pub strength: u8,
@@ -53,6 +55,7 @@ impl PlayerSnap {
     pub fn nobody() -> Self {
         Self {
             id: String::new(),
+            ovr: 0,
             pace: 0,
             stamina: 0,
             strength: 0,
@@ -83,6 +86,7 @@ impl PlayerSnap {
     pub fn from(p: &PlayerData) -> Self {
         Self {
             id: p.id.clone(),
+            ovr: p.ovr,
             pace: p.pace,
             stamina: p.stamina,
             strength: p.strength,
@@ -387,16 +391,16 @@ pub(crate) fn play_style_modifier(
         return 1.0;
     }
     match (style, phase) {
-        (PlayStyle::Attacking, PlayStylePhase::Attack) => 1.12,
-        (PlayStyle::Attacking, PlayStylePhase::Defense) => 0.93,
+        (PlayStyle::Attacking, PlayStylePhase::Attack) => 1.22,
+        (PlayStyle::Attacking, PlayStylePhase::Defense) => 0.95,
         (PlayStyle::Defensive, PlayStylePhase::Defense) => 1.12,
         (PlayStyle::Defensive, PlayStylePhase::Attack) => 0.93,
         (PlayStyle::Possession, PlayStylePhase::Midfield) => 1.15,
         (PlayStyle::Possession, PlayStylePhase::Attack) => 0.97,
-        (PlayStyle::Counter, PlayStylePhase::Attack) => 1.18,
+        (PlayStyle::Counter, PlayStylePhase::Attack) => 1.14,
         (PlayStyle::Counter, PlayStylePhase::Midfield) => 0.92,
         (PlayStyle::HighPress, PlayStylePhase::Press) => 1.20,
-        (PlayStyle::HighPress, PlayStylePhase::Defense) => 0.95,
+        (PlayStyle::HighPress, PlayStylePhase::Defense) => 0.96,
         _ => 1.0,
     }
 }

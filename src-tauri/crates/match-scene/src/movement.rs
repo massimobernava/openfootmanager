@@ -40,7 +40,7 @@ impl<R: Rng> Scene<'_, R> {
             let away = a.at - agent.at;
             away.length() < ROOM && away.unit().dot(agent.facing) > 0.3
         });
-        let close_control = 0.78 + 0.05 * agent.skills.dribbling;
+        let close_control = 0.78 + 0.1 * agent.skills.dribbling;
         if in_his_way {
             close_control
         } else {

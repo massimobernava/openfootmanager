@@ -114,9 +114,9 @@ impl<R: Rng> Scene<'_, R> {
         let holds_it = if shielding {
             1.1 * c.skills.strength + 0.4 * c.skills.dribbling
         } else {
-            0.9 * c.skills.dribbling + 0.9 * c.skills.agility + 0.9 * c.skills.strength
+            1.3 * c.skills.dribbling + 0.7 * c.skills.agility + 0.7 * c.skills.strength
         };
-        let takes_it = 1.6 * d.tackling + 0.9 * d.defending + 0.8 * d.strength;
+        let takes_it = 2.2 * d.tackling + 1.2 * d.defending + 0.6 * d.strength;
         let wins = logistic(-0.35 + takes_it - holds_it + 0.9 * exposed);
         if chance(self.rng, wins) {
             self.mark_moment(MomentKind::Tackled, defender);
@@ -149,7 +149,7 @@ impl<R: Rng> Scene<'_, R> {
         let mut near: Vec<(usize, f64)> = Vec::new();
         for (index, agent) in self.agents.iter().enumerate() {
             let reads = match agent.side {
-                Side::Defence => 0.25 * agent.skills.positioning,
+                Side::Defence => 0.4 * agent.skills.positioning,
                 Side::Attack => 0.0,
             };
             // A hard pass covers more than a stride between two looks: what counts is its path.
@@ -174,7 +174,7 @@ impl<R: Rng> Scene<'_, R> {
                     // A fast ball goes past a leg; a player who reads the game is set for it.
                     let skills = &self.agents[index].skills;
                     let reads =
-                        0.61 - speed * 0.02 + 0.16 * skills.positioning + 0.12 * skills.defending;
+                        0.61 - speed * 0.02 + 0.3 * skills.positioning + 0.2 * skills.defending;
                     if chance(self.rng, reads.clamp(0.1, 0.95)) {
                         let (moment, outcome) = if meant_for.is_some() {
                             (MomentKind::Intercepted, Outcome::Intercepted)
@@ -244,7 +244,7 @@ impl<R: Rng> Scene<'_, R> {
     /// Whether he only fists it away: a safe pair of hands seldom has to.
     fn punches(&mut self, goalkeeper: usize) -> bool {
         let handling = self.agents[goalkeeper].skills.handling;
-        chance(self.rng, 0.3 - 0.5 * handling)
+        chance(self.rng, 0.3 - 0.7 * handling)
     }
 
     /// Away from the box a header is between two men; the others wait for where it drops.

@@ -10,6 +10,11 @@ use crate::types::{PlayerData, Position, Side, TeamData};
 /// The ground each missing player adds to what the rest of a side must cover when it defends.
 const SHORT_HANDED_COST: f64 = 0.7;
 
+/// The odds of a duel are the two ratings' ratio to this power. At 1, a man ten points better wins
+/// 53 of a hundred, and a side's line is worth a fraction of what it is on real pitches
+/// (`sim-bench --real-league --weights`).
+const DUEL_SHARPNESS: f64 = 4.0;
+
 use super::{LiveMatchState, SetPieceTakers};
 
 // ---------------------------------------------------------------------------
@@ -59,6 +64,25 @@ impl LiveMatchState {
         base_skill
             * condition_factor(condition)
             * crate::shared::rating_factor(player.familiarity, player.morale_factor)
+    }
+
+    /// How good a player is altogether, as he is now.
+    pub(super) fn overall(&self, player: &PlayerSnap) -> f64 {
+        self.condition_adjusted_skill(player, f64::from(player.ovr))
+    }
+
+    /// What to multiply `own`'s rating in a duel by, before it is set against the other's as
+    /// `own / (own + other)`, for the better man to win as often as he should. 1.0 between equals.
+    ///
+    /// It goes by how good the two are altogether, not by the few attributes of the duel: those of
+    /// the forwards may be higher than those of the defenders all over a league, and counted four
+    /// times over they made a goal more a match.
+    pub(super) fn how_much_the_better_man_tells(
+        &self,
+        own: &PlayerSnap,
+        other: &PlayerSnap,
+    ) -> f64 {
+        (self.overall(own).max(1.0) / self.overall(other).max(1.0)).powf(DUEL_SHARPNESS - 1.0)
     }
 
     // -----------------------------------------------------------------------

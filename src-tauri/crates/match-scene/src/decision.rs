@@ -128,7 +128,7 @@ impl<R: Rng> Scene<'_, R> {
             let to_mate = self.agents[mate].at - me.at;
             // A team player shows himself and calls for it.
             let calls = self.agents[mate].skills.teamwork;
-            let range = 24.0 + 15.0 * me.skills.vision + 14.0 * calls;
+            let range = 24.0 + 22.0 * me.skills.vision + 14.0 * calls;
             // Wider than where he runs: he looks over his shoulder.
             let field = 1.75 + 0.5 * me.skills.vision + 0.4 * calls;
             let distracted = pressure * (0.35 - 0.35 * me.skills.composure);
@@ -511,7 +511,7 @@ impl<R: Rng> Scene<'_, R> {
         let stakes = self.stakes() * unhurried;
         let weary = self.weariness(index);
         let agent = &self.agents[index];
-        let error = (1.0 - 0.9 * agent.skills.decisions)
+        let error = (1.0 - 1.5 * agent.skills.decisions)
             * (1.0 + pressure * (0.5 - 0.8 * agent.skills.composure))
             * (1.0 + 0.7 * weary);
         let role = &agent.role;
@@ -530,7 +530,7 @@ impl<R: Rng> Scene<'_, R> {
             OptionKind::Pass
             | OptionKind::ThroughBall
             | OptionKind::LoftedPass
-            | OptionKind::Cross => 1.1 - 1.0 * agent.skills.vision,
+            | OptionKind::Cross => 1.1 - 1.5 * agent.skills.vision,
             OptionKind::Shoot | OptionKind::Dribble | OptionKind::Hold | OptionKind::LongKick => {
                 1.0
             }
@@ -542,7 +542,7 @@ impl<R: Rng> Scene<'_, R> {
     fn carry_out(&mut self, index: usize, play: Play) -> Option<Outcome> {
         let agent = &mut self.agents[index];
         agent.shielding = play.kind == OptionKind::Hold;
-        agent.thinks_at = self.now + 0.45 - 0.12 * agent.skills.decisions;
+        agent.thinks_at = self.now + 0.45 - 0.25 * agent.skills.decisions;
         match play.kind {
             OptionKind::Shoot => return self.shoot(index),
             OptionKind::Dribble => {

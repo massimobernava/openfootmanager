@@ -109,8 +109,8 @@ pub(crate) struct Match {
     pub names: [String; 2],
     pub scenes: Vec<Played>,
     pub zone: [u32; 2],
-    /// How strong each eleven was at kick-off.
-    pub strength: [f64; 2],
+    /// Both sides as they kicked off.
+    pub sides: [TeamData; 2],
 }
 
 /// What a side did in a match, or in many.
@@ -216,6 +216,10 @@ impl Totals {
 }
 
 impl Match {
+    pub fn strength(&self) -> [f64; 2] {
+        [strength(&self.sides[0]), strength(&self.sides[1])]
+    }
+
     pub(crate) fn totals(&self, side: Side) -> Totals {
         let mut totals = Totals {
             matches: 1.0,
@@ -661,7 +665,7 @@ pub(crate) fn play_fixture(fixture: &Fixture, index: usize, seed: u64) -> Result
         names,
         scenes: Vec::new(),
         zone: [0, 0],
-        strength: [Side::Home, Side::Away].map(|side| strength(session.match_state.team(side))),
+        sides: [Side::Home, Side::Away].map(|side| session.match_state.team(side).clone()),
     };
     let mut chain = Chain {
         feet: &fixture.feet,

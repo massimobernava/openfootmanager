@@ -67,7 +67,7 @@ pub(crate) fn passing_speed(metres: f64) -> f64 {
 /// How hard a player can hit a pass and still have it arrive playable, against `passing_speed`: a
 /// firm pass gives the defenders on its way less time.
 fn firmness(passing: f64) -> f64 {
-    1.0 + 0.2 * passing
+    1.0 + 0.3 * passing
 }
 
 /// How long a lofted pass over `metres` is on its way.

@@ -151,23 +151,23 @@ fn spread(values: &[f64]) -> f64 {
 
 /// A match to play: its place in the league's fixtures and the two clubs in the table.
 #[derive(Clone, Copy)]
-struct Meeting {
-    index: usize,
-    home: usize,
-    away: usize,
+pub(crate) struct Meeting {
+    pub index: usize,
+    pub home: usize,
+    pub away: usize,
 }
 
 /// The league as it can be played over again: everybody rested and every match still to come.
-struct League {
-    fixture: Fixture,
+pub(crate) struct League {
+    pub fixture: Fixture,
     /// By id, with their names, in the order of the table's rows.
-    clubs: Vec<(String, String)>,
-    meetings: Vec<Meeting>,
+    pub clubs: Vec<(String, String)>,
+    pub meetings: Vec<Meeting>,
     /// What the career has made of it so far.
     career: Table,
 }
 
-fn league(save: &Path) -> Result<League, String> {
+pub(crate) fn league(save: &Path) -> Result<League, String> {
     let mut fixture = next_fixture(open_a_copy(save)?)?;
     let clubs = clubs(&fixture)?;
     let place = |id: &str| clubs.iter().position(|(club, _)| club == id);
@@ -198,7 +198,7 @@ fn league(save: &Path) -> Result<League, String> {
     })
 }
 
-const STYLES: [PlayStyle; 6] = [
+pub(crate) const STYLES: [PlayStyle; 6] = [
     PlayStyle::Balanced,
     PlayStyle::Attacking,
     PlayStyle::Defensive,
@@ -372,7 +372,7 @@ fn play_seasons(
         let both = [Side::Home, Side::Away].map(|side| played.totals(side));
         let mut starts = Starts::default();
         starts.count(&played);
-        Ok::<_, String>((meeting, both, played.zone, played.strength, starts))
+        Ok::<_, String>((meeting, both, played.zone, played.strength(), starts))
     });
     let (mut scenes, mut zone) = (Table::of(clubs), Table::of(clubs));
     let mut expected = Table::of(clubs);

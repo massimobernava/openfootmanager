@@ -103,7 +103,7 @@ impl<R: Rng> Scene<'_, R> {
     /// he is heading, for a better defender. The tackle itself is `contest`'s.
     fn contain(&mut self, index: usize) {
         let agent = &self.agents[index];
-        let guess = 0.25 + 0.2 * agent.skills.defending;
+        let guess = 0.25 + 0.4 * agent.skills.defending;
         let ball = self.ball_in(guess);
         let goal_side = (GOAL - ball).unit();
         let stand_off =
@@ -120,7 +120,7 @@ impl<R: Rng> Scene<'_, R> {
         agent.target = target;
         agent.urgency = 1.0;
         // He watches the man's feet: he answers each change of direction sooner.
-        agent.thinks_at = self.now + 0.2 - 0.07 * agent.skills.defending;
+        agent.thinks_at = self.now + 0.2 - 0.15 * agent.skills.defending;
     }
 
     /// A counter-attack with as many attackers up as there are defenders behind the ball: going in
@@ -165,8 +165,8 @@ impl<R: Rng> Scene<'_, R> {
         // as not to be run past: the men coming back need the time.
         let drops = 9.0 * self.hurry() * ((92.0 - man_at.x) / 25.0).clamp(0.0, 1.0);
         let follows = self.defence.follows_his_man;
-        let gap = (3.2 - 9.0 * threat(man_at)).clamp(0.9, 3.2) * (1.0 - 0.35 * follows) + drops;
-        let guess = 0.35 + 0.25 * self.agents[index].skills.defending;
+        let gap = (3.2 - 9.0 * threat(man_at)).clamp(0.9, 3.2) * (1.0 - 0.6 * follows) + drops;
+        let guess = 0.35 + 0.5 * self.agents[index].skills.defending + 0.15 * follows;
         let expected = man_at + running * guess;
         let towards_ball = (self.ball.at - expected).unit();
         let target = expected
@@ -176,7 +176,7 @@ impl<R: Rng> Scene<'_, R> {
         let target = self.hands_him_on(index, target);
         // Going with his man is what breaks up a line.
         let in_line = self.with_the_line(index, target);
-        let target = in_line + (target - in_line) * follows;
+        let target = in_line + (target - in_line) * 0.5 * follows;
         let agent = &mut self.agents[index];
         agent.target = kept_on_the_pitch(target);
         agent.urgency = if agent.at.distance(target) > 3.0 || running.length() > 5.0 {
@@ -233,7 +233,7 @@ impl<R: Rng> Scene<'_, R> {
                 best = Some((man, cost));
             }
         }
-        let goes_as_far_as = 22.0 + 10.0 * self.defence.follows_his_man;
+        let goes_as_far_as = 22.0 + 4.0 * self.defence.follows_his_man;
         best.filter(|(man, _)| self.agents[*man].at.distance(me) < goes_as_far_as)
             .map(|(man, _)| man)
     }
@@ -265,7 +265,7 @@ impl<R: Rng> Scene<'_, R> {
     fn misplaced(&mut self, index: usize, metres: f64) -> Vec2 {
         let reads = self.agents[index].skills.positioning;
         let led = self.leadership_around(index);
-        let off = metres * (1.0 - 0.7 * reads) * (1.0 - 0.5 * led) * (1.0 + self.weariness(index));
+        let off = metres * (1.0 - 1.1 * reads) * (1.0 - 0.5 * led) * (1.0 + self.weariness(index));
         Vec2::new(normal(self.rng) * off, normal(self.rng) * off)
     }
 

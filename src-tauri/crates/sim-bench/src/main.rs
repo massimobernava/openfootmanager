@@ -10,6 +10,7 @@ mod scene_sides;
 mod stats;
 mod targets;
 mod terminal;
+mod weights;
 
 use std::path::PathBuf;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -116,6 +117,11 @@ struct Cli {
     #[arg(long, requires = "real_league")]
     styles: bool,
 
+    /// With `--real-league`: what each attribute is worth in each line, and each style, to both engines
+    /// and in the overall rating. `--games` is seasons, each with other men; twenty tell most apart.
+    #[arg(long, requires = "real_league")]
+    weights: bool,
+
     // ── MatchConfig overrides ────────────────────────────────────────────────
     #[arg(long, help = "Home advantage multiplier (default 1.08)")]
     home_advantage: Option<f64>,
@@ -183,6 +189,9 @@ fn play_a_career(cli: &Cli) -> Option<Result<(), String>> {
     if let Some(save) = &cli.real_league {
         if cli.styles {
             return Some(real_league::styles(save, cli.games, seed));
+        }
+        if cli.weights {
+            return Some(weights::run(save, cli.games, seed));
         }
         return Some(real_league::run(save, cli.games, seed));
     }

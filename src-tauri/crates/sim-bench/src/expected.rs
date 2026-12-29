@@ -11,18 +11,24 @@ use engine::TeamData;
 
 /// How many goals more, as a logarithm, for each point its eleven is better than the other on average.
 /// Between 0.040 and 0.064 in every division.
-const A_POINT_OF_STRENGTH: f64 = 0.052;
+const MEASURED: f64 = 0.052;
+/// The clubs of one of the game's leagues are about half as far apart as those of a real one, six points
+/// between the best and the worst where Serie A has thirteen. Each point counts for more here, so that
+/// the table is as spread as a real one and a better squad is felt. To bring down again should the game
+/// come to make clubs that differ more.
+const A_POINT_OF_STRENGTH: f64 = 2.0 * MEASURED;
 /// Goals a match between two sides alike, home and away, as they are nowadays. The matches above are
 /// older, and home sides won more of them.
 const BETWEEN_EQUALS: [f64; 2] = [1.48, 1.19];
 /// Beyond this many goals there is nothing left to count.
 const MOST_GOALS: usize = 12;
 
-/// How strong an eleven is: its men's average rating, each less for a line he is not at home in.
+/// How strong an eleven is: its men's average rating, each less for a line he is not at home in, and
+/// for his mood.
 pub fn strength(team: &TeamData) -> f64 {
     let his = team.players.iter();
     let sum: f64 = his
-        .map(|player| f64::from(player.ovr) * player.familiarity_factor())
+        .map(|player| f64::from(player.ovr) * player.familiarity_factor() * player.morale_factor)
         .sum();
     sum / team.players.len().max(1) as f64
 }
@@ -82,14 +88,14 @@ mod tests {
         assert!((won + drawn + lost - 1.0).abs() < 1e-6);
     }
 
-    /// Given a side seven points better than another, champions against a side near the foot,
+    /// Given a side four points better than another, near the top against near the foot,
     /// When they meet on either ground,
     /// Then the better one is to score about twice as many or more, wherever it plays.
     #[test]
     fn strength_outweighs_the_ground() {
-        let [home, away] = goals([80.0, 73.0]);
+        let [home, away] = goals([74.0, 70.0]);
         assert!(home > 2.0 * away);
-        let [home, away] = goals([73.0, 80.0]);
+        let [home, away] = goals([70.0, 74.0]);
         assert!(away > 1.5 * home);
     }
 

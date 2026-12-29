@@ -171,13 +171,13 @@ pub fn tactics(style: PlayStyle, told: &TacticsConfig, standing: Standing) -> Ta
     };
     let (commits, careful) = match style {
         PlayStyle::Balanced | PlayStyle::HighPress => (0.0, 1.0),
-        PlayStyle::Attacking => (5.0, 0.9),
-        PlayStyle::Defensive => (-4.0, 1.1),
-        PlayStyle::Possession => (1.0, 1.2),
+        PlayStyle::Attacking => (3.0, 0.95),
+        PlayStyle::Defensive => (-1.0, 1.0),
+        PlayStyle::Possession => (1.0, 1.1),
         PlayStyle::Counter => (-2.0, 0.95),
     };
     let patient = match told.tempo {
-        Tempo::Patient => 1.2,
+        Tempo::Patient => 1.08,
         Tempo::Direct => 1.0,
     };
     let pushes_up = standing.pushes_up();
@@ -212,8 +212,8 @@ pub fn tactics(style: PlayStyle, told: &TacticsConfig, standing: Standing) -> Ta
         },
         follows_his_man: match told.marking_style {
             MarkingStyle::Zonal => 0.0,
-            MarkingStyle::Mixed => 0.4,
-            MarkingStyle::ManToMan => 0.8,
+            MarkingStyle::Mixed => 0.15,
+            MarkingStyle::ManToMan => 0.3,
         },
         closes_down: match told.pressing_intensity {
             PressingIntensity::Passive => -1.0,
@@ -238,14 +238,14 @@ pub fn breaks_at_once(
         PlayStyle::Counter => 2.0,
         PlayStyle::Balanced | PlayStyle::HighPress => 1.0,
         PlayStyle::Attacking => 0.85,
-        // It wins the ball with everybody behind it.
-        PlayStyle::Defensive => 0.8,
+        // The slow break it is told to make takes most of it away again: it lives on the few there are.
+        PlayStyle::Defensive => 3.2,
         PlayStyle::Possession => 0.4,
     };
     let wants_to = match told.break_speed {
-        BreakSpeed::Slow => 0.03,
+        BreakSpeed::Slow => 0.045,
         BreakSpeed::Medium => 0.06,
-        BreakSpeed::Fast => 0.1,
+        BreakSpeed::Fast => 0.09,
     };
     let gets_out = match against.counter_press_duration {
         CounterPressDuration::None => 1.0,

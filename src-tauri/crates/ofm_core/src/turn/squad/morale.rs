@@ -4,9 +4,10 @@
 
 /// The most a player's mood moves his match rating either way: at morale 100, or at 0. Judged,
 /// not measured: the literature on morale and performance is mostly self-report, so the size is
-/// kept small (a role moves a duel by 3 to 10%; a half-time talk, at most 12 morale points, moves
-/// a rating by at most 0.72%). The engine keeps its own, wider bound (`MORALE_FACTOR_RANGE`).
-const EXTREME_SHARE: f64 = 0.03;
+/// kept small: at 3% a side in high spirits was four points a man better than one in low, in a
+/// league whose best and worst are six apart, and the table was decided by it (`sim-bench
+/// --real-league`). A half-time talk, at most 12 morale points, moves a rating by at most 0.36%. The engine keeps its own, wider bound (`MORALE_FACTOR_RANGE`).
+const EXTREME_SHARE: f64 = 0.015;
 
 /// The factor on a rating at `morale` (0 to 100): 1.0 at 50, rising to `1 + EXTREME_SHARE` at 100
 /// and falling to `1 - EXTREME_SHARE` at 0, in a straight line. The same function builds the
@@ -29,13 +30,13 @@ mod tests {
 
     /// Given the two ends of the scale
     /// When their factors are built
-    /// Then they are the 3% either way the size was approved at, and the middle of each half is half
+    /// Then they are the 1.5% either way the size was set at, and the middle of each half is half
     #[test]
-    fn the_ends_of_the_scale_are_three_percent_either_way() {
-        assert!((morale_factor(100) - 1.03).abs() < 1e-12);
-        assert!((morale_factor(0) - 0.97).abs() < 1e-12);
-        assert!((morale_factor(75) - 1.015).abs() < 1e-12);
-        assert!((morale_factor(25) - 0.985).abs() < 1e-12);
+    fn the_ends_of_the_scale_are_one_and_a_half_percent_either_way() {
+        assert!((morale_factor(100) - 1.015).abs() < 1e-12);
+        assert!((morale_factor(0) - 0.985).abs() < 1e-12);
+        assert!((morale_factor(75) - 1.0075).abs() < 1e-12);
+        assert!((morale_factor(25) - 0.9925).abs() < 1e-12);
     }
 
     /// Given morale that is out of range (it should not be, but a save can hold anything)

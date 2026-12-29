@@ -29,7 +29,7 @@ impl<R: Rng> Scene<'_, R> {
             agent.side == crate::sim::Side::Defence
                 && !agent.goalkeeper
                 && in_front
-                && closest_on_segment(from, GOAL, agent.at).distance(agent.at) < 0.9
+                && closest_on_segment(from, GOAL, agent.at).distance(agent.at) < 1.6
         })
     }
 
@@ -39,8 +39,8 @@ impl<R: Rng> Scene<'_, R> {
         // With nobody on him he can pick his spot.
         let time_to_aim = 0.66 + 0.46 * self.felt_pressure(index);
         let strike = Strike {
-            speed: 23.0 + 7.0 * skill,
-            stray: 0.215 * (-1.5 * skill).exp() * time_to_aim * self.unsteadiness(index, towards),
+            speed: 23.0 + 9.0 * skill,
+            stray: 0.265 * (-1.9 * skill).exp() * time_to_aim * self.unsteadiness(index, towards),
             blocked: 1.0,
             hidden: 0.0,
         };
@@ -69,7 +69,7 @@ impl<R: Rng> Scene<'_, R> {
         self.mark_moment(MomentKind::Shot, index);
         let blockers: Vec<(usize, f64)> = self
             .shot_blockers(from)
-            .map(|(blocker, a)| (blocker, strike.blocked * (0.4 + 0.12 * a.skills.defending)))
+            .map(|(blocker, a)| (blocker, strike.blocked * (0.6 + 0.5 * a.skills.defending)))
             .collect();
         for (blocker, blocks) in blockers {
             if chance(self.rng, blocks) {
@@ -97,7 +97,9 @@ impl<R: Rng> Scene<'_, R> {
         }
         self.stats.on_target += 1;
         let at = self.agents[keeper].at;
-        let passes = closest_on_segment(from, to, at);
+        let mut passes = closest_on_segment(from, to, at);
+        // Got to on the line, it is kept in front of it.
+        passes.x = passes.x.min(PITCH_LENGTH - 0.3);
         if self.saves(keeper, from, to, &strike) {
             let dive = Some((keeper, passes));
             self.record_flight(passes, from.distance(passes) / strike.speed, dive);
@@ -134,11 +136,11 @@ impl<R: Rng> Scene<'_, R> {
         let passes = closest_on_segment(from, to, agent.at);
         let away = passes.distance(agent.at);
         let seconds = from.distance(passes) / strike.speed;
-        let sees_it = strike.hidden + 0.2 - 0.12 * agent.skills.reflexes;
-        let dives = 5.0 + 0.7 * agent.skills.agility + 0.9 * agent.skills.reflexes;
+        let sees_it = strike.hidden + 0.2 - 0.08 * agent.skills.reflexes;
+        let dives = 5.0 + 0.5 * agent.skills.agility + 0.45 * agent.skills.reflexes;
         // Being in the right place and set for it counts for as much as the dive: it is what a good
         // goalkeeper takes back from a good finisher, so that the same two do alike in any league.
-        let set_for_it = 0.8 * agent.skills.reflexes + 0.8 * agent.skills.positioning;
+        let set_for_it = 0.35 * agent.skills.reflexes + 0.35 * agent.skills.positioning;
         // Beaten by the man with the ball, he is on the ground behind him.
         let up = if agent.recovers_at > self.now {
             0.0
@@ -154,7 +156,7 @@ impl<R: Rng> Scene<'_, R> {
         self.stand(keeper, at);
         self.ball.at = at;
         self.mark_moment(MomentKind::Saved, keeper);
-        let holds = 0.58 + 0.5 * self.agents[keeper].skills.handling;
+        let holds = 0.58 + 0.9 * self.agents[keeper].skills.handling;
         if chance(self.rng, holds) {
             return Some(Outcome::Saved);
         }

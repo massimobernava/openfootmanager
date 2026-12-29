@@ -71,11 +71,19 @@ Each simulated minute follows this sequence:
 | Attacking third | `resolve_attacking_third` | Forward vs Defender | Ball → Attacking box | Tackle/Clearance, possible corner (25%), may trigger foul |
 | Attacking box | `resolve_shot` | Shooter (any outfield line) vs GK | Goal or save | Shot off/blocked/saved, ball resets to midfield |
 
+### Duels
+
+A duel in midfield or in the attacking third is won with a chance of `own / (own + other)`, where the
+attacker's rating is first multiplied by `(own_ovr / other_ovr)^3`, the overall ratings as the two
+players are now (`how_much_the_better_man_tells`): between equals it changes nothing, and a man ten
+points better wins about 63 of a hundred. Styles, home
+advantage and a side short of men multiply the result as they are.
+
 ### Shot Resolution
 
 When the ball reaches the attacking box, a shot is taken. The shooter is any outfield player on the pitch, weighted by the line he plays in: 1.0 for a forward, 0.25 for a midfielder, 0.09 for a defender (`SHOT_WEIGHT_*` in `shared.rs`, which gives their source). A lone striker in a side of equals so scores about 38% of its open-play goals, and `engine/tests/goal_share_tests.rs` pins the shares. The assister is a midfielder other than the shooter.
 
-1. **Accuracy check** — base accuracy (configurable, default 24.5%) plus `(shooter_rating - 50) / 200`, from the shooter's `shooting + composure + decisions`. Clamped to 15%–85%.
+1. **Accuracy check** — base accuracy (configurable, default 24%) plus `(shooter_rating - 50) / 200`, from the shooter's `shooting + composure + decisions`, plus `(shooter_ovr - marker_ovr) / 300` and `(assister_ovr - marker_ovr) / 130`, the overall ratings as the players are now, against a defender's. Clamped to 10%–85%.
    - **Miss**: 40% chance the shot is blocked, 60% chance off target.
 2. **Conversion check** — base conversion (default 25%, times the defending side's defensive-line modifier and divided by its short-handed cover) plus `(shooter_rating - goalkeeper_rating) / 150`. Clamped to 10%–70%.
 
@@ -161,13 +169,13 @@ Each team has a play style that applies multiplicative modifiers to different ph
 | Play Style | Midfield | Attack | Defense | Press |
 |---|---|---|---|---|
 | **Balanced** | 1.00 | 1.00 | 1.00 | 1.00 |
-| **Attacking** | 1.00 | **1.12** | 0.93 | 1.00 |
+| **Attacking** | 1.00 | **1.22** | 0.95 | 1.00 |
 | **Defensive** | 1.00 | 0.93 | **1.12** | 1.00 |
 | **Possession** | **1.15** | 0.97 | 1.00 | 1.00 |
-| **Counter** | 0.92 | **1.18** | 1.00 | 1.00 |
-| **High Press** | 1.00 | 1.00 | 0.95 | **1.20** |
+| **Counter** | 0.92 | **1.14** | 1.00 | 1.00 |
+| **High Press** | 1.00 | 1.00 | 0.96 | **1.20** |
 
-These modifiers are applied to the relevant team rating during action resolution. For example, a Counter team gets an 18% boost to attack rating but an 8% penalty to midfield control.
+These modifiers are applied to the relevant team rating during action resolution. For example, a Counter team gets a 14% boost to attack rating but an 8% penalty to midfield control.
 
 ---
 
@@ -217,7 +225,7 @@ measurement taken on the path the game actually plays.
 
 ## Home Advantage
 
-The home team receives a configurable multiplier (default **1.08**, i.e. 8% boost) applied to all their ratings during action resolution. This models the effect of playing at home — crowd support, familiarity with the pitch, etc.
+The home team receives a configurable multiplier (default **1.11**, i.e. 11% boost) applied to all their ratings during action resolution. This models the effect of playing at home — crowd support, familiarity with the pitch, etc.
 
 ---
 
@@ -245,8 +253,8 @@ All probabilities and multipliers are tuneable via `MatchConfig`:
 
 | Parameter | Default | Description |
 |---|---|---|
-| `home_advantage` | 1.08 | Multiplier for home team ratings |
-| `shot_accuracy_base` | 0.245 | Base chance a shot is on target |
+| `home_advantage` | 1.11 | Multiplier for home team ratings |
+| `shot_accuracy_base` | 0.24 | Base chance a shot is on target |
 | `goal_conversion_base` | 0.25 | Base chance an on-target shot scores |
 | `fatigue_per_minute` | 0.20 | Condition loss per minute (live mode) |
 | `foul_probability` | 0.40 | Base chance a tackle results in a foul |
@@ -475,7 +483,9 @@ From `src-tauri/`:
   and what it costs.
 - `cargo run --release -p sim-bench -- --real-league SAVE` sets both engines against what each pairing
   should give (`sim-bench/src/expected.rs`): goals to expect from how strong the two elevens are, measured
-  on real matches and on neither engine. It is what they are to be calibrated on, not a career's results.
+  on real matches and on neither engine. It is what they are to be calibrated on, not a career's results. With
+  `--weights` it gives every club other attributes and another style again and again, and prints what
+  each attribute, line and style is worth in goals to each engine beside what it should be.
 - `cargo run --release -p match-scene -- duels` plays one moment on its own (alone with the goalkeeper,
   taking a man on, in the air, a pass to a marked man, a penalty, a free kick, a corner) with only the
   ratings of the men in it changing, and

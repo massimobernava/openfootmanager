@@ -3849,8 +3849,8 @@ mod live_session_tests {
             };
             checked += 1;
             distinct_morales.insert(now);
-            // The approved table, written out here as the oracle: 1 + 0.03 * (morale - 50) / 50.
-            let expected = 1.0 + 0.03 * (now as f64 - 50.0) / 50.0;
+            // The approved table, written out here as the oracle: 1 + 0.015 * (morale - 50) / 50.
+            let expected = 1.0 + 0.015 * (now as f64 - 50.0) / 50.0;
             assert!(
                 (*factor - expected).abs() < 1e-12,
                 "{id}: morale {now} should give {expected}, the match has {factor}"

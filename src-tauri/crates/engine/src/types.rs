@@ -608,14 +608,14 @@ pub struct MatchConfig {
 impl Default for MatchConfig {
     fn default() -> Self {
         Self {
-            home_advantage: 1.08,
+            home_advantage: 1.11,
             // Calibrated (#1132): a shot finds the target as often as the Premier League's
             // 45% of unblocked shots (premierleague.com/news/4027257), and the share of those
             // scored is set so a season of the shipped world lands in #1001's goals band
             // (`engine/tests/shot_rate_tests.rs`). Set again after #1139's world (0.28 gave 3.1
             // goals a game and home clean sheets under the band); below 0.25 away clean sheets
             // leave theirs. Measure again when the world's quality moves (#1078, the academy).
-            shot_accuracy_base: 0.245,
+            shot_accuracy_base: 0.24,
             goal_conversion_base: 0.25,
             fatigue_per_minute: 0.20,
             foul_probability: 0.40,
