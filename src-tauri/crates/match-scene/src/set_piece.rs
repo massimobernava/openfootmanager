@@ -136,7 +136,7 @@ impl<R: Rng> Scene<'_, R> {
         self.find_who_is_involved();
     }
 
-    fn stand(&mut self, index: usize, at: Vec2) {
+    pub(crate) fn stand(&mut self, index: usize, at: Vec2) {
         let towards = GOAL - at;
         let agent = &mut self.agents[index];
         agent.at = kept_on_the_pitch(at);
@@ -426,16 +426,24 @@ impl<R: Rng> Scene<'_, R> {
         self.stats.shots += 1;
         self.stats.penalties += 1;
         self.mark_moment(MomentKind::Shot, taker);
-        self.record_flight(to, self.ball.at.distance(to) / 24.0);
         let dives = if guessed { side } else { -side };
-        self.stand(keeper, GOAL + Vec2::new(-0.5, dives * 2.2));
+        let stretched = GOAL + Vec2::new(-0.5, dives * 2.2);
+        let saved = !misses && guessed && chance(self.rng, reaches.min(0.9));
+        let (ends, reached) = if saved {
+            let hands = to - Vec2::new(0.5, 0.0);
+            (hands, hands)
+        } else {
+            (to, stretched)
+        };
+        let flight = self.ball.at.distance(ends) / 24.0;
+        self.record_flight(ends, flight, Some((keeper, reached)));
         if misses {
             self.mark_moment(MomentKind::OffTarget, taker);
             return Some(Outcome::OffTarget);
         }
         self.stats.on_target += 1;
-        if guessed && chance(self.rng, reaches.min(0.9)) {
-            return self.save(keeper, to);
+        if saved {
+            return self.save(keeper, ends);
         }
         self.mark_moment(MomentKind::Goal, taker);
         Some(Outcome::Goal)

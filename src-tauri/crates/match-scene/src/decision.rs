@@ -8,7 +8,7 @@ use crate::model::{Line, GOAL, PITCH_LENGTH, PITCH_WIDTH};
 use crate::movement::{top_speed, OPEN_ROAD};
 use crate::record::{Choice, Considered, OptionKind};
 use crate::shape::ENTRY;
-use crate::sim::{Agent, Outcome, Scene, Side};
+use crate::sim::{Agent, Impression, Outcome, Scene, Side};
 use crate::value::{freedom, kept_on_the_pitch, lane_open, pressure, shot_quality, threat};
 
 /// What losing the ball costs, in the same unit as `threat`.
@@ -17,8 +17,10 @@ const COST_OF_LOSING_IT: f64 = 0.03;
 const SHOOTING_RANGE: f64 = 35.0;
 /// What an open field ahead adds to a position, at most.
 const OPEN_FIELD: f64 = 0.12;
-/// How often a player alone with the goalkeeper scores.
-const ONE_ON_ONE: f64 = 0.35;
+/// How often an ordinary player alone with the goalkeeper scores.
+const ONE_ON_ONE: f64 = 0.4;
+/// The share of a clear run on goal that goes with each second it still takes.
+const LOST_ON_THE_WAY: f64 = 0.1;
 /// How much less the ball is worth in front of one's own goal than at the halfway line.
 const STILL_TO_COME: f64 = 0.008;
 /// Metres from his line a goalkeeper takes the ball at his feet.
@@ -99,9 +101,7 @@ impl<R: Rng> Scene<'_, R> {
                 }
             }
         }
-        let judged: Vec<f64> = (0..seen.len())
-            .map(|option| self.judge(index, &seen[option]))
-            .collect();
+        let judged = self.judge_them(index, &seen);
         let chosen = (0..seen.len()).fold(0, |best, option| {
             if judged[option] > judged[best] {
                 option
@@ -167,11 +167,19 @@ impl<R: Rng> Scene<'_, R> {
 
     /// What having the ball at `at` is worth to this player: the ground and the room he has there or,
     /// with nobody left to beat, the goal itself, however far off it still is.
-    fn worth_to(&self, index: usize, at: Vec2, nearest: f64) -> f64 {
+    ///
+    /// It takes `seconds` for the ball to be there, and the defenders do not stand and wait.
+    fn worth_to(&self, index: usize, at: Vec2, nearest: f64, seconds: f64) -> f64 {
         let in_play = self.prospect(at) * freedom(nearest);
         in_play
-            .max(ONE_ON_ONE * self.clear_run(index, at))
+            .max(self.beats_the_keeper(index) * self.clear_run(index, at, seconds))
             .max(self.cross_from(index, at) * freedom(nearest))
+    }
+
+    /// How often this player scores alone with the goalkeeper: his team-mates know who finishes.
+    fn beats_the_keeper(&self, index: usize) -> f64 {
+        let skills = &self.agents[index].skills;
+        ONE_ON_ONE * (1.0 + 0.75 * skills.shooting + 0.4 * skills.composure).max(0.2)
     }
 
     /// What having it out wide at `at` is worth for the ball that can be put in from there: what makes
@@ -198,21 +206,22 @@ impl<R: Rng> Scene<'_, R> {
     }
 
     /// The chance that, with the ball at `at`, he gets to within ten metres of goal before anybody
-    /// but the goalkeeper can stop him.
-    fn clear_run(&self, index: usize, at: Vec2) -> f64 {
+    /// but the goalkeeper can stop him. The longer the way there the less of it is left, even with
+    /// nobody in sight: were it not so, a man alone would as soon wander off to the corner flag.
+    fn clear_run(&self, index: usize, at: Vec2, seconds: f64) -> f64 {
         let in_front_of_goal = GOAL - Vec2::new(10.0, 0.0);
         if at.x < 50.0 {
             return 0.0;
         }
         let speed = top_speed(&self.agents[index]) * OPEN_ROAD;
-        let mine = at.distance(in_front_of_goal) / speed;
+        let mine = seconds + at.distance(in_front_of_goal) / speed;
         self.opponents()
             .filter(|a| !a.goalkeeper && a.recovers_at <= self.now)
             .map(|a| {
                 let theirs = 0.2 + (a.at.distance(in_front_of_goal) - 1.0).max(0.0) / 7.6;
                 logistic((theirs - mine) * 3.0)
             })
-            .fold(1.0, f64::min)
+            .fold((-LOST_ON_THE_WAY * mine).exp(), f64::min)
     }
 
     /// How much is at stake where the ball is, against the final third's 1.0. Losing the ball and
@@ -275,8 +284,13 @@ impl<R: Rng> Scene<'_, R> {
     fn add_dribbles(&self, index: usize, plays: &mut Vec<Play>) {
         let agent = &self.agents[index];
         let speed = top_speed(agent) * self.pace_on_the_ball(index);
-        // With nobody near he looks further ahead.
-        let stride = (0.6 * self.nearest_defender(agent.at)).clamp(5.0, 12.0);
+        // With nobody near he looks further ahead,
+        // but not past where he means to shoot from.
+        let to_shoot = (agent.at.distance(GOAL) - 9.0).max(5.0);
+        let stride = (0.6 * self.nearest_defender(agent.at))
+            .clamp(5.0, 12.0)
+            .min(to_shoot);
+        let keeper = self.goalkeeper();
         // A settled attack has a few opponents behind the ball too, and time.
         let hurry = ((self.hurry() - 0.4) / 0.6).max(0.0);
         let upfield = Vec2::new(1.0, 0.0);
@@ -289,20 +303,27 @@ impl<R: Rng> Scene<'_, R> {
             // Turning away from where he faces takes time, less for an agile player.
             let turning = agent.facing.angle_to(towards) * (0.22 - 0.05 * agent.skills.agility);
             let my_time = turning + agent.at.distance(at) / speed;
+            // The goalkeeper does not come out to race him: he is a risk only to who runs into him.
+            let round_him = if self.agents[keeper].at.distance(at) < 3.0 {
+                0.6
+            } else {
+                1.0
+            };
             let keeps = self
                 .opponents()
-                .filter(|a| a.recovers_at <= self.now)
+                .filter(|a| a.recovers_at <= self.now && !a.goalkeeper)
                 .map(|a| {
                     let theirs = 0.2 + (a.at.distance(at) - 0.8).max(0.0) / 7.0;
                     logistic((theirs - my_time) * 3.0 + 0.7 + 0.1 * agent.skills.dribbling)
                 })
-                .fold(1.0, f64::min);
+                .fold(round_him, f64::min);
             // On the break, ground not made is an advantage lost.
             let gained = (agent.at.distance(GOAL) - at.distance(GOAL)) / stride;
             let in_time = 1.0 - 0.45 * hurry * (1.0 - gained).clamp(0.0, 1.0);
-            let worth =
-                keeps * self.worth_to(index, at, self.nearest_defender(at).max(2.5)) * in_time
-                    - (1.0 - keeps) * self.cost_of_losing_it(at);
+            let worth = keeps
+                * self.worth_to(index, at, self.nearest_defender(at).max(2.5), my_time)
+                * in_time
+                - (1.0 - keeps) * self.cost_of_losing_it(at);
             plays.push(Play::new(OptionKind::Dribble, at, worth));
         }
     }
@@ -333,7 +354,10 @@ impl<R: Rng> Scene<'_, R> {
             } else {
                 OptionKind::Pass
             };
-            let worth = arrives * self.worth_to(mate, at, self.nearest_defender(at))
+            // A ball he runs on to costs him no time; one to his feet he has to bring under control.
+            let settles = if further > 0.0 { 0.0 } else { 0.3 };
+            let there = distance / speed + settles;
+            let worth = arrives * self.worth_to(mate, at, self.nearest_defender(at), there)
                 - (1.0 - arrives) * self.cost_of_losing_it(halfway);
             plays.push(Play::to(mate, kind, at, worth, arrives));
         }
@@ -358,7 +382,7 @@ impl<R: Rng> Scene<'_, R> {
         let skill = self.technique(index, OptionKind::LoftedPass);
         let finds_him = (0.48 + 2.0 * skill - 0.012 * (away - 17.0)).clamp(0.1, 0.92);
         let arrives = finds_him * logistic((theirs - 0.8 * flight) * 3.5 + 0.8);
-        let worth = arrives * self.worth_to(mate, at, self.nearest_defender(at))
+        let worth = arrives * self.worth_to(mate, at, self.nearest_defender(at), flight)
             - (1.0 - arrives) * self.cost_of_losing_it(at);
         plays.push(Play::to(mate, OptionKind::LoftedPass, at, worth, arrives));
     }
@@ -437,9 +461,50 @@ impl<R: Rng> Scene<'_, R> {
         logistic((theirs - mine) * 3.5 + 1.0)
     }
 
+    fn judge_them(&mut self, index: usize, seen: &[Play]) -> Vec<f64> {
+        let mut judged = Vec::with_capacity(seen.len());
+        let mut impressions: Vec<Impression> = Vec::with_capacity(seen.len());
+        for play in seen {
+            let alike = |i: &&Impression| i.of == play.kind && i.mate == play.mate;
+            let nth = impressions.iter().filter(alike).count();
+            let error = self.goes_on_thinking(index, play, nth);
+            judged.push(self.judge(index, play, error));
+            impressions.push(Impression {
+                of: play.kind,
+                mate: play.mate,
+                nth,
+                error,
+                at: self.now,
+            });
+        }
+        self.agents[index].impressions = impressions;
+        judged
+    }
+
+    /// How wrong he is about an option: mostly as wrong as at his last look, if it was a moment ago.
+    /// Were it drawn afresh, a man with ten looks on his way to goal would sooner or later talk
+    /// himself into passing.
+    fn goes_on_thinking(&mut self, index: usize, play: &Play, nth: usize) -> [f64; 2] {
+        const A_MOMENT: f64 = 1.0;
+        // Bringing it up from the back he has the time to look again.
+        let of_the_same_mind: f64 = if self.builds_up { 0.6 } else { 0.9 };
+        let before = self.agents[index]
+            .impressions
+            .iter()
+            .find(|i| i.of == play.kind && i.mate == play.mate && i.nth == nth)
+            .filter(|i| self.now - i.at < A_MOMENT)
+            .map(|i| i.error);
+        let fresh = [normal(self.rng), normal(self.rng)];
+        let Some(before) = before else {
+            return fresh;
+        };
+        let changes = (1.0 - of_the_same_mind * of_the_same_mind).sqrt();
+        [0, 1].map(|part| of_the_same_mind * before[part] + changes * fresh[part])
+    }
+
     /// What he takes an option to be worth: its worth, his role's and his own leanings, and an
     /// error that grows with poor judgement and, without composure, with pressure.
-    fn judge(&mut self, index: usize, play: &Play) -> f64 {
+    fn judge(&self, index: usize, play: &Play, [of_it, besides]: [f64; 2]) -> f64 {
         let pressure = self.felt_pressure(index);
         // Building from the back there is time to weigh it, and less between one option and the next.
         let unhurried = if self.builds_up { 0.5 } else { 1.0 };
@@ -471,8 +536,7 @@ impl<R: Rng> Scene<'_, R> {
             }
         };
         let misjudged = 0.3 * error * sees_it_clearly;
-        play.seems * leaning * (1.0 + misjudged * normal(self.rng))
-            + 0.008 * stakes * error * normal(self.rng)
+        play.seems * leaning * (1.0 + misjudged * of_it) + 0.008 * stakes * error * besides
     }
 
     fn carry_out(&mut self, index: usize, play: Play) -> Option<Outcome> {
@@ -575,9 +639,53 @@ mod tests {
                 }
             }
             scene.agents[FORWARD].at = forward;
-            scene.worth_to(FULL_BACK, out_wide, 6.0)
+            scene.worth_to(FULL_BACK, out_wide, 6.0, 0.0)
         };
         let (with, without) = (worth(Vec2::new(97.0, 34.0)), worth(Vec2::new(60.0, 34.0)));
         assert!(with > 1.3 * without, "{with:.3} against {without:.3}");
+    }
+
+    const STRIKER: usize = 1;
+
+    /// Given a man weighing up the same options twice,
+    /// When half a second has gone by, and when he had the ball long ago,
+    /// Then he is still of much the same mind in the first case, and starts afresh in the second.
+    #[test]
+    fn he_does_not_change_his_mind_at_every_look() {
+        let changes = |seconds: f64| {
+            let mut changed = 0.0;
+            for seed in 0..400 {
+                let mut rng = StdRng::seed_from_u64(seed);
+                let sides = setup(&even_side(70.0), &even_side(70.0), STRIKER);
+                let mut scene = Scene::new(&sides, &mut rng, None);
+                let option = [Play::new(OptionKind::Shoot, GOAL, 0.3)];
+                let first = scene.judge_them(STRIKER, &option)[0];
+                scene.now += seconds;
+                changed += (scene.judge_them(STRIKER, &option)[0] - first).abs();
+            }
+            changed / 400.0
+        };
+        let (at_once, much_later) = (changes(0.5), changes(5.0));
+        assert!(at_once < 0.6 * much_later, "{at_once:.3} {much_later:.3}");
+    }
+
+    /// Given a man away on his own thirty metres out,
+    /// When he finishes well, when he does not, and when the ball takes longer to be with him,
+    /// Then his being there is worth more in the first case, and less in the last.
+    #[test]
+    fn a_clear_run_is_worth_what_the_man_who_has_it_makes_of_it() {
+        let worth = |shooting: f64, seconds: f64| {
+            let mut rng = StdRng::seed_from_u64(1);
+            let sides = setup(&even_side(70.0), &even_side(70.0), STRIKER);
+            let mut scene = Scene::new(&sides, &mut rng, None);
+            for agent in scene.agents.iter_mut().filter(|a| a.side == Side::Defence) {
+                agent.at = Vec2::new(70.0, 10.0);
+            }
+            scene.agents[STRIKER].skills.shooting = shooting;
+            let at = GOAL - Vec2::new(30.0, 0.0);
+            scene.worth_to(STRIKER, at, 20.0, seconds)
+        };
+        assert!(worth(0.3, 0.0) > 1.2 * worth(-0.3, 0.0));
+        assert!(worth(0.0, 1.5) < 0.9 * worth(0.0, 0.0));
     }
 }

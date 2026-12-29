@@ -103,9 +103,14 @@ impl<R: Rng> Scene<'_, R> {
 
     /// Whether an attacker beyond the line has seen it and is on his way back, at a run when he is
     /// well past it. Positioning is how soon he sees it; until he does he goes on with what he had
-    /// in mind. Somebody on his way back does not ask for the ball.
+    /// in mind. Somebody on his way back does not ask for the ball. When a ball already
+    /// played is about to go past him he will be level without moving, and he goes with it instead of back to meet it.
     pub(crate) fn gets_back_onside(&mut self, index: usize) -> bool {
         const WELL_PAST_IT: f64 = 1.0;
+        /// Seconds.
+        const A_LITTLE_LATER: f64 = 0.8;
+        let on_its_way = self.ball.carrier().is_none();
+        let goes_past = self.ball_in(A_LITTLE_LATER).x;
         let agent = &self.agents[index];
         if agent.side != Side::Attack || agent.goalkeeper {
             return false;
@@ -119,8 +124,13 @@ impl<R: Rng> Scene<'_, R> {
         if !agent.knows_he_is_offside {
             return false;
         }
-        agent.target = Vec2::new(line - 1.0, agent.at.y);
-        agent.urgency = if beyond > WELL_PAST_IT { 1.0 } else { 0.7 };
+        if on_its_way && agent.at.x < goes_past {
+            agent.target = agent.at + Vec2::new(4.0, 0.0);
+            agent.urgency = 0.6;
+        } else {
+            agent.target = Vec2::new(line - 1.0, agent.at.y);
+            agent.urgency = if beyond > WELL_PAST_IT { 1.0 } else { 0.7 };
+        }
         agent.running_behind = false;
         agent.thinks_at = self.now + 0.2;
         true

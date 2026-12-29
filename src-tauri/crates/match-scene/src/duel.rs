@@ -20,6 +20,9 @@ const TRIES: u64 = 3_000;
 pub enum Duel {
     /// Shooting from eleven metres, in front of goal, with only the goalkeeper to beat.
     AloneWithTheGoalkeeper,
+    /// Away with the ball thirty metres out, everybody else beaten: he shoots when he likes, or goes
+    /// round him.
+    ThroughOnGoal,
     /// Shooting from the edge of the area, a defender on him.
     FromTheEdge,
     /// Running at a defender with the ball, nobody else about.
@@ -37,8 +40,9 @@ pub enum Duel {
 }
 
 impl Duel {
-    pub const ALL: [Duel; 8] = [
+    pub const ALL: [Duel; 9] = [
         Duel::AloneWithTheGoalkeeper,
+        Duel::ThroughOnGoal,
         Duel::FromTheEdge,
         Duel::TakingHimOn,
         Duel::InTheAir,
@@ -56,6 +60,7 @@ impl Duel {
             Duel::AloneWithTheGoalkeeper | Duel::FromTheEdge => {
                 (&[Shooting, Composure, Decisions], KEEPING)
             }
+            Duel::ThroughOnGoal => (&[Shooting, Composure, Decisions, Dribbling], KEEPING),
             Duel::TakingHimOn => (
                 &[Dribbling, Agility, Strength, Pace, Decisions],
                 &[Tackling, Defending, Strength, Pace, Positioning],
@@ -89,6 +94,7 @@ impl Duel {
                 return self.dead_ball(Opening::Corner { from_the_left }, his, theirs, seed);
             }
             Duel::AloneWithTheGoalkeeper
+            | Duel::ThroughOnGoal
             | Duel::FromTheEdge
             | Duel::TakingHimOn
             | Duel::InTheAir
@@ -99,7 +105,10 @@ impl Duel {
         let mut scene = Scene::new(&sides, &mut rng, None);
         let keeper = scene.agents.len() - 1;
         let defender = sides.attackers.len() + 1;
-        let shot = matches!(self, Duel::AloneWithTheGoalkeeper | Duel::FromTheEdge);
+        let shot = matches!(
+            self,
+            Duel::AloneWithTheGoalkeeper | Duel::ThroughOnGoal | Duel::FromTheEdge
+        );
         let (mine, his_opponents) = self.attributes();
         for (index, agent) in scene.agents.iter_mut().enumerate() {
             // Everybody else is out of it, far behind.
@@ -115,6 +124,10 @@ impl Duel {
             Duel::AloneWithTheGoalkeeper => {
                 shoots(&mut scene, keeper, 11.0);
                 scene.shoot(HE) == Some(Outcome::Goal)
+            }
+            Duel::ThroughOnGoal => {
+                shoots(&mut scene, keeper, 30.0);
+                goes_through(&mut scene, keeper)
             }
             Duel::FromTheEdge => {
                 shoots(&mut scene, keeper, 18.0);
@@ -189,6 +202,14 @@ fn shoots(scene: &mut Scene<'_, StdRng>, keeper: usize, metres: f64) {
     // Half a step off his line one way or the other.
     let shift = Vec2::new(0.0, 0.6 * crate::math::normal(scene.rng));
     place(&mut scene.agents[keeper], goalkeepers_spot(at) + shift);
+}
+
+/// Whether he scores, himself or from what the goalkeeper lets go.
+fn goes_through(scene: &mut Scene<'_, StdRng>, keeper: usize) -> bool {
+    scene.agents[HE].thinks_at = 0.0;
+    scene.agents[keeper].thinks_at = 0.0;
+    let ended = (0..100).find_map(|_| scene.tick());
+    ended == Some(Outcome::Goal)
 }
 
 /// Whether, within five seconds, he is past the defender with the ball.

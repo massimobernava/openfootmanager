@@ -73,6 +73,8 @@ impl<R: Rng> Scene<'_, R> {
             .collect();
         for (blocker, blocks) in blockers {
             if chance(self.rng, blocks) {
+                let in_the_way = self.agents[blocker].at;
+                self.record_flight(in_the_way, from.distance(in_the_way) / strike.speed, None);
                 return self.block(blocker);
             }
         }
@@ -88,15 +90,22 @@ impl<R: Rng> Scene<'_, R> {
         let across = corner * (GOAL_HALF_WIDTH - 1.0) + normal(self.rng) * off;
         let height = (self.rng.random_range(0.2..1.6f64) + normal(self.rng) * off * 0.6).max(0.0);
         let to = Vec2::new(PITCH_LENGTH, GOAL.y + across);
-        self.record_flight(to, distance / strike.speed);
         if across.abs() > GOAL_HALF_WIDTH || height > CROSSBAR {
+            self.record_flight(to, distance / strike.speed, None);
             self.mark_moment(MomentKind::OffTarget, index);
             return Some(Outcome::OffTarget);
         }
         self.stats.on_target += 1;
+        let at = self.agents[keeper].at;
+        let passes = closest_on_segment(from, to, at);
         if self.saves(keeper, from, to, &strike) {
-            return self.save(keeper, to);
+            let dive = Some((keeper, passes));
+            self.record_flight(passes, from.distance(passes) / strike.speed, dive);
+            return self.save(keeper, passes);
         }
+        // He goes for it and does not get there.
+        let short = at + (passes - at) * 0.6;
+        self.record_flight(to, distance / strike.speed, Some((keeper, short)));
         self.mark_moment(MomentKind::Goal, index);
         Some(Outcome::Goal)
     }
@@ -130,11 +139,20 @@ impl<R: Rng> Scene<'_, R> {
         // Being in the right place and set for it counts for as much as the dive: it is what a good
         // goalkeeper takes back from a good finisher, so that the same two do alike in any league.
         let set_for_it = 0.8 * agent.skills.reflexes + 0.8 * agent.skills.positioning;
-        let reach = 1.35 + set_for_it + (seconds - sees_it).max(0.0) * dives;
+        // Beaten by the man with the ball, he is on the ground behind him.
+        let up = if agent.recovers_at > self.now {
+            0.0
+        } else {
+            1.0
+        };
+        let reach = up * (1.35 + set_for_it + (seconds - sees_it).max(0.0) * dives);
         chance(self.rng, logistic((reach - away) * 2.6).min(0.96))
     }
 
-    pub(crate) fn save(&mut self, keeper: usize, to: Vec2) -> Option<Outcome> {
+    /// Whether he keeps hold of the ball he has got to `at`.
+    pub(crate) fn save(&mut self, keeper: usize, at: Vec2) -> Option<Outcome> {
+        self.stand(keeper, at);
+        self.ball.at = at;
         self.mark_moment(MomentKind::Saved, keeper);
         let holds = 0.58 + 0.5 * self.agents[keeper].skills.handling;
         if chance(self.rng, holds) {
@@ -145,7 +163,8 @@ impl<R: Rng> Scene<'_, R> {
         }
         self.stats.spilled += 1;
         self.mark_moment(MomentKind::Spilled, keeper);
-        self.ball.at = Vec2::new(to.x - 2.0, to.y);
+        // Pushed out in front of him.
+        self.ball.at.x -= 1.5;
         self.agents[keeper].recovers_at = self.now + 0.7;
         let away = Vec2::new(-1.0, normal(self.rng) * 0.8);
         self.let_loose(away, 7.0);

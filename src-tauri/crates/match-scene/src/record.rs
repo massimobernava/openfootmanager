@@ -121,6 +121,7 @@ pub enum MomentKind {
     Received,
     Miscontrolled,
     BeatHisMan,
+    RoundsTheKeeper,
     Tackled,
     Intercepted,
     Cleared,

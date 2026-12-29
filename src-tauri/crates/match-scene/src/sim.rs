@@ -9,7 +9,7 @@ use crate::math::{normal, rounded, Vec2};
 use crate::model::{
     Attributes, Foot, Line, Opening, Player, Role, Setup, Tactics, GOAL, PITCH_LENGTH,
 };
-use crate::record::{Frame, Moment, MomentKind, RecordedPlayer, Recording};
+use crate::record::{Frame, Moment, MomentKind, OptionKind, RecordedPlayer, Recording};
 use crate::shape::{self, ENTRY};
 use crate::value::kept_on_the_pitch;
 
@@ -142,6 +142,21 @@ pub(crate) struct Agent {
     pub involved: bool,
     /// Until when he keeps in mind each player he noticed.
     pub noticed_until: Vec<f64>,
+    /// What he made of his options when he last weighed them.
+    pub impressions: Vec<Impression>,
+}
+
+/// How wrong a player on the ball is about one of his options. He does not start from nothing at
+/// every look: what seemed a good idea half a second ago still does.
+#[derive(Clone, Copy)]
+pub(crate) struct Impression {
+    pub of: OptionKind,
+    pub mate: Option<usize>,
+    /// Which of the options of its kind.
+    pub nth: usize,
+    /// Standard normal, for its worth and for what he adds to it.
+    pub error: [f64; 2],
+    pub at: f64,
 }
 
 pub(crate) struct Scene<'a, R: Rng> {
@@ -258,6 +273,7 @@ impl Agent {
             knows_he_is_offside: false,
             involved: false,
             noticed_until: vec![-1.0; count],
+            impressions: Vec::new(),
         }
     }
 
@@ -555,18 +571,27 @@ impl<'a, R: Rng> Scene<'a, R> {
     }
 
     /// The ball's flight to goal: the shot is decided, the viewer still wants to see it.
-    pub(crate) fn record_flight(&mut self, to: Vec2, seconds: f64) {
+    /// `dive` is the goalkeeper going for it, and how far he gets.
+    pub(crate) fn record_flight(&mut self, to: Vec2, seconds: f64, dive: Option<(usize, Vec2)>) {
         if self.recording.is_none() {
             return;
         }
         let from = self.ball.at;
+        let stood = dive.map(|(keeper, _)| self.agents[keeper].at);
         let steps = (seconds / TICK).ceil().max(1.0) as usize;
         for step in 1..=steps {
-            self.ball.at = from + (to - from) * (step as f64 / steps as f64);
+            let gone = step as f64 / steps as f64;
+            self.ball.at = from + (to - from) * gone;
+            if let (Some((keeper, reaches)), Some(stood)) = (dive, stood) {
+                self.agents[keeper].at = stood + (reaches - stood) * gone;
+            }
             self.shown_late += TICK;
             self.record_ball(true);
         }
         self.ball.at = from;
+        if let (Some((keeper, _)), Some(stood)) = (dive, stood) {
+            self.agents[keeper].at = stood;
+        }
     }
 }
 

@@ -437,7 +437,7 @@ The fourth is from midfield, with everybody in place: the ball is passed about u
 through, and a midfielder on his way back leaves his man to the back line instead of dropping behind it.
 Offside is judged where everybody stood when the ball was played, and whistled when the man touches it.
 Passers and runners go by where the line was a moment before, so they get it wrong; a forward who
-reads the game sees sooner that he is beyond it, and runs back. The best leader of the back four calls
+reads the game sees sooner that he is beyond it, and runs back, unless a ball already played is about to go past him. The best leader of the back four calls
 the line up when the ball cannot be played behind it, and more often the higher it is told to stand;
 positioning and teamwork are whether the others go with him.
 
@@ -452,6 +452,11 @@ any other. A throw-in, and a free kick far from goal, start an ordinary attack.
 break, seldom in one's own area or from a man already booked. They may cost a yellow card, a second one,
 or a red one for whoever brings down a man with only the goalkeeper to beat. Men get hurt when brought
 down, and now and then running on tired legs (`Player::injury_risk` is the game's).
+
+A man clean through goes at the goal: being there is worth what he makes of it as a finisher, and less the
+longer it takes and the nearer the defenders are by then. The goalkeeper goes down at his feet once, and
+has the ball or is left behind. What a player misjudges he goes on misjudging for a while, instead of
+changing his mind at every look.
 
 Each player notices, chooses, moves, executes and contests, and each attribute acts at its own step.
 A pass draws on more than passing: a through ball on vision too, a long one over the top on vision

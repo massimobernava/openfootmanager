@@ -12,6 +12,8 @@ use crate::sim::{Outcome, Scene, Side, TICK};
 /// How near the ball a player has to be to play it.
 const REACH: f64 = 1.1;
 const TACKLING_REACH: f64 = 1.5;
+/// A goalkeeper throws himself at it.
+const SMOTHERING_REACH: f64 = 2.0;
 const HEADING_REACH: f64 = 2.2;
 /// Short of here a ball in the air is a kick out of defence, not a cross.
 const UPFIELD: f64 = 80.0;
@@ -28,8 +30,19 @@ impl<R: Rng> Scene<'_, R> {
     fn contest_the_dribble(&mut self, carrier: usize) -> Option<Outcome> {
         for index in 0..self.agents.len() {
             let defender = &self.agents[index];
-            let in_reach = defender.at.distance(self.ball.at) < TACKLING_REACH;
+            let reach = if defender.goalkeeper {
+                SMOTHERING_REACH
+            } else {
+                TACKLING_REACH
+            };
+            let in_reach = defender.at.distance(self.ball.at) < reach;
             if defender.side != Side::Defence || defender.recovers_at > self.now || !in_reach {
+                continue;
+            }
+            if defender.goalkeeper {
+                if let Some(outcome) = self.goes_down_at_his_feet(index, carrier) {
+                    return Some(outcome);
+                }
                 continue;
             }
             // Far from his goal he has no need to go in: he holds the man up until the others are there.
@@ -55,6 +68,29 @@ impl<R: Rng> Scene<'_, R> {
                 }
             }
         }
+        None
+    }
+
+    /// A goalkeeper with a man in front of him goes down for the ball once, and has it or is past.
+    fn goes_down_at_his_feet(&mut self, keeper: usize, carrier: usize) -> Option<Outcome> {
+        /// How often in a tenth of a second.
+        const GOES_DOWN: f64 = 0.5;
+        if !chance(self.rng, GOES_DOWN) {
+            return None;
+        }
+        let (his, theirs) = (self.agents[keeper].skills, self.agents[carrier].skills);
+        let smothers = 0.9 * his.agility + 0.8 * his.reflexes + 0.7 * his.decisions;
+        let goes_round = 1.0 * theirs.dribbling + 0.6 * theirs.agility + 0.6 * theirs.composure;
+        if chance(self.rng, logistic(0.1 + smothers - goes_round)) {
+            self.mark_moment(MomentKind::Claimed, keeper);
+            return Some(Outcome::Claimed);
+        }
+        if chance(self.rng, self.comes_in_late(keeper)) {
+            return Some(self.bring_down(keeper, carrier));
+        }
+        self.stats.men_beaten += 1;
+        self.mark_moment(MomentKind::RoundsTheKeeper, carrier);
+        self.agents[keeper].recovers_at = self.now + 1.2;
         None
     }
 
@@ -306,4 +342,45 @@ impl<R: Rng> Scene<'_, R> {
 
 fn agent_heading(facing: Vec2, turn: f64) -> Vec2 {
     facing.rotated(turn * 0.8)
+}
+
+#[cfg(test)]
+mod tests {
+    use rand::rngs::StdRng;
+    use rand::SeedableRng;
+
+    use super::*;
+    use crate::squads::{even_side, setup};
+
+    /// How often, face to face, the man on the ball gets past a goalkeeper, one rated `his` in what
+    /// each needs for it and the other `theirs`.
+    fn goes_round(his: f64, theirs: f64) -> f64 {
+        const HE: usize = 1;
+        let mut past = 0;
+        for seed in 0..2_000 {
+            let mut rng = StdRng::seed_from_u64(seed);
+            let sides = setup(&even_side(70.0), &even_side(70.0), HE);
+            let mut scene = Scene::new(&sides, &mut rng, None);
+            let keeper = scene.goalkeeper();
+            scene.agents[HE].skills.dribbling = his;
+            scene.agents[keeper].skills.agility = theirs;
+            scene.agents[keeper].skills.reflexes = theirs;
+            let ended = (0..40).find_map(|_| {
+                let ended = scene.goes_down_at_his_feet(keeper, HE);
+                ended.or((scene.stats.men_beaten > 0).then_some(Outcome::Recycled))
+            });
+            past += u32::from(ended == Some(Outcome::Recycled));
+        }
+        f64::from(past) / 2_000.0
+    }
+
+    /// Given a man with the ball face to face with the goalkeeper,
+    /// When he dribbles well or badly, and when the goalkeeper is quick or slow,
+    /// Then each tells on who gets the better of it.
+    #[test]
+    fn a_goalkeeper_goes_down_at_a_mans_feet() {
+        assert!((0.35..0.65).contains(&goes_round(0.0, 0.0)));
+        assert!(goes_round(0.25, 0.0) > goes_round(-0.4, 0.0) + 0.1);
+        assert!(goes_round(0.0, -0.4) > goes_round(0.0, 0.25) + 0.15);
+    }
 }
