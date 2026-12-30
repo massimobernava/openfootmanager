@@ -1177,7 +1177,6 @@
     "groups": {
       "trainingGroups": "Tréninkové skupiny",
       "trainingGroupsDesc": "Přiřaďte hráče do skupin s vlastním zaměřením a intenzitou. Nezařazení hráči trénují jako tým.",
-      "chooseName": "Vybrat název…",
       "teamIntensity": "Jako tým ({{intensity}})",
       "addGroup": "Přidat skupinu",
       "groupName": "Název skupiny",

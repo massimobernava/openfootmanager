@@ -1177,7 +1177,6 @@
     "groups": {
       "trainingGroups": "Training Groups",
       "trainingGroupsDesc": "Assign players to groups with their own focus and intensity. Ungrouped players train as the team does.",
-      "chooseName": "Choose a name…",
       "teamIntensity": "As the team ({{intensity}})",
       "addGroup": "Add Group",
       "groupName": "Group Name",

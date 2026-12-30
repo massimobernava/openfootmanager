@@ -700,22 +700,4 @@ describe("TrainingGroupsCard", () => {
     expect(setTrainingGroupsMock).toHaveBeenLastCalledWith([{ ...keepers, intensity: null }]);
     expect(setTrainingGroupsMock).toHaveBeenCalledTimes(2);
   });
-
-  /**
-   * Given a group
-   * When one of the names in the list is chosen
-   * Then it is saved, and the name box shows it.
-   */
-  it("saves a name chosen from the list", async () => {
-    const { user, input } = editGroup();
-
-    await user.click(
-      screen.getByRole("combobox", { name: "training.groups.chooseName — Keepers" }),
-    );
-    await user.click(screen.getByRole("option", { name: "Name 5" }));
-
-    expect(setTrainingGroupsMock).toHaveBeenCalledTimes(1);
-    expect(setTrainingGroupsMock).toHaveBeenCalledWith([{ ...keepers, name: "Name 5" }]);
-    expect(input).toHaveValue("Name 5");
-  });
 });
