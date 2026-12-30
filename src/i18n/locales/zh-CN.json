@@ -414,6 +414,10 @@
     }
   },
   "youthAcademy": {
+    "scoutedTitle": "已考察的年轻球员",
+    "scoutedHint": "你的球探发现的年轻球员，直到你签下或放弃他们。",
+    "scoutedNone": "没有等待决定的年轻球员。",
+    "scoutedReport": "报告",
     "title": "青训营",
     "playersUnder21": "{{count}} 名 ≤21 岁球员",
     "recoveryTitle": "建设你的青训营",

@@ -414,6 +414,10 @@
     }
   },
   "youthAcademy": {
+    "scoutedTitle": "Jovens observados",
+    "scoutedHint": "Os jovens que os teus olheiros encontraram, até os contratares ou descartares.",
+    "scoutedNone": "Nenhum jovem à espera de uma decisão.",
+    "scoutedReport": "Relatório",
     "title": "Academia de Jovens",
     "playersUnder21": "{{count}} jogadores ≤21",
     "recoveryTitle": "Construir a tua academia",

@@ -414,6 +414,10 @@
     }
   },
   "youthAcademy": {
+    "scoutedTitle": "İzlenen gençler",
+    "scoutedHint": "Gözlemcilerinin bulduğu gençler; imzalayana ya da eleyene kadar burada kalırlar.",
+    "scoutedNone": "Karar bekleyen genç yok.",
+    "scoutedReport": "Rapor",
     "title": "Altyapı",
     "playersUnder21": "{{count}} oyuncu ≤21",
     "recoveryTitle": "Akademinizi kurun",

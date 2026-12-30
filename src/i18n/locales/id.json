@@ -414,6 +414,10 @@
     }
   },
   "youthAcademy": {
+    "scoutedTitle": "Pemain muda terpantau",
+    "scoutedHint": "Pemain muda yang ditemukan pemandu bakat Anda, sampai Anda mengontrak atau melepasnya.",
+    "scoutedNone": "Tidak ada pemain muda yang menunggu keputusan.",
+    "scoutedReport": "Laporan",
     "title": "Akademi",
     "playersUnder21": "{{count}} pemain akademi",
     "recoveryTitle": "Bangun akademi kamu",

@@ -414,6 +414,10 @@
     }
   },
   "youthAcademy": {
+    "scoutedTitle": "Sledované talenty",
+    "scoutedHint": "Mladíci, které našli tvoji skauti, dokud je nepodepíšeš nebo nezamítneš.",
+    "scoutedNone": "Žádný mladík nečeká na rozhodnutí.",
+    "scoutedReport": "Zpráva",
     "title": "Mládežnická akademie",
     "playersUnder21": "Hráči v akademii: {{count}}",
     "recoveryTitle": "Vybudujte svou akademii",

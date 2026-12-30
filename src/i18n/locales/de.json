@@ -414,6 +414,10 @@
     }
   },
   "youthAcademy": {
+    "scoutedTitle": "Gesichtete Talente",
+    "scoutedHint": "Die Talente, die deine Scouts gefunden haben, bis du sie verpflichtest oder verwirfst.",
+    "scoutedNone": "Kein Talent wartet auf eine Entscheidung.",
+    "scoutedReport": "Bericht",
     "title": "Jugendakademie",
     "playersUnder21": "{{count}} Spieler ≤21",
     "recoveryTitle": "Akademie aufbauen",

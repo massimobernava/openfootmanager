@@ -414,6 +414,10 @@
     }
   },
   "youthAcademy": {
+    "scoutedTitle": "Jeunes observés",
+    "scoutedHint": "Les jeunes repérés par vos recruteurs, jusqu'à ce que vous les engagiez ou les écartiez.",
+    "scoutedNone": "Aucun jeune n'attend de décision.",
+    "scoutedReport": "Rapport",
     "title": "Académie des Jeunes",
     "playersUnder21": "{{count}} joueurs ≤21",
     "recoveryTitle": "Construire votre centre",
