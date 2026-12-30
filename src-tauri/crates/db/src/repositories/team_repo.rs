@@ -763,12 +763,14 @@ mod tests {
                 id: "g1".to_string(),
                 name: "Defenders".to_string(),
                 focus: TrainingFocus::Defending,
+                intensity: Some(TrainingIntensity::High),
                 player_ids: vec!["p1".to_string(), "p2".to_string()],
             },
             domain::team::TrainingGroup {
                 id: "g2".to_string(),
                 name: "Attackers".to_string(),
                 focus: TrainingFocus::Attacking,
+                intensity: None,
                 player_ids: vec!["p3".to_string()],
             },
         ];
@@ -779,6 +781,11 @@ mod tests {
         assert_eq!(loaded.training_groups.len(), 2);
         assert_eq!(loaded.training_groups[0].name, "Defenders");
         assert_eq!(loaded.training_groups[0].focus, TrainingFocus::Defending);
+        assert_eq!(
+            loaded.training_groups[0].intensity,
+            Some(TrainingIntensity::High)
+        );
+        assert_eq!(loaded.training_groups[1].intensity, None);
         assert_eq!(loaded.training_groups[0].player_ids.len(), 2);
         assert_eq!(loaded.training_groups[1].name, "Attackers");
         assert_eq!(loaded.training_groups[1].focus, TrainingFocus::Attacking);

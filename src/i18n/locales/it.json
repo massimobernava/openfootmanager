@@ -1121,7 +1121,9 @@
     },
     "groups": {
       "trainingGroups": "Gruppi di allenamento",
-      "trainingGroupsDesc": "Assegna i giocatori a gruppi con focus diversi. I giocatori non assegnati usano il focus predefinito della squadra.",
+      "trainingGroupsDesc": "Assegna i giocatori a gruppi con focus e intensità propri. Chi non è in un gruppo si allena come la squadra.",
+      "typeName": "Scrivi un nome…",
+      "teamIntensity": "Come la squadra ({{intensity}})",
       "addGroup": "Aggiungi gruppo",
       "groupName": "Nome gruppo",
       "groupFocus": "Focus",
@@ -1139,7 +1141,9 @@
         "1": "Centrocampisti",
         "2": "Attaccanti",
         "3": "Giovani",
-        "4": "Recupero"
+        "4": "Recupero",
+        "5": "Titolari",
+        "6": "Riserve"
       }
     }
   },

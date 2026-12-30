@@ -1102,7 +1102,9 @@
     },
     "groups": {
       "trainingGroups": "Trainingsgruppen",
-      "trainingGroupsDesc": "Weise Spieler Gruppen mit unterschiedlichem Trainingsfokus zu. Spieler ohne Gruppe nutzen den Teamstandard.",
+      "trainingGroupsDesc": "Weise Spieler Gruppen mit eigenem Fokus und eigener Intensität zu. Spieler ohne Gruppe trainieren wie das Team.",
+      "typeName": "Namen eingeben…",
+      "teamIntensity": "Wie das Team ({{intensity}})",
       "addGroup": "Gruppe hinzufügen",
       "groupName": "Gruppenname",
       "groupFocus": "Fokus",
@@ -1120,7 +1122,9 @@
         "1": "Mittelfeldspieler",
         "2": "Angreifer",
         "3": "Jugend",
-        "4": "Erholung"
+        "4": "Erholung",
+        "5": "Stammspieler",
+        "6": "Reservisten"
       }
     }
   },

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { TrainingGroupData } from "../../services/trainingService";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import TrainingGroupsCard from "./TrainingGroupsCard";
 import { createSeasonContext } from "../../test-utils/factories";
@@ -30,7 +31,9 @@ vi.mock("react-i18next", () => ({
       if (key === "training.groups.group") return "Group";
       if (key === "training.effectiveFocus") return "Effective Focus";
       if (key === "training.groups.removeGroup") return "Remove Group";
-      if (key.startsWith("training.groups.defaultGroupNames.")) return fallback ?? "Group";
+      if (key.startsWith("training.groups.defaultGroupNames.")) {
+        return `Name ${key.split(".").pop()}`;
+      }
       if (key.startsWith("training.focuses.")) return key.replace("training.focuses.", "");
       if (key === "common.player") return "Player";
       if (key === "common.position") return "Position";
@@ -227,5 +230,108 @@ describe("TrainingGroupsCard", () => {
       expect(setIsSaving).toHaveBeenCalledWith(true);
       expect(setIsSaving).toHaveBeenCalledWith(false);
     });
+  });
+
+  /** The card of a club at medium intensity with one group, and what it sends when that changes. */
+  function renderGroup(extra: Partial<TrainingGroupData> = {}) {
+    const group = { id: "grp-1", name: "Midfield", focus: "Technical", player_ids: [], ...extra };
+    setTrainingGroupsMock.mockResolvedValue(createGameState(createTeam()));
+    render(
+      <TrainingGroupsCard
+        team={createTeam({ training_groups: [group] })}
+        onGameUpdate={vi.fn()}
+        roster={[]}
+        isSaving={false}
+        setIsSaving={vi.fn()}
+        trainingFocusIds={["Physical", "Technical", "Recovery"]}
+        trainingFocusIcons={{}}
+      />,
+    );
+    return group;
+  }
+  const pick = (control: string, option: string) => {
+    fireEvent.click(screen.getByRole("combobox", { name: control }));
+    fireEvent.click(screen.getByRole("option", { name: option }));
+  };
+  const NAME = "Midfield: training.groups.groupName";
+
+  /**
+   * Given a group that trains as the club does
+   * When high intensity is chosen for it
+   * Then the group is saved with it, and with nothing else changed.
+   */
+  it("saves the intensity chosen for a group", async () => {
+    const group = renderGroup();
+    pick("Midfield: training.intensity", "training.intensities.High.label");
+    await waitFor(() =>
+      expect(setTrainingGroupsMock).toHaveBeenCalledWith([{ ...group, intensity: "High" }]),
+    );
+  });
+
+  /**
+   * Given a group with an intensity of its own
+   * When it is set back to train as the team
+   * Then it is saved with none.
+   */
+  it("lets a group go back to the team's intensity", async () => {
+    const group = renderGroup({ intensity: "Low" });
+    pick("Midfield: training.intensity", "training.groups.teamIntensity");
+    await waitFor(() =>
+      expect(setTrainingGroupsMock).toHaveBeenCalledWith([{ ...group, intensity: null }]),
+    );
+  });
+
+  /**
+   * Given a group
+   * When a name is typed for it letter by letter, and finished with Enter
+   * Then it is saved once, whole.
+   */
+  it("saves a typed name once it is finished", async () => {
+    const group = renderGroup();
+    pick(NAME, "training.groups.typeName");
+    const field = screen.getByRole("textbox", { name: NAME });
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: "Win" } });
+    fireEvent.change(field, { target: { value: "Wingers " } });
+    expect(setTrainingGroupsMock).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(field, { key: "Enter" });
+
+    await waitFor(() =>
+      expect(setTrainingGroupsMock).toHaveBeenCalledWith([{ ...group, name: "Wingers" }]),
+    );
+    expect(setTrainingGroupsMock).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Given a name being typed
+   * When it is given up with Escape, or left empty
+   * Then the group keeps the one it had, and nothing is saved.
+   */
+  it.each([
+    ["given up", "Wing", "Escape"],
+    ["empty", "  ", "Enter"],
+  ])("keeps the name when the typed one is %s", (_case, value, key) => {
+    renderGroup();
+    pick(NAME, "training.groups.typeName");
+    const field = screen.getByRole("textbox", { name: NAME });
+    fireEvent.change(field, { target: { value } });
+    fireEvent.keyDown(field, { key });
+
+    expect(screen.getByRole("combobox", { name: NAME })).toHaveTextContent("Midfield");
+    expect(setTrainingGroupsMock).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given a group
+   * When one of the names in the list is chosen
+   * Then it is saved.
+   */
+  it("saves a name chosen from the list", async () => {
+    const group = renderGroup();
+    pick(NAME, "Name 5");
+    await waitFor(() =>
+      expect(setTrainingGroupsMock).toHaveBeenCalledWith([{ ...group, name: "Name 5" }]),
+    );
   });
 });

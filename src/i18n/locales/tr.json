@@ -1102,7 +1102,9 @@
     },
     "groups": {
       "trainingGroups": "Antrenman Grupları",
-      "trainingGroupsDesc": "Oyuncuları farklı antrenman odaklarına sahip gruplara ayırın. Grupsuz oyuncular takım varsayılanını kullanır.",
+      "trainingGroupsDesc": "Oyuncuları kendi odağı ve yoğunluğu olan gruplara ayırın. Grupsuz oyuncular takım gibi çalışır.",
+      "typeName": "Bir ad yaz…",
+      "teamIntensity": "Takım gibi ({{intensity}})",
       "addGroup": "Grup Ekle",
       "groupName": "Grup Adı",
       "groupFocus": "Odak",
@@ -1120,7 +1122,9 @@
         "1": "Orta Sahalar",
         "2": "Hücumcular",
         "3": "Gençler",
-        "4": "Toparlanma"
+        "4": "Toparlanma",
+        "5": "İlk 11",
+        "6": "Yedekler"
       }
     }
   },

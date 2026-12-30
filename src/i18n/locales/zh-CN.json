@@ -1102,7 +1102,9 @@
     },
     "groups": {
       "trainingGroups": "训练小组",
-      "trainingGroupsDesc": "将球员分配到具有不同训练重点的小组。未分组球员使用球队默认设置。",
+      "trainingGroupsDesc": "将球员分配到有各自训练重点和强度的小组。未分组球员按球队设置训练。",
+      "typeName": "输入名称…",
+      "teamIntensity": "与球队一致（{{intensity}}）",
       "addGroup": "添加小组",
       "groupName": "小组名称",
       "groupFocus": "重点",
@@ -1120,7 +1122,9 @@
         "1": "中场",
         "2": "前锋",
         "3": "青年",
-        "4": "恢复"
+        "4": "恢复",
+        "5": "主力",
+        "6": "替补"
       }
     }
   },

@@ -1102,7 +1102,9 @@
     },
     "groups": {
       "trainingGroups": "Training Groups",
-      "trainingGroupsDesc": "Assign players to groups with different training focuses. Ungrouped players use the team default.",
+      "trainingGroupsDesc": "Assign players to groups with their own focus and intensity. Ungrouped players train as the team does.",
+      "typeName": "Type a name…",
+      "teamIntensity": "As the team ({{intensity}})",
       "addGroup": "Add Group",
       "groupName": "Group Name",
       "groupFocus": "Focus",
@@ -1120,7 +1122,9 @@
         "1": "Midfielders",
         "2": "Attackers",
         "3": "Youth",
-        "4": "Recovery"
+        "4": "Recovery",
+        "5": "Starters",
+        "6": "Reserves"
       }
     }
   },

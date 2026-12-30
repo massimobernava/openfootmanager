@@ -93,6 +93,9 @@ Training is processed daily on non-match days. The system is controlled by three
 | **Medium** | 1.0× | 6 stamina |
 | **High** | 1.5× | 10 stamina |
 
+A training group can set its own intensity; its players then train at it instead of the team's, and
+it is eased before a match just as the team's is. A group that sets none trains as the team does.
+
 ### Training Schedule
 
 | Schedule | Training Days | Rest Days | Days/Week |

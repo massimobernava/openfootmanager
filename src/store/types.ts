@@ -10,6 +10,8 @@ export interface TrainingGroupData {
   id: string;
   name: string;
   focus: string;
+  /** How hard the group trains; as the team does when null or absent. */
+  intensity?: string | null;
   player_ids: string[];
 }
 

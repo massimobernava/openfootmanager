@@ -1102,7 +1102,9 @@
     },
     "groups": {
       "trainingGroups": "Tréninkové skupiny",
-      "trainingGroupsDesc": "Přiřaďte hráče do skupin s různým zaměřením tréninku. Nezařazení hráči využívají výchozí týmové nastavení.",
+      "trainingGroupsDesc": "Přiřaďte hráče do skupin s vlastním zaměřením a intenzitou. Nezařazení hráči trénují jako tým.",
+      "typeName": "Napsat název…",
+      "teamIntensity": "Jako tým ({{intensity}})",
       "addGroup": "Přidat skupinu",
       "groupName": "Název skupiny",
       "groupFocus": "Zaměření",
@@ -1120,7 +1122,9 @@
         "1": "Záložníci",
         "2": "Útočníci",
         "3": "Mládež",
-        "4": "Regenerace"
+        "4": "Regenerace",
+        "5": "Základní sestava",
+        "6": "Náhradníci"
       }
     }
   },
