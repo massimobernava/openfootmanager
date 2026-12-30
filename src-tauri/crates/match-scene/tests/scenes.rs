@@ -582,6 +582,15 @@ fn moves_from_the_back(attack: &[Player], defence: &[Player], defence_plays: Tac
     run(6_000, 1, |_| from_the_back(attack, defence, defence_plays))
 }
 
+/// A side told to press nobody until the ball is near the halfway line.
+fn waits_deep() -> Tactics {
+    Tactics {
+        press_from: 42.0,
+        line_height: -1.0,
+        ..Tactics::default()
+    }
+}
+
 /// Given a side that starts from its goalkeeper against one that waits for it,
 /// When it builds up,
 /// Then it gets to the final third about as often as real sides do from a short goal kick, near one
@@ -596,13 +605,13 @@ fn a_side_brings_the_ball_up_from_its_goalkeeper() {
     assert!(lost_early < 0.12, "{lost_early:.2}");
 }
 
-/// Given the same side against one that waits and one that presses as far as the goalkeeper,
+/// Given the same side against one that waits deep and one that presses as far as the goalkeeper,
 /// When it starts from the back,
 /// Then the press makes it kick long far more often, and get up the pitch less often.
 #[test]
 fn a_high_press_makes_a_side_kick_long() {
     let side = even_side(70.0);
-    let waited_for = moves_from_the_back(&side, &side, Tactics::default());
+    let waited_for = moves_from_the_back(&side, &side, waits_deep());
     let pressed = moves_from_the_back(&side, &side, high_press());
     let (free, hurried) = (waited_for.sum.long_kicks, pressed.sum.long_kicks);
     assert!(hurried > 2 * free, "{free} -> {hurried}");
@@ -611,6 +620,42 @@ fn a_high_press_makes_a_side_kick_long() {
         pressed.sum.reached_final_third,
     );
     assert!(near < far, "{far} -> {near}");
+}
+
+/// Given a side that starts from its goalkeeper against one told to wait for it deep,
+/// When the ball is still where that side lets it be,
+/// Then it seldom has a crowd around one forward: two go with him and the others hold their place.
+#[test]
+fn a_side_that_waits_does_not_crowd_the_forwards() {
+    const NEAR_HIM: f64 = 10.0;
+    let side = even_side(70.0);
+    let scene = from_the_back(&side, &side, waits_deep());
+    let (mut crowded, mut frames) = (0, 0);
+    for seed in 0..300 {
+        let (_, recording) = play_recorded(&scene, &mut StdRng::seed_from_u64(seed));
+        // The first seconds are the shape they open in.
+        let waiting = recording.frames.iter();
+        for frame in
+            waiting.filter(|frame| frame.time > 2.0 && frame.ball.x < scene.defence.press_from)
+        {
+            let mut around = [0; 10];
+            for defender in &frame.players[11..21] {
+                let away = |man: &usize| frame.players[*man].distance(*defender);
+                let nearest = (0..10).min_by(|a, b| away(a).total_cmp(&away(b)));
+                if let Some(man) = nearest.filter(|man| away(man) < NEAR_HIM) {
+                    around[man] += 1;
+                }
+            }
+            frames += 1;
+            crowded += usize::from(around.iter().any(|men| *men >= 4));
+        }
+    }
+    let share = crowded as f64 / frames as f64;
+    assert!(
+        share < 0.1,
+        "a crowd in {:.0}% of the moments",
+        100.0 * share
+    );
 }
 
 /// Given a goalkeeper and a back line who can play and ones who cannot,

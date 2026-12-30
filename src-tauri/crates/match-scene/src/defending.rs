@@ -207,11 +207,13 @@ impl<R: Rng> Scene<'_, R> {
     fn man_to_mark(&self, index: usize) -> Option<usize> {
         let me = self.agents[index].at;
         let carrier = self.ball.carrier();
-        // Waiting, he leaves alone the men the ball may go to all the same.
-        let from = if self.waits_for_them() {
-            self.defence.press_from
+        // Waiting, he leaves alone the men the ball may go to all the same, and the few further up are
+        // not for everybody: whoever is not among the nearest to one holds his place in the block.
+        const WITH_ONE_MAN: usize = 2;
+        let (from, at_most) = if self.waits_for_them() {
+            (self.defence.press_from, WITH_ONE_MAN)
         } else {
-            0.0
+            (0.0, usize::MAX)
         };
         // Close together they let the men out wide have it.
         let leaves_the_flank = (0.5 + 2.0 * (1.0 - self.defence.spread)).max(0.0);
@@ -226,6 +228,9 @@ impl<R: Rng> Scene<'_, R> {
                 .opponents()
                 .filter(|a| !a.goalkeeper && a.at.distance(attacker.at) + 0.1 < distance)
                 .count();
+            if closer >= at_most {
+                continue;
+            }
             // Far from goal the middle comes first: a man out wide has further to go.
             let wide =
                 (attacker.at.y - GOAL.y).abs() * ((95.0 - attacker.at.x) / 30.0).clamp(0.0, 1.0);
