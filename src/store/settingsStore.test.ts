@@ -23,6 +23,7 @@ const DEFAULT_SETTINGS = {
   sidebar_collapsed: false,
   skip_shootout_picker: false,
   experimental_match_engine: false,
+  match_highlights: "chances",
   list_view: "table",
   online_features: false,
   auto_update_check: false,

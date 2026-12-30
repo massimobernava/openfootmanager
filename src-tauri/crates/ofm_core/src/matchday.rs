@@ -154,7 +154,9 @@ where
         away_team_id,
         league_round_context,
         expected_points,
+        film,
     } = played;
+    crate::scene_match::film::keep(&mut game.round_films, film);
 
     crate::turn::simulate_other_matches_with_capture(game, &today, Some(fixture_index), on_capture);
 

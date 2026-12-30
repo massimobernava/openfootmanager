@@ -7,6 +7,7 @@ use crate::custom_tactics::INVALID_FORMATION_ERROR;
 use crate::player_rating::{
     effective_rating_for_assignment, formation_slots, parse_formation, team_slots_for,
 };
+use crate::scene_match::film::MatchFilm;
 use crate::scene_match::{self, SceneMatch};
 use crate::turn::matchday_lookups::MatchdayLookups;
 pub use crate::turn::squad::auto_select_set_pieces;
@@ -253,6 +254,7 @@ impl LiveMatchSession {
     /// The step of a match played as scenes: they play the minute and the state is told of it. The
     /// intervals and the shootout are the state's own.
     fn step_scenes(&mut self, scenes: &mut SceneMatch) -> MinuteResult {
+        scenes.step_on();
         let Some(minute) = self.match_state.next_minute() else {
             let result = self.match_state.step_minute(&mut self.rng);
             if self.match_state.next_minute().is_some() {
@@ -1350,6 +1352,8 @@ pub struct UnwatchedFixture {
     pub league_round_context: Option<crate::matchday::LeagueRoundContext>,
     /// What each side was expected to take, frozen at kick-off (#1509).
     pub expected_points: Option<domain::league::ExpectedPoints>,
+    /// Its scenes worth watching, if it was played as scenes.
+    pub film: Option<std::sync::Arc<MatchFilm>>,
 }
 
 /// Play a fixture nobody is watching, start to finish.
@@ -1406,6 +1410,7 @@ impl UnwatchedFixture {
     /// What a match played to its end produced.
     pub(crate) fn of(session: LiveMatchSession) -> Self {
         Self {
+            film: MatchFilm::of(&session),
             report: session.match_state.into_report(),
             home_team_id: session.home_team_id,
             away_team_id: session.away_team_id,

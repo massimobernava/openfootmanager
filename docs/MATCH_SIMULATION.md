@@ -447,6 +447,10 @@ zone engine. `StateManager` puts the setting on `Game::scene_matches` (never sav
   change left his side plays without him. The user's man stays on until the user changes him.
 - A round's matches run side by side (`play_out_side_by_side`), each on its own seed, and their results
   are applied in fixture order, so a round replays.
+- `scene_match/film.rs` keeps the scenes worth watching: how each was set up and its dice, played again
+  when a screen asks. The live match shows those of its last step before the minute is told
+  (`useLiveScenes`), and `Game::round_films` holds those of the whole round until the next one, never
+  saved.
 
 `crates/match-scene` is the spatial simulation itself. It plays one attack in tenths of a second with
 all twenty-two on the pitch, every one of them thinking for himself. A scene opens settled, with the ball arriving in the final third, or on a turnover,

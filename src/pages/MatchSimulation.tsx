@@ -15,6 +15,7 @@ import { getEventDisplay, resolveMatchFixture } from "../components/match/helper
 import { resetMatchCommands } from "../components/match/matchCommands";
 import PreMatchSetup from "../components/match/PreMatchSetup";
 import MatchLive from "../components/match/MatchLive";
+import type { ActivePanel } from "../components/match/MatchLivePanels";
 import HalfTimeBreak from "../components/match/HalfTimeBreak";
 import PostMatchScreen from "../components/match/PostMatchScreen";
 import RoundDigestScreen from "../components/match/RoundDigestScreen";
@@ -65,6 +66,7 @@ export default function MatchSimulation() {
   const [cupRoundSummaries, setCupRoundSummaries] = useState<CupRoundSummary[]>([]);
   const [hasFinalizedMatch, setHasFinalizedMatch] = useState(false);
   const [preferredSpeed, setPreferredSpeed] = useState<"slow" | "normal" | "fast">("normal");
+  const [preferredPanel, setPreferredPanel] = useState<ActivePanel | null>(null);
   const [hasUserOverriddenSpeed, setHasUserOverriddenSpeed] = useState(false);
 
   // Each match screen is a new live session; commands from an earlier one must not hold it up.
@@ -404,6 +406,8 @@ export default function MatchSimulation() {
       importantEvents={importantEvents}
       preferredSpeed={preferredSpeed}
       onPreferredSpeedChange={handlePreferredSpeedChange}
+      preferredPanel={preferredPanel}
+      onPreferredPanelChange={setPreferredPanel}
       onSnapshotUpdate={handleSnapshotUpdate}
       onImportantEvent={handleImportantEvent}
       onHalfTime={handleHalfTime}

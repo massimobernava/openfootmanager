@@ -2,7 +2,9 @@
 //! choices with what he saw and what he missed, and the moments worth a line of text.
 
 use serde::Serialize;
+use ts_rs::TS;
 
+use crate::flow::Began;
 use crate::math::Vec2;
 use crate::sim::Outcome;
 
@@ -36,8 +38,7 @@ impl Recording {
 pub struct Caption {
     pub minute: u8,
     pub attacking: String,
-    /// Key of how it began in the viewer's texts.
-    pub began: &'static str,
+    pub began: Began,
     /// The score after it.
     pub score: String,
     /// Whether the home side attacks: the viewer keeps each club on its half and in its colour.
@@ -114,7 +115,8 @@ pub struct Choice {
     pub chosen: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(rename = "SceneMomentKind")]
 pub enum MomentKind {
     Pass,
     ThroughBall,

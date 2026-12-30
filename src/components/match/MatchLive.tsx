@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { GameStateData } from "../../store/gameStore";
 import type { MatchSnapshot, MatchEvent } from "./types";
 import { makeTeamFallback } from "./helpers";
@@ -14,6 +14,8 @@ import { MatchScoreboard } from "./MatchScoreboard";
 import { MatchSidebar } from "./MatchSidebar";
 import { type ActivePanel, MatchLivePanels } from "./MatchLivePanels";
 import { useMatchStepping } from "./useMatchStepping";
+import { LiveScenes } from "./scene/LiveScenes";
+import { useLiveScenes } from "./scene/useLiveScenes";
 
 interface MatchLiveProps {
   snapshot: MatchSnapshot;
@@ -23,6 +25,9 @@ interface MatchLiveProps {
   importantEvents: MatchEvent[];
   preferredSpeed?: "slow" | "normal" | "fast";
   onPreferredSpeedChange?: (speed: "slow" | "normal" | "fast") => void;
+  /** The panel the user chose in an earlier part of the match. */
+  preferredPanel?: ActivePanel | null;
+  onPreferredPanelChange?: (panel: ActivePanel) => void;
   onSnapshotUpdate: (snap: MatchSnapshot) => void;
   onImportantEvent: (evt: MatchEvent) => void;
   onHalfTime: (phase: "HalfTime" | "ExtraTimeHalfTime") => void;
@@ -38,6 +43,8 @@ export default function MatchLive({
   importantEvents,
   preferredSpeed,
   onPreferredSpeedChange,
+  preferredPanel = null,
+  onPreferredPanelChange,
   onSnapshotUpdate,
   onImportantEvent,
   onHalfTime,
@@ -50,17 +57,45 @@ export default function MatchLive({
     (settings.match_speed === "slow" || settings.match_speed === "fast"
       ? settings.match_speed
       : "normal");
-  const [activePanel, setActivePanel] = useState<ActivePanel>("events");
+  const [activePanel, setActivePanel] = useState<ActivePanel>(preferredPanel ?? "events");
   const { pace, isRunning, pause, togglePause, selectPace } = useMatchPace(
     initialPace,
     onPreferredSpeedChange,
   );
+  const scenes = useLiveScenes({
+    pace,
+    highlights: settings.match_highlights,
+    isWatching: activePanel === "pitch",
+  });
+  const isShowingScenes = scenes.isShowing;
+  // A match with scenes opens on them, unless the user has chosen otherwise.
+  const hasChosenPanel = useRef(preferredPanel !== null);
+  useEffect(() => {
+    if (scenes.isSceneMatch && !hasChosenPanel.current) setActivePanel("pitch");
+  }, [scenes.isSceneMatch]);
+  const selectPanel = (panel: ActivePanel) => {
+    hasChosenPanel.current = true;
+    setActivePanel(panel);
+    onPreferredPanelChange?.(panel);
+  };
+  const shownPanel = activePanel === "pitch" && !scenes.isSceneMatch ? "events" : activePanel;
   const {
     panelRef: matchPanelRef,
     isFollowing: isFollowingCommentary,
     backToLive,
     onScroll: onMatchPanelScroll,
-  } = useCommentaryFollowing(activePanel, importantEvents.length);
+  } = useCommentaryFollowing(shownPanel, importantEvents.length);
+  // The match is already past the scene on show. A command given meanwhile answers with the match as
+  // it stands, which would give the scene away: what the manager has not seen yet stays as it was.
+  const handleCommandSnapshot = useCallback(
+    (snap: MatchSnapshot) => {
+      const { home_score, away_score, current_minute, phase, events } = snapshot;
+      onSnapshotUpdate(
+        isShowingScenes ? { ...snap, home_score, away_score, current_minute, phase, events } : snap,
+      );
+    },
+    [snapshot, isShowingScenes, onSnapshotUpdate],
+  );
   const {
     showSubPanel,
     subPanelPlayerId,
@@ -71,7 +106,7 @@ export default function MatchLive({
     swapPlaces,
     shapeFailure,
     formationPending,
-  } = useMatchCommands({ userSide, isSpectator, onSnapshotUpdate });
+  } = useMatchCommands({ userSide, isSpectator, onSnapshotUpdate: handleCommandSnapshot });
 
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
   const awayFullTeam = gameState.teams.find((t) => t.id === snapshot.away_team.id);
@@ -95,12 +130,22 @@ export default function MatchLive({
     isFinished,
     showSubPanel,
     pause,
+    showScenes: scenes.show,
+    isShowingScenes,
     onSnapshotUpdate,
     onImportantEvent,
     onHalfTime,
     onFullTime,
     onPenaltyShootout,
   });
+
+  // Stepped a minute at a time, a match on pause still plays what the minute has to show.
+  const [isSteppedByHand, setIsSteppedByHand] = useState(false);
+  const stepByHand = async () => {
+    setIsSteppedByHand(true);
+    await stepMatch(1);
+    setIsSteppedByHand(false);
+  };
 
   return (
     <MatchScreenLayout
@@ -120,8 +165,8 @@ export default function MatchLive({
     >
       <div className="min-h-0 flex-1 flex overflow-hidden">
         <MatchLivePanels
-          activePanel={activePanel}
-          onSelectPanel={setActivePanel}
+          activePanel={shownPanel}
+          onSelectPanel={selectPanel}
           panelRef={matchPanelRef}
           onScroll={onMatchPanelScroll}
           snapshot={snapshot}
@@ -131,6 +176,20 @@ export default function MatchLive({
           onBackToLive={backToLive}
           ownSide={subsClosed || isFinished || isSpectator ? null : userSide}
           onOwnPlayer={openSubPanelOn}
+          pitch={
+            scenes.isSceneMatch ? (
+              <LiveScenes
+                clip={scenes.clip}
+                isShowing={isShowingScenes}
+                isPlaying={(isRunning || isSteppedByHand) && !showSubPanel}
+                pace={pace}
+                homeTeam={homeTeam}
+                awayTeam={awayTeam}
+                shirtNumbers={playerJerseyMap}
+                onNext={scenes.next}
+              />
+            ) : null
+          }
         />
         <MatchSidebar
           snapshot={snapshot}
@@ -147,7 +206,7 @@ export default function MatchLive({
           subsClosed={subsClosed}
           onTogglePause={togglePause}
           onSelectPace={selectPace}
-          onStep={() => stepMatch(1)}
+          onStep={stepByHand}
           onToggleSubPanel={toggleSubPanel}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
@@ -162,7 +221,7 @@ export default function MatchLive({
           jerseyNumbers={playerJerseyMap}
           initialPlayerId={subPanelPlayerId}
           onSwapPlaces={swapPlaces}
-          onSnapshot={onSnapshotUpdate}
+          onSnapshot={handleCommandSnapshot}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
           shapeFailure={shapeFailure}

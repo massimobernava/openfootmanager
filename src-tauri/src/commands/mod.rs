@@ -7,6 +7,7 @@ pub mod finances;
 pub mod game;
 pub mod jobs;
 pub mod live_match;
+pub mod match_scenes;
 pub mod messages;
 pub mod package_csv;
 pub mod package_editor;
@@ -37,6 +38,7 @@ pub use finances::*;
 pub use game::*;
 pub use jobs::*;
 pub use live_match::*;
+pub use match_scenes::*;
 pub use messages::*;
 pub use package_csv::{export_players_csv, export_teams_csv};
 pub use package_editor::{

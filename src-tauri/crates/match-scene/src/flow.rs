@@ -1,6 +1,9 @@
 //! From one scene to the next: who has the ball after it, where, and how long it takes to start again.
 //! A match is a chain of scenes, so possession and the number of attacks come out of the play.
 
+use serde::Serialize;
+use ts_rs::TS;
+
 use rand::Rng;
 
 use crate::discipline::in_the_area;
@@ -9,6 +12,22 @@ use crate::model::{Opening, PITCH_LENGTH, PITCH_WIDTH};
 use crate::set_piece::WITHIN_REACH;
 use crate::shape::ENTRY;
 use crate::sim::{Outcome, SceneResult};
+
+/// How a scene began, in the words of the game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum Began {
+    KickOff,
+    GoalKick,
+    FromTheKeeper,
+    Corner,
+    FreeKick,
+    Penalty,
+    ThrowIn,
+    CounterAttack,
+    BallWon,
+    BallKept,
+}
 
 /// How the next scene comes about. Places are as the side that has the ball sees the pitch.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -38,6 +57,24 @@ pub enum Start {
 }
 
 impl Start {
+    /// How a scene that starts so, and is played as `opening`, began.
+    pub fn began(self, opening: Opening) -> Began {
+        match self {
+            Start::KickOff => Began::KickOff,
+            Start::GoalKick => Began::GoalKick,
+            Start::InHisHands => Began::FromTheKeeper,
+            Start::Corner { .. } => Began::Corner,
+            Start::FreeKick { .. } => Began::FreeKick,
+            Start::Penalty => Began::Penalty,
+            Start::ThrowIn { .. } => Began::ThrowIn,
+            Start::Won { .. } if matches!(opening, Opening::Turnover { .. }) => {
+                Began::CounterAttack
+            }
+            Start::Won { .. } => Began::BallWon,
+            Start::Kept { .. } => Began::BallKept,
+        }
+    }
+
     /// The scene it is played as with everybody back in place. A throw-in is an attack like another.
     pub fn in_place(self) -> Opening {
         match self {

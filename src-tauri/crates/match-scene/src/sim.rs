@@ -2,6 +2,7 @@
 
 use rand::Rng;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::ball::Ball;
 use crate::discipline::Foul;
@@ -19,7 +20,8 @@ const LONGEST_SCENE: f64 = 25.0;
 /// One that starts from the back has the whole pitch to cover.
 const LONGEST_FROM_THE_BACK: f64 = 50.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, TS)]
+#[ts(rename = "SceneOutcome")]
 pub enum Outcome {
     Goal,
     Saved,
@@ -480,7 +482,7 @@ impl<'a, R: Rng> Scene<'a, R> {
         for index in 0..self.agents.len() {
             if self.agents[index].thinks_at <= self.now {
                 if let Some(outcome) = self.think(index) {
-                    self.record_frame();
+                    self.record_the_end(outcome);
                     return Some(outcome);
                 }
             }
@@ -488,7 +490,10 @@ impl<'a, R: Rng> Scene<'a, R> {
         self.move_everyone();
         let outcome = self.move_ball().or_else(|| self.contest_ball());
         self.note_how_far_it_got();
-        self.record_frame();
+        match outcome {
+            Some(outcome) => self.record_the_end(outcome),
+            None => self.record_frame(),
+        }
         outcome
     }
 
@@ -552,6 +557,14 @@ impl<'a, R: Rng> Scene<'a, R> {
 
     pub(crate) fn record_frame(&mut self) {
         self.record_ball(self.ball.carrier().is_none());
+    }
+
+    /// A shot's flight has already shown where the ball went; one more picture would have it back at
+    /// the foot of whoever took it.
+    fn record_the_end(&mut self, outcome: Outcome) {
+        if !matches!(outcome, Outcome::Goal | Outcome::OffTarget) {
+            self.record_frame();
+        }
     }
 
     fn record_ball(&mut self, in_flight: bool) {

@@ -6,6 +6,7 @@ import type { CompactMatchEventData } from "../../store/types";
 import type { CupRoundSummary, MatchSnapshot, MatchEvent, RoundSummary } from "./types";
 import CupRoundSection from "./CupRoundSection";
 import { getEventDisplay, makeTeamFallback } from "./helpers";
+import { useRoundFilms } from "./scene/useRoundFilms";
 import { QuickStat } from "./PostMatchHelpers";
 import { Badge, Dialog, TeamLogo } from "../ui";
 import { Trophy, TrendingDown, Minus, ChevronRight, ArrowUp, ArrowDown, Flame } from "lucide-react";
@@ -38,6 +39,8 @@ export default function RoundDigestScreen({
 }: RoundDigestScreenProps) {
   const { t } = useTranslation();
   const [selectedOtherFixtureId, setSelectedOtherFixtureId] = useState<string | null>(null);
+
+  const films = useRoundFilms(gameState);
 
   const userTeamId = gameState.manager.team_id;
 
@@ -199,6 +202,10 @@ export default function RoundDigestScreen({
                     {entry.homeTeamName} {entry.fixture.result?.home_goals} –{" "}
                     {entry.fixture.result?.away_goals} {entry.awayTeamName}
                   </span>
+                  {films.watchButton(
+                    entry.fixture.id,
+                    `${entry.homeTeamName} – ${entry.awayTeamName}`,
+                  )}
                   {entry.fixture.result?.report && (
                     <button
                       type="button"
@@ -422,6 +429,15 @@ export default function RoundDigestScreen({
               </div>
             </div>
 
+            {currentFixture && (
+              <div className="mt-3 text-center">
+                {films.watchButton(
+                  currentFixture.id,
+                  `${snapshot.home_team.name} – ${snapshot.away_team.name}`,
+                )}
+              </div>
+            )}
+
             {/* Position context */}
             {userPlayedInLeagueRound && userStanding && (
               <div className="mt-4 flex items-center justify-center gap-2">
@@ -507,6 +523,8 @@ export default function RoundDigestScreen({
           )}
         </div>
       </div>
+
+      {films.dialog}
 
       {/* Other Match Detail Modal */}
       {selectedOtherFixture && selectedOtherFixtureReport && (

@@ -1,12 +1,12 @@
-import { useLayoutEffect, useRef, type RefObject, type UIEvent } from "react";
-import { BarChart3, MessageSquare, Users } from "lucide-react";
+import { useLayoutEffect, useRef, type ReactNode, type RefObject, type UIEvent } from "react";
+import { BarChart3, MessageSquare, Radar, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../ui";
 import { EventFeed, Lineups, MatchStats } from "./MatchPanels";
 import type { MatchEvent, MatchSnapshot } from "./types";
 
-export type ActivePanel = "events" | "stats" | "lineups";
+export type ActivePanel = "pitch" | "events" | "stats" | "lineups";
 
 interface MatchLivePanelsProps {
   activePanel: ActivePanel;
@@ -21,6 +21,8 @@ interface MatchLivePanelsProps {
   /** The side whose names open its player's sheet; null when the user may change nothing. */
   ownSide: "Home" | "Away" | null;
   onOwnPlayer: (playerId: string) => void;
+  /** The scenes of a match played by the experimental engine; without it there is no such panel. */
+  pitch?: ReactNode;
 }
 
 /** The tabbed match history and the action that returns to the latest play. */
@@ -36,6 +38,7 @@ export function MatchLivePanels({
   onBackToLive,
   ownSide,
   onOwnPlayer,
+  pitch,
 }: MatchLivePanelsProps) {
   const { t } = useTranslation();
   const wasFollowing = useRef(isFollowingCommentary);
@@ -58,6 +61,15 @@ export function MatchLivePanels({
     <div className="min-h-0 min-w-0 flex-1 flex flex-col relative">
       <div className="shrink-0 flex bg-white dark:bg-navy-800 border-b border-gray-200 dark:border-navy-700 transition-colors duration-300">
         {[
+          ...(pitch
+            ? [
+                {
+                  id: "pitch" as ActivePanel,
+                  label: t("match.pitch"),
+                  icon: <Radar className="w-4 h-4" />,
+                },
+              ]
+            : []),
           {
             id: "events" as ActivePanel,
             label: t("match.events"),
@@ -96,8 +108,11 @@ export function MatchLivePanels({
         aria-label={t(`match.${activePanel}`)}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable history needs a tab stop for keyboard scrolling in WebKit
         tabIndex={0}
-        className="min-h-0 flex-1 overflow-auto overscroll-contain p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+        className={`min-h-0 flex-1 overflow-auto overscroll-contain p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
+          activePanel === "pitch" ? "flex flex-col" : ""
+        }`}
       >
+        {activePanel === "pitch" && pitch}
         {activePanel === "events" && (
           <EventFeed
             events={importantEvents}

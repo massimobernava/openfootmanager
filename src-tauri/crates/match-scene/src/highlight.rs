@@ -4,14 +4,16 @@
 //! how it got there. The state of the match is another matter (`drama`), kept apart so that a manager
 //! who looks back at an old match sees the chances for what they were.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::discipline::Card;
 use crate::sim::{Outcome, SceneResult};
 
 /// How much a viewer asks to see. Each takes in the ones before it. There is no level for everything:
 /// a match is a chain of scenes with the quiet play between them left out, not one film.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[ts(rename = "SceneDetail")]
 pub enum Detail {
     Goals,
     BigChances,
@@ -26,6 +28,11 @@ impl Detail {
         Detail::Chances,
         Detail::Promising,
     ];
+
+    /// The level a scene of this rating comes in at; none for one nobody would ask for.
+    pub fn of(rating: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|detail| rating >= detail.from())
+    }
 
     /// The least a scene has to be rated to be shown.
     pub fn from(self) -> u8 {

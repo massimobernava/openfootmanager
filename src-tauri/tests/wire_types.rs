@@ -63,6 +63,9 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<openfootmanager_lib::UpdateOffer>();
     // `get_live_player_status` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::live_player_status::LiveClubStatus>();
+    // `get_live_scenes` and `get_film_scene` return the first, `get_round_films` the second.
+    visitor.visit::<ofm_core::scene_match::film::SceneClip>();
+    visitor.visit::<ofm_core::scene_match::film::FilmSummary>();
     // `channel_switch_plan` returns it (#583, slice E1).
     visitor.visit::<openfootmanager_lib::ChannelSwitchPlan>();
     // `switch_channel` returns it (#583, slice E1).

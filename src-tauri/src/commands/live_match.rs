@@ -1834,6 +1834,33 @@ mod tests {
         assert_eq!(restored_result.away_goals, first_result.away_goals);
     }
 
+    /// Given the experimental engine on and a round of two matches, one of them the user's
+    /// When the user's match is kicked off and finished
+    /// Then both matches of the round can be watched, and their scenes played again.
+    #[test]
+    fn the_users_match_can_be_watched_with_the_rest_of_its_round() {
+        use crate::application::match_scenes;
+
+        let state = StateManager::new();
+        state.set_scene_matches(true);
+        state.set_game(make_game_with_round());
+        let career = ofm_core::state::Career::Active;
+        super::start_live_match_internal(&state, career, 0, "live", false, None, None)
+            .expect("start live match");
+        assert_eq!(match_scenes::round_films(&state).len(), 1);
+
+        finish_live_match_internal(&state, ofm_core::state::Career::Active)
+            .expect("finish live match");
+
+        let films = match_scenes::round_films(&state);
+        assert_eq!(films.len(), 2);
+        for film in films {
+            let first = film.scenes.first().expect("a match with nothing to see");
+            let clip = match_scenes::film_scene(&state, &film.fixture_id, first.index);
+            assert_eq!(clip.expect("the scene is kept").scene.minute, first.minute);
+        }
+    }
+
     #[test]
     fn live_match_refuses_mcp_style_replay_after_finish() {
         let state = StateManager::new();

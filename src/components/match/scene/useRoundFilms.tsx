@@ -1,0 +1,65 @@
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { getRoundFilms } from "../../../services/matchSceneService";
+import type { GameStateData } from "../../../store/gameStore";
+import type { FilmSummary } from "../../../store/generated/FilmSummary";
+import { MatchFilmDialog } from "./MatchFilmDialog";
+
+interface RoundFilms {
+  /** The button that opens a match, for one that can be watched; nothing for another. */
+  watchButton: (fixtureId: string, matchName: string) => ReactNode;
+  /** The match being watched, if one is. */
+  dialog: ReactNode;
+}
+
+/** The matches of the last league round, for a screen that lists results, to be watched from it. */
+export function useRoundFilms(gameState: GameStateData): RoundFilms {
+  const { t } = useTranslation();
+  const [films, setFilms] = useState<FilmSummary[]>([]);
+  const [watchedId, setWatchedId] = useState<string | null>(null);
+  const today = gameState.clock?.current_date;
+  const hasLeague = Boolean(gameState.league || gameState.competitions?.length);
+
+  useEffect(() => {
+    if (!hasLeague) return;
+    let isCancelled = false;
+    getRoundFilms()
+      .then((found) => {
+        if (!isCancelled) setFilms(Array.isArray(found) ? found : []);
+      })
+      .catch((error: unknown) => {
+        console.warn("Could not ask for the round's matches to watch:", error);
+      });
+    return () => {
+      isCancelled = true;
+    };
+  }, [today, hasLeague]);
+
+  const byFixture = useMemo(() => new Map(films.map((film) => [film.fixture_id, film])), [films]);
+  const watched = watchedId ? byFixture.get(watchedId) : undefined;
+  const teamOf = (id: string) => gameState.teams.find((team) => team.id === id) ?? { name: id };
+
+  return {
+    watchButton: (fixtureId, matchName) =>
+      byFixture.has(fixtureId) ? (
+        <button
+          type="button"
+          aria-label={t("match.scene.watchMatch", { match: matchName })}
+          onClick={() => setWatchedId(fixtureId)}
+          className="shrink-0 rounded text-caption font-heading font-bold uppercase tracking-label text-primary-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus dark:text-primary-400"
+        >
+          {t("match.scene.watch")}
+        </button>
+      ) : null,
+    dialog: watched ? (
+      <MatchFilmDialog
+        film={watched}
+        homeTeam={teamOf(watched.home_team_id)}
+        awayTeam={teamOf(watched.away_team_id)}
+        players={gameState.players}
+        onClose={() => setWatchedId(null)}
+      />
+    ) : null,
+  };
+}

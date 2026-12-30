@@ -410,3 +410,92 @@ fn is_played_as_scenes(game: &crate::game::Game) -> bool {
     let session = create_live_match(game, 0, MatchMode::Instant, false).unwrap();
     session.scenes().is_some()
 }
+
+/// Given a match played as scenes, looked at after every step,
+/// When it is over,
+/// Then every goal was shown the minute it came, each scene once, and the film has the same scenes.
+#[test]
+fn every_goal_is_shown_once_when_it_comes() {
+    use crate::scene_match::film::{Detail, MatchFilm, clips};
+    let mut session = create_live_match(&game(&[]), 0, MatchMode::Instant, false).unwrap();
+    session.play_as_scenes();
+    let mut shown = Vec::new();
+    loop {
+        let minute = session.match_state.next_minute();
+        let finished = session.step().is_finished;
+        let new = session.scenes().unwrap().new_highlights();
+        assert!(
+            minute.is_some() || new.is_empty(),
+            "an interval has no scenes"
+        );
+        shown.extend(clips(new, Detail::Promising));
+        if finished {
+            break;
+        }
+    }
+    let film = MatchFilm::of(&session).unwrap();
+    let report = session.match_state.into_report();
+    let headlines: Vec<_> = shown.iter().map(|clip| clip.scene.clone()).collect();
+    assert_eq!(film.summary().scenes, headlines);
+    let goals = headlines.iter().filter(|h| h.outcome == Outcome::Goal);
+    assert_eq!(
+        goals.count(),
+        usize::from(report.home_goals + report.away_goals)
+    );
+    let last = headlines.last().unwrap();
+    assert_eq!(film.clip(last.index).as_ref(), shown.last());
+    let fewer = headlines
+        .iter()
+        .filter(|h| h.detail <= Detail::Chances)
+        .count();
+    assert!(0 < fewer && fewer < headlines.len());
+}
+
+/// Given matches with goals for both sides,
+/// When the goals are watched,
+/// Then the ball ends in the goal on the right for the home side, on the left for the away side.
+#[test]
+fn each_side_scores_at_its_own_end_of_the_screen() {
+    use crate::scene_match::film::{Detail, clips};
+    let mut seen = [0; 2];
+    for seed in 0..12 {
+        let mut session = create_live_match(&game(&[]), 0, MatchMode::Instant, false).unwrap();
+        session.rng = rng_from_u64(seed);
+        session.play_as_scenes();
+        session.run_to_completion();
+        let highlights = session.scenes().unwrap().highlights().to_vec();
+        for clip in clips(&highlights, Detail::Goals) {
+            let end = clip.frames.last().unwrap().ball[0];
+            assert!(if clip.scene.at_home {
+                end > 100.0
+            } else {
+                end < 5.0
+            });
+            seen[usize::from(clip.scene.at_home)] += 1;
+        }
+    }
+    assert!(seen[0] > 0 && seen[1] > 0, "{seen:?}");
+}
+
+/// Given the league's round of today played with the experimental engine, then the next one,
+/// When the films are asked for after each,
+/// Then they are of the round just played alone.
+#[test]
+fn a_round_can_be_watched_until_the_next_one() {
+    let mut game = game(&[]);
+    game.scene_matches = true;
+    let league = game.league.as_mut().unwrap();
+    league.fixtures[0].date = "2025-06-15".into();
+    league.fixtures[0].matchday = 1;
+    let mut next = league.fixtures[0].clone();
+    (next.id, next.date, next.matchday) = ("next".into(), "2025-06-22".into(), 2);
+    league.fixtures.push(next);
+    let watchable = |game: &crate::game::Game| -> Vec<String> {
+        let films = game.round_films.iter();
+        films.map(|film| film.fixture_id.clone()).collect()
+    };
+    crate::turn::simulate_other_matches(&mut game, "2025-06-15", None);
+    assert_eq!(watchable(&game), ["fixture"]);
+    crate::turn::simulate_other_matches(&mut game, "2025-06-22", None);
+    assert_eq!(watchable(&game), ["next"]);
+}

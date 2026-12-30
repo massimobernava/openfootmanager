@@ -90,6 +90,7 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
         revision: _,
         // The player's setting, put here at every write; its results are what the career keeps.
         scene_matches: _,
+        round_films: _,
         emitted_events,
         extra_translations,
         package_lockfile,

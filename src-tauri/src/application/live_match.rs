@@ -84,6 +84,7 @@ pub fn finish_observed_live_match(
     let away_team_id = session.away_team_id.clone();
     let expected_points = session.expected_points.clone();
 
+    let film = ofm_core::scene_match::film::MatchFilm::of(&session);
     let report = session.match_state.into_report();
     info!(
         "[cmd] finish_live_match: fixture_index={}, competition_id={}, home_team_id={}, away_team_id={}, events= {}",
@@ -136,6 +137,7 @@ pub fn finish_observed_live_match(
             // A no-op when the day was begun at kick-off; otherwise it notes what was shown before
             // the player's result is applied, which may draw the next round.
             ofm_core::turn::begin_day(game);
+            ofm_core::scene_match::film::keep(&mut game.round_films, film);
             ofm_core::turn::apply_played_match_with_capture(
                 game,
                 fixture_index,

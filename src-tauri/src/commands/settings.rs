@@ -68,6 +68,10 @@ pub struct AppSettings {
     /// (`Game::scene_matches`). Off by default and for every settings file written before it.
     #[serde(default)]
     pub experimental_match_engine: bool,
+    /// How much of a match that engine plays is shown on the pitch: "goals" | "chances" | "attacks",
+    /// each with the ones before it.
+    #[serde(default = "default_match_highlights")]
+    pub match_highlights: String,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -92,6 +96,19 @@ fn default_sidebar_width() -> String {
 }
 fn default_sidebar_behaviour() -> String {
     "normal".to_string()
+}
+
+const MATCH_HIGHLIGHTS: [&str; 3] = ["goals", "chances", "attacks"];
+
+fn default_match_highlights() -> String {
+    "chances".to_string()
+}
+
+/// Like the sidebar's, a value this build doesn't know falls back to the default.
+fn normalize_match_highlights(settings: &mut AppSettings) {
+    if !MATCH_HIGHLIGHTS.contains(&settings.match_highlights.as_str()) {
+        settings.match_highlights = default_match_highlights();
+    }
 }
 
 const LIST_VIEWS: [&str; 2] = ["table", "cards"];
@@ -147,6 +164,7 @@ impl Default for AppSettings {
             list_view: default_list_view(),
             generate_player_portraits: default_generate_player_portraits(),
             experimental_match_engine: false,
+            match_highlights: default_match_highlights(),
         }
     }
 }
@@ -168,6 +186,7 @@ fn normalize_loaded_settings(mut settings: AppSettings) -> AppSettings {
         .to_string();
     normalize_sidebar(&mut settings);
     normalize_list_view(&mut settings);
+    normalize_match_highlights(&mut settings);
     settings
 }
 
@@ -177,6 +196,7 @@ fn validate_settings(mut settings: AppSettings) -> Result<AppSettings, String> {
         .to_string();
     normalize_sidebar(&mut settings);
     normalize_list_view(&mut settings);
+    normalize_match_highlights(&mut settings);
     Ok(settings)
 }
 
@@ -583,6 +603,25 @@ mod tests {
         let settings: AppSettings = serde_json::from_str(json).expect("an older settings file");
 
         assert_eq!(settings.list_view, "table");
+    }
+
+    /// Given a settings file from before the highlights existed, and one with a value of another build,
+    /// When they are read,
+    /// Then the chances are shown in both.
+    #[test]
+    fn unknown_match_highlights_fall_back_to_the_chances() {
+        let mut stored = serde_json::to_value(AppSettings::default()).unwrap();
+        stored.as_object_mut().unwrap().remove("match_highlights");
+        let old: AppSettings = serde_json::from_value(stored).unwrap();
+        assert_eq!(old.match_highlights, "chances");
+        let unknown = AppSettings {
+            match_highlights: "everything".to_string(),
+            ..AppSettings::default()
+        };
+        assert_eq!(
+            normalize_loaded_settings(unknown).match_highlights,
+            "chances"
+        );
     }
 
     /// Given a list view this build doesn't know (written by a newer build, or edited by hand)

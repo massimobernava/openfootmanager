@@ -69,7 +69,7 @@ fn watch(fixture: &Fixture, seed: u64) -> Result<Vec<Example>, String> {
         if one.is_a_goal() {
             let by = scorer(&recording).unwrap_or_default();
             println!(
-                "  {minute:>3}' {}: {by} ({}), {score}",
+                "  {minute:>3}' {}: {by} ({:?}), {score}",
                 names[side],
                 one.began()
             );

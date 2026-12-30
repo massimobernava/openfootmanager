@@ -403,6 +403,7 @@ impl GamePersistenceReader {
             legacy_world_cup_draw: meta.legacy_world_cup_draw,
             legacy_tactics_imported: meta.legacy_tactics_imported,
             scene_matches: false,
+            round_films: Vec::new(),
             gate_settled_from: meta.gate_settled_from.clone(),
             last_season_rollover_on: meta.last_season_rollover_on.clone(),
             career_token: 0,

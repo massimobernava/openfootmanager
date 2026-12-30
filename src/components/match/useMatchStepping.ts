@@ -20,6 +20,10 @@ interface UseMatchSteppingArgs {
   isFinished: boolean;
   showSubPanel: boolean;
   pause: () => void;
+  /** Plays the scenes of the minutes just played; nothing of them is told until it settles. */
+  showScenes: () => Promise<void>;
+  /** Whether scenes are playing: the match waits for them. */
+  isShowingScenes: boolean;
   onSnapshotUpdate: (snap: MatchSnapshot) => void;
   onImportantEvent: (evt: MatchEvent) => void;
   onHalfTime: (phase: "HalfTime" | "ExtraTimeHalfTime") => void;
@@ -42,6 +46,8 @@ export function useMatchStepping({
   isFinished,
   showSubPanel,
   pause,
+  showScenes,
+  isShowingScenes,
   onSnapshotUpdate,
   onImportantEvent,
   onHalfTime,
@@ -52,6 +58,9 @@ export function useMatchStepping({
   // Track phases we've already signaled to avoid double-firing
   const signaledRef = useRef<Set<string>>(new Set());
   const transitioningRef = useRef(false);
+  // One step at a time: a scene can take longer than the pace, and a second step would play on
+  // past it.
+  const steppingRef = useRef(false);
   const [transitioning, setTransitioning] = useState(false);
   const beginTransition = useCallback(() => {
     transitioningRef.current = true;
@@ -65,11 +74,13 @@ export function useMatchStepping({
   // ofm_core/live_match_manager.rs; MINUTES_PER_TICK on this side is what makes batches possible.
   const stepMatch = useCallback(
     async (minutes: number) => {
-      if (transitioningRef.current) return;
+      if (transitioningRef.current || steppingRef.current) return;
+      steppingRef.current = true;
       try {
         const results = await invokeForCareer<MinuteResult[]>("step_live_match", { minutes });
         if (results.length > 0) {
           const lastResult = results[results.length - 1];
+          await showScenes();
 
           // Collect important events
           for (const r of results) {
@@ -122,10 +133,13 @@ export function useMatchStepping({
       } catch (err) {
         console.error("Failed to step match:", err);
         pause();
+      } finally {
+        steppingRef.current = false;
       }
     },
     [
       pause,
+      showScenes,
       beginTransition,
       onSnapshotUpdate,
       onImportantEvent,
@@ -142,7 +156,7 @@ export function useMatchStepping({
       timerRef.current = null;
     }
 
-    if (isRunning && !isFinished && !showSubPanel) {
+    if (isRunning && !isFinished && !showSubPanel && !isShowingScenes) {
       timerRef.current = setTimeout(async () => {
         await stepMatch(MINUTES_PER_TICK[pace]);
       }, SPEED_MS[pace]);
@@ -151,7 +165,7 @@ export function useMatchStepping({
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [isRunning, pace, currentMinute, phase, stepMatch, isFinished, showSubPanel]);
+  }, [isRunning, pace, currentMinute, phase, stepMatch, isFinished, showSubPanel, isShowingScenes]);
 
   return { stepMatch, transitioning };
 }

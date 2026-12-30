@@ -23,6 +23,8 @@ export interface AppSettings {
   skip_shootout_picker: boolean;
   /** Whether the matches of the player's own league are played by the experimental engine. */
   experimental_match_engine: boolean;
+  /** How much of a match that engine plays is shown on the pitch, each with the ones before it. */
+  match_highlights: "goals" | "chances" | "attacks";
   /** How every list opens: one choice for the whole game, not one per page. */
   list_view: ListView;
   /** Whether the game may connect to the internet (bug-report upload, update checks). Off by default. */
@@ -66,6 +68,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   sidebar_collapsed: false,
   skip_shootout_picker: false,
   experimental_match_engine: false,
+  match_highlights: "chances",
   list_view: "table",
   online_features: false,
   auto_update_check: false,

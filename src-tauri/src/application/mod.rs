@@ -5,6 +5,7 @@ pub(crate) mod channel_switch;
 pub(crate) mod installer_beside;
 pub mod live_match;
 pub mod live_session;
+pub mod match_scenes;
 pub(crate) mod online;
 pub mod press_conference;
 pub mod saving;

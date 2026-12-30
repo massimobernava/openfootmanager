@@ -4,6 +4,7 @@
 //! The clock, the players' legs, the substitutions and the managers stay the engine's
 //! (`engine::LiveMatchState`), which is told each minute as it was played here.
 
+pub mod film;
 mod report;
 pub mod sides;
 
@@ -21,6 +22,7 @@ use rand::RngExt;
 use rand_chacha::ChaCha12Rng;
 
 use crate::seed::rng_from_u64;
+use film::Highlight;
 use sides::{
     ORDINARY_CROWD, Standing, at_home, attributes, breaks_at_once, brings_it_up, foot, places,
     role, tactics, wind,
@@ -210,6 +212,11 @@ pub struct SceneMatch {
     minutes: u32,
     rng: ChaCha12Rng,
     last_minute: Vec<Played>,
+    /// How many scenes there have been.
+    scenes: u32,
+    highlights: Vec<Highlight>,
+    /// How many of the highlights came before the last step.
+    seen: usize,
 }
 
 impl SceneMatch {
@@ -225,12 +232,30 @@ impl SceneMatch {
             minutes: 0,
             rng: rng_from_u64(seed),
             last_minute: Vec::new(),
+            scenes: 0,
+            highlights: Vec::new(),
+            seen: 0,
         }
     }
 
     /// The scenes that began in the last minute played.
     pub fn last_minute(&self) -> &[Played] {
         &self.last_minute
+    }
+
+    /// The scenes worth watching so far.
+    pub fn highlights(&self) -> &[Highlight] {
+        &self.highlights
+    }
+
+    /// Those of the last step of the match alone.
+    pub fn new_highlights(&self) -> &[Highlight] {
+        &self.highlights[self.seen..]
+    }
+
+    /// The match takes a step: what is worth watching so far is no longer new.
+    pub fn step_on(&mut self) {
+        self.seen = self.highlights.len();
     }
 
     /// A half kicks off, by `side`.
@@ -323,6 +348,9 @@ impl SceneMatch {
             settling,
         };
         self.score[side as usize] += u32::from(played.is_a_goal());
+        self.highlights
+            .extend(Highlight::of(&played, self.scenes, self.score));
+        self.scenes += 1;
         self.note_who_leaves(&played);
         let events = report::events(&played, &moments);
         (played, events)

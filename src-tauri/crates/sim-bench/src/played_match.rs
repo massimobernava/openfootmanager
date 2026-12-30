@@ -8,9 +8,8 @@ use db::game_database::GameDatabase;
 use db::game_persistence::GamePersistenceReader;
 use domain::league::FixtureStatus;
 use engine::{MatchPhase, Side, TeamData};
-use match_scene::flow::Start;
+use match_scene::flow::{Began, Start};
 use match_scene::highlight::{rating, Detail};
-use match_scene::model::Opening;
 use match_scene::{Card, Outcome};
 use ofm_core::game::Game;
 use ofm_core::live_match_manager::{create_live_match, LiveMatchSession, MatchMode};
@@ -46,33 +45,8 @@ impl Played {
         self.breaks() && self.result.stats.reached_final_third > 0
     }
 
-    fn breaks(&self) -> bool {
-        matches!(self.scene.scene.opening, Opening::Turnover { .. })
-    }
-
     pub(crate) fn goals(&self) -> u32 {
         u32::from(self.is_a_goal())
-    }
-
-    /// Whether the ball never went dead between the scene before and this one.
-    pub(crate) fn follows_on(&self) -> bool {
-        matches!(self.start, Start::Won { .. } | Start::Kept { .. })
-    }
-
-    /// Key of how it began in the viewer's texts.
-    pub(crate) fn began(&self) -> &'static str {
-        match self.start {
-            Start::KickOff => "kickOff",
-            Start::GoalKick => "goalKick",
-            Start::InHisHands => "fromTheKeeper",
-            Start::Corner { .. } => "corner",
-            Start::FreeKick { .. } => "freeKick",
-            Start::Penalty => "penalty",
-            Start::ThrowIn { .. } => "throwIn",
-            Start::Won { .. } if self.breaks() => "counterAttack",
-            Start::Won { .. } => "ballWon",
-            Start::Kept { .. } => "ballKept",
-        }
     }
 }
 
@@ -218,7 +192,7 @@ impl Match {
 
 /// How the scenes of each start went, over some matches: how often it happens, how far it gets.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Starts(std::collections::BTreeMap<&'static str, [f64; 5]>);
+pub(crate) struct Starts(std::collections::BTreeMap<Began, [f64; 5]>);
 
 impl Starts {
     pub(crate) fn count(&mut self, played: &Match) {
@@ -240,7 +214,7 @@ impl Starts {
 
     pub(crate) fn add(&mut self, other: &Self) {
         for (start, counts) in &other.0 {
-            let sums = self.0.entry(start).or_default();
+            let sums = self.0.entry(*start).or_default();
             for (sum, count) in sums.iter_mut().zip(counts) {
                 *sum += count;
             }
@@ -254,7 +228,8 @@ impl Starts {
         );
         for (start, [scenes, third, shots, goals, seconds]) in &self.0 {
             println!(
-                "  {start:<16}{:>9.1}{:>13.0}%{:>9.2}{:>9.3}{:>9.1}",
+                "  {:<16}{:>9.1}{:>13.0}%{:>9.2}{:>9.3}{:>9.1}",
+                format!("{start:?}"),
                 scenes / matches,
                 100.0 * third / scenes,
                 shots / matches,

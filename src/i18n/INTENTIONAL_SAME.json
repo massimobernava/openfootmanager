@@ -150,7 +150,8 @@
     "playerProfile.overview.axes.dribbling",
     "playerProfile.overview.axes.passing",
     "playerProfile.overview.axes.reflexes",
-    "playerProfile.overview.axes.agility"
+    "playerProfile.overview.axes.agility",
+    "match.scene.outcome.Foul"
   ],
   "fr": [
     "worldEditor.home.colClubs",
@@ -287,7 +288,10 @@
     "playerProfile.overview.axes.dribbling",
     "playerProfile.overview.axes.passing",
     "playerProfile.overview.axes.vision",
-    "playerProfile.overview.axes.agility"
+    "playerProfile.overview.axes.agility",
+    "match.scene.began.corner",
+    "match.scene.began.penalty",
+    "match.scene.outcome.Corner"
   ],
   "it": [
     "teamSelect.steps.club",
@@ -484,7 +488,8 @@
     "playerProfile.overview.axes.vision",
     "playerProfile.overview.axes.composure",
     "playerProfile.overview.axes.reflexes",
-    "playerProfile.overview.axes.agility"
+    "playerProfile.overview.axes.agility",
+    "match.scene.showChances"
   ],
   "pt": [
     "settings.sidebarBehaviourOptions.normal",
@@ -783,6 +788,7 @@
     "playerProfile.overview.axes.dribbling",
     "playerProfile.overview.axes.vision",
     "playerProfile.overview.axes.reflexes",
-    "playerProfile.overview.axes.stamina"
+    "playerProfile.overview.axes.stamina",
+    "match.scene.outcome.Offside"
   ]
 }

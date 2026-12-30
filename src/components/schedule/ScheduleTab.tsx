@@ -24,6 +24,7 @@ import { getErrorMessage, resolveTranslatedErrorMessage } from "../../utils/erro
 import ContextMenu, { type ContextMenuItem } from "../ContextMenu";
 import { Badge, Card, CardBody, Select } from "../ui";
 import ScheduleCalendarGrid from "./ScheduleCalendarGrid";
+import { useRoundFilms } from "../match/scene/useRoundFilms";
 import MovedFromNote from "./MovedFromNote";
 
 interface ScheduleTabProps {
@@ -47,6 +48,7 @@ type View = "calendar" | "fixtures" | "standings" | "international";
 
 export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProps) {
   const { t } = useTranslation();
+  const films = useRoundFilms(gameState);
   const [view, setView] = useState<View>("calendar");
   const [selectedCompetitionId, setSelectedCompetitionId] = useState<string | null>(null);
   const [slice, setSlice] = useState<ScheduleSlice | null>(null);
@@ -225,6 +227,7 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
           onScrollToDate={scrollToDate}
           onSelectTeam={onSelectTeam}
           buildTeamMenuItem={buildTeamMenuItem}
+          watchButton={films.watchButton}
           t={t}
         />
       )}
@@ -237,6 +240,7 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
           groupRefs={groupRefs}
           onSelectTeam={onSelectTeam}
           buildTeamMenuItem={buildTeamMenuItem}
+          watchButton={films.watchButton}
           t={t}
         />
       )}
@@ -262,6 +266,7 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
           t={t}
         />
       )}
+      {films.dialog}
     </div>
   );
 }
@@ -302,6 +307,7 @@ function CalendarView({
   onScrollToDate,
   onSelectTeam,
   buildTeamMenuItem,
+  watchButton,
   t,
 }: {
   slice: ScheduleSlice | null;
@@ -313,6 +319,7 @@ function CalendarView({
   onScrollToDate: (date: string) => void;
   onSelectTeam: (id: string) => void;
   buildTeamMenuItem: (label: string, teamId: string) => ContextMenuItem;
+  watchButton: ReturnType<typeof useRoundFilms>["watchButton"];
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   if (!slice) return <LoadingPlaceholder />;
@@ -342,6 +349,7 @@ function CalendarView({
               competitionName={competitionName}
               onSelectTeam={onSelectTeam}
               buildTeamMenuItem={buildTeamMenuItem}
+              watchButton={watchButton}
               t={t}
             />
           ))}
@@ -373,6 +381,7 @@ function CalendarView({
                 dimmed
                 onSelectTeam={onSelectTeam}
                 buildTeamMenuItem={buildTeamMenuItem}
+                watchButton={watchButton}
                 t={t}
               />
             ))}
@@ -399,6 +408,7 @@ function FixturesListView({
   groupRefs,
   onSelectTeam,
   buildTeamMenuItem,
+  watchButton,
   t,
 }: {
   slice: ScheduleSlice | null;
@@ -407,6 +417,7 @@ function FixturesListView({
   groupRefs: React.MutableRefObject<Map<string, HTMLDivElement>>;
   onSelectTeam: (id: string) => void;
   buildTeamMenuItem: (label: string, teamId: string) => ContextMenuItem;
+  watchButton: ReturnType<typeof useRoundFilms>["watchButton"];
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   if (!slice) return <LoadingPlaceholder />;
@@ -430,6 +441,7 @@ function FixturesListView({
           competitionName={competitionName}
           onSelectTeam={onSelectTeam}
           buildTeamMenuItem={buildTeamMenuItem}
+          watchButton={watchButton}
           t={t}
         />
       ))}
@@ -462,6 +474,7 @@ function MatchdayGroupCard({
   dimmed = false,
   onSelectTeam,
   buildTeamMenuItem,
+  watchButton,
   t,
 }: {
   group: MatchdayGroup;
@@ -471,6 +484,7 @@ function MatchdayGroupCard({
   dimmed?: boolean;
   onSelectTeam: (id: string) => void;
   buildTeamMenuItem: (label: string, teamId: string) => ContextMenuItem;
+  watchButton: ReturnType<typeof useRoundFilms>["watchButton"];
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   const setRef = (el: HTMLDivElement | null) => {
@@ -540,6 +554,10 @@ function MatchdayGroupCard({
                         <Badge variant="neutral" size="sm">
                           vs
                         </Badge>
+                      )}
+                      {watchButton(
+                        fixture.id,
+                        `${fixture.home_team_name} – ${fixture.away_team_name}`,
                       )}
                       {fixture.rescheduled_from && (
                         <MovedFromNote

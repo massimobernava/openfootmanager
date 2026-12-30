@@ -2700,6 +2700,7 @@ dependencies = [
  "rand",
  "serde",
  "serde_json",
+ "ts-rs",
 ]
 
 [[package]]

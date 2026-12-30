@@ -822,6 +822,7 @@ fn apply_unwatched<F>(
 ) where
     F: FnMut(StatsState),
 {
+    crate::scene_match::film::keep(&mut game.round_films, played.film.clone());
     post_match::apply_match_report_in(
         game,
         idx,
