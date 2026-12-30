@@ -35,6 +35,8 @@ export interface AppSettings {
   auto_update_install: boolean;
   /** When a player has no face image, whether the game draws a generated portrait. Off, the initials placeholder shows. */
   generate_player_portraits: boolean;
+  /** The attributes the squad list shows as columns of their own. */
+  squad_attribute_columns: string[];
 }
 
 export type ListView = "table" | "cards";
@@ -74,6 +76,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   auto_update_check: false,
   auto_update_install: false,
   generate_player_portraits: true,
+  squad_attribute_columns: [],
 };
 
 const DEFAULT_CURRENCY: CurrencyDefinition = {
