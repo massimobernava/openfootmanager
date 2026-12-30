@@ -429,10 +429,10 @@
     "noneSaved": "Nenhum lance salvo. Ao assistir a um, clique em “Salvar lance” para guardá-lo aqui com sua carreira."
   },
   "youthAcademy": {
-    "scoutedTitle": "Jovens observados",
-    "scoutedHint": "Os jovens que seus olheiros encontraram, até você contratá-los ou descartá-los.",
-    "scoutedNone": "Nenhum jovem aguardando decisão.",
-    "scoutedReport": "Relatório",
+    "shortlistTitle": "Pré-lista da base",
+    "shortlistHint": "Os jovens que você pré-selecionou, até contratá-los ou descartá-los.",
+    "shortlistNone": "Nenhum jovem na sua pré-lista.",
+    "shortlistReport": "Relatório",
     "title": "Base",
     "playersUnder21": "{{count}} jogadores ≤21",
     "recoveryTitle": "Monte sua base",

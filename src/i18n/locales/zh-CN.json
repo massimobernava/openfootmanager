@@ -429,10 +429,10 @@
     "noneSaved": "没有已保存的片段。观看时点击“保存片段”，即可随生涯保存在这里。"
   },
   "youthAcademy": {
-    "scoutedTitle": "已考察的年轻球员",
-    "scoutedHint": "你的球探发现的年轻球员，直到你签下或放弃他们。",
-    "scoutedNone": "没有等待决定的年轻球员。",
-    "scoutedReport": "报告",
+    "shortlistTitle": "青训候选名单",
+    "shortlistHint": "你加入候选名单的年轻球员，直到你签下或放弃他们。",
+    "shortlistNone": "你的候选名单中没有年轻球员。",
+    "shortlistReport": "报告",
     "title": "青训营",
     "playersUnder21": "{{count}} 名 ≤21 岁球员",
     "recoveryTitle": "建设你的青训营",

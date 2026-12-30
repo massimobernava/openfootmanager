@@ -429,10 +429,10 @@
     "noneSaved": "Žádné uložené akce. Při sledování stiskni „Uložit akci“ a zůstane tu s tvou kariérou."
   },
   "youthAcademy": {
-    "scoutedTitle": "Sledované talenty",
-    "scoutedHint": "Mladíci, které našli tvoji skauti, dokud je nepodepíšeš nebo nezamítneš.",
-    "scoutedNone": "Žádný mladík nečeká na rozhodnutí.",
-    "scoutedReport": "Zpráva",
+    "shortlistTitle": "Užší výběr mládeže",
+    "shortlistHint": "Mladíci, které sis dal do užšího výběru, dokud je nepodepíšeš nebo nezamítneš.",
+    "shortlistNone": "V užším výběru není žádný mladík.",
+    "shortlistReport": "Zpráva",
     "title": "Mládežnická akademie",
     "playersUnder21": "Hráči v akademii: {{count}}",
     "recoveryTitle": "Vybudujte svou akademii",

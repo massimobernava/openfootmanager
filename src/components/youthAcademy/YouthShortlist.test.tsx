@@ -6,7 +6,7 @@ import en from "../../i18n/locales/en.json";
 import type { GameStateData, MessageData } from "../../store/gameStore";
 import type { PotentialOpinion } from "../../store/generated/PotentialOpinion";
 import { createPlayer } from "../../test-utils/factories";
-import ScoutedYouths from "./ScoutedYouths";
+import YouthShortlist from "./YouthShortlist";
 
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
@@ -26,7 +26,7 @@ vi.mock("react-i18next", async (importOriginal) => ({
   useTranslation: () => ({ t, i18n: translations }),
 }));
 
-/** A scout's message about these youngsters; those in `decided` have been answered for. */
+/** A message about these youngsters; those in `decided` have been answered for. */
 function report(id: string, date: string, names: string[], decided: string[] = []): MessageData {
   return {
     id,
@@ -64,11 +64,11 @@ function renderList(messages: MessageData[]) {
     manager: { team_id: "bari" },
     clock: { current_date: "2026-09-10" },
   } as unknown as GameStateData;
-  render(<ScoutedYouths gameState={gameState} onGameUpdate={onGameUpdate} />);
+  render(<YouthShortlist gameState={gameState} onGameUpdate={onGameUpdate} />);
   return onGameUpdate;
 }
 
-describe("ScoutedYouths", () => {
+describe("YouthShortlist", () => {
   beforeEach(() => {
     invokeMock.mockReset();
     invokeMock.mockImplementation(async (command: string) =>
@@ -77,14 +77,15 @@ describe("ScoutedYouths", () => {
   });
 
   /**
-   * Given an old shortlist message, a newer report, and in it a youngster already signed
-   * When the academy lists the scouted youngsters
+   * Given two youngsters put on the shortlist and one already signed from it
+   * When the academy lists the shortlist
    * Then it shows the two still to decide about, the latest first, with the scout's opinion.
    */
   it("lists those still to be decided about, the latest report first", async () => {
     renderList([
       report("youth-shortlist-1", "2026-07-01", ["Bianchi"]),
-      report("youth-scout-2", "2026-09-01", ["Rossi", "Verdi"], ["Verdi"]),
+      report("youth-shortlist-2", "2026-09-01", ["Rossi"]),
+      report("youth-shortlist-3", "2026-09-02", ["Verdi"], ["Verdi"]),
     ]);
 
     const rows = screen.getAllByRole("row").slice(1);
@@ -97,6 +98,22 @@ describe("ScoutedYouths", () => {
   });
 
   /**
+   * Given a scout's report still to answer, and one youngster put on the shortlist
+   * When the academy lists the shortlist
+   * Then only the one put there is in it: the scout's other proposals stay in the inbox.
+   */
+  it("leaves out the youngsters a scout has only proposed", () => {
+    renderList([
+      report("youth-scout-2", "2026-09-01", ["Rossi", "Verdi"]),
+      report("youth-shortlist-1", "2026-07-01", ["Bianchi"]),
+    ]);
+
+    expect(screen.getAllByRole("row").slice(1)).toHaveLength(1);
+    expect(screen.getByRole("table")).toHaveTextContent("Bianchi");
+    expect(screen.getByRole("table")).not.toHaveTextContent("Rossi");
+  });
+
+  /**
    * Given a youngster in the list
    * When the manager signs him, or discards him
    * Then the message that brought him is answered so, and the screen gets the new game.
@@ -105,14 +122,14 @@ describe("ScoutedYouths", () => {
     ["Sign to academy", "sign"],
     ["Discard", "discard"],
   ])("answers his message when %s is pressed", async (label, optionId) => {
-    const onGameUpdate = renderList([report("youth-scout-2", "2026-09-01", ["Rossi"])]);
+    const onGameUpdate = renderList([report("youth-shortlist-2", "2026-09-01", ["Rossi"])]);
     fireEvent.click(screen.getByRole("button", { name: `${label}: Rossi` }));
 
     await waitFor(() => expect(onGameUpdate).toHaveBeenCalledWith(after));
     expect(invokeMock).toHaveBeenCalledWith(
       "resolve_message_action",
       expect.objectContaining({
-        messageId: "youth-scout-2",
+        messageId: "youth-shortlist-2",
         actionId: "prospect:Rossi",
         optionId,
       }),
@@ -129,7 +146,7 @@ describe("ScoutedYouths", () => {
       if (command === "resolve_message_action") throw "be.error.noActiveGameSession";
       return {};
     });
-    const onGameUpdate = renderList([report("youth-scout-2", "2026-09-01", ["Rossi"])]);
+    const onGameUpdate = renderList([report("youth-shortlist-2", "2026-09-01", ["Rossi"])]);
     fireEvent.click(screen.getByRole("button", { name: "Sign to academy: Rossi" }));
 
     expect(await screen.findByRole("alert")).not.toBeEmptyDOMElement();
@@ -138,12 +155,12 @@ describe("ScoutedYouths", () => {
   });
 
   /**
-   * Given no report waiting for an answer
+   * Given nobody on the shortlist
    * When the academy is opened
    * Then the list says so.
    */
-  it("says when there is nobody to decide about", () => {
+  it("says when there is nobody on the shortlist", () => {
     renderList([]);
-    expect(screen.getByText("No youngsters are waiting for a decision.")).toBeInTheDocument();
+    expect(screen.getByText("No youngsters on your shortlist.")).toBeInTheDocument();
   });
 });

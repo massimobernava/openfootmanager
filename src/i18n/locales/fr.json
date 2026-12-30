@@ -429,10 +429,10 @@
     "noneSaved": "Aucune action enregistrée. Pendant que vous en regardez une, appuyez sur « Enregistrer l'action » pour la garder ici avec votre carrière."
   },
   "youthAcademy": {
-    "scoutedTitle": "Jeunes observés",
-    "scoutedHint": "Les jeunes repérés par vos recruteurs, jusqu'à ce que vous les engagiez ou les écartiez.",
-    "scoutedNone": "Aucun jeune n'attend de décision.",
-    "scoutedReport": "Rapport",
+    "shortlistTitle": "Présélection de jeunes",
+    "shortlistHint": "Les jeunes que vous avez présélectionnés, jusqu'à ce que vous les engagiez ou les écartiez.",
+    "shortlistNone": "Aucun jeune dans votre présélection.",
+    "shortlistReport": "Rapport",
     "title": "Académie des Jeunes",
     "playersUnder21": "{{count}} joueurs ≤21",
     "recoveryTitle": "Construire votre centre",

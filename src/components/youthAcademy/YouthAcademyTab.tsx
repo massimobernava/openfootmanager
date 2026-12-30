@@ -22,7 +22,7 @@ import type { PlayerSquadRole } from "../../store/types";
 import { calculateAvailableScouts } from "../scouting/ScoutingTab.helpers";
 import ScoutingYouthRecruitmentCard from "../scouting/ScoutingYouthRecruitmentCard";
 import { naturalPositionOf } from "../../lib/positions";
-import ScoutedYouths from "./ScoutedYouths";
+import YouthShortlist from "./YouthShortlist";
 import YouthProspects from "./YouthProspects";
 
 interface YouthAcademyTabProps {
@@ -330,7 +330,7 @@ export default function YouthAcademyTab({
       ) : null}
 
       {gameState && onGameUpdate ? (
-        <ScoutedYouths
+        <YouthShortlist
           gameState={gameState}
           onGameUpdate={(updated) => {
             onGameUpdate(updated);

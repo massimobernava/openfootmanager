@@ -448,10 +448,10 @@
     "noneSaved": "Nessuna azione salvata. Mentre ne guardi una, premi “Salva nella moviola” per conservarla qui con la tua carriera."
   },
   "youthAcademy": {
-    "scoutedTitle": "Giovani osservati",
-    "scoutedHint": "I giovani trovati dai tuoi osservatori, finché non li ingaggi o li scarti.",
-    "scoutedNone": "Nessun giovane in attesa di una decisione.",
-    "scoutedReport": "Rapporto",
+    "shortlistTitle": "Shortlist giovanile",
+    "shortlistHint": "I giovani che hai messo in lista, finché non li ingaggi o li scarti.",
+    "shortlistNone": "Nessun giovane nella tua shortlist.",
+    "shortlistReport": "Rapporto",
     "title": "Settore giovanile",
     "playersUnder21": "{{count}} giocatori ≤21",
     "recoveryTitle": "Costruisci il vivaio",

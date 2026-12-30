@@ -429,10 +429,10 @@
     "noneSaved": "Kayıtlı pozisyon yok. İzlerken “Pozisyonu kaydet”e basarak kariyerinle birlikte burada tut."
   },
   "youthAcademy": {
-    "scoutedTitle": "İzlenen gençler",
-    "scoutedHint": "Gözlemcilerinin bulduğu gençler; imzalayana ya da eleyene kadar burada kalırlar.",
-    "scoutedNone": "Karar bekleyen genç yok.",
-    "scoutedReport": "Rapor",
+    "shortlistTitle": "Genç oyuncu kısa listesi",
+    "shortlistHint": "Kısa listeye aldığın gençler; imzalayana ya da eleyene kadar burada kalırlar.",
+    "shortlistNone": "Kısa listende genç oyuncu yok.",
+    "shortlistReport": "Rapor",
     "title": "Altyapı",
     "playersUnder21": "{{count}} oyuncu ≤21",
     "recoveryTitle": "Akademinizi kurun",

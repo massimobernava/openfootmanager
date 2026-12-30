@@ -429,10 +429,10 @@
     "noneSaved": "Nenhuma jogada guardada. Enquanto vês uma, carrega em «Guardar jogada» para a manter aqui com a tua carreira."
   },
   "youthAcademy": {
-    "scoutedTitle": "Jovens observados",
-    "scoutedHint": "Os jovens que os teus olheiros encontraram, até os contratares ou descartares.",
-    "scoutedNone": "Nenhum jovem à espera de uma decisão.",
-    "scoutedReport": "Relatório",
+    "shortlistTitle": "Pré-seleção da formação",
+    "shortlistHint": "Os jovens que pré-selecionaste, até os contratares ou descartares.",
+    "shortlistNone": "Nenhum jovem na tua pré-seleção.",
+    "shortlistReport": "Relatório",
     "title": "Academia de Jovens",
     "playersUnder21": "{{count}} jogadores ≤21",
     "recoveryTitle": "Construir a tua academia",

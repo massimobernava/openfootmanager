@@ -429,10 +429,10 @@
     "noneSaved": "Belum ada aksi tersimpan. Saat menonton, tekan “Simpan aksi” untuk menyimpannya di sini bersama karier Anda."
   },
   "youthAcademy": {
-    "scoutedTitle": "Pemain muda terpantau",
-    "scoutedHint": "Pemain muda yang ditemukan pemandu bakat Anda, sampai Anda mengontrak atau melepasnya.",
-    "scoutedNone": "Tidak ada pemain muda yang menunggu keputusan.",
-    "scoutedReport": "Laporan",
+    "shortlistTitle": "Shortlist pemain muda",
+    "shortlistHint": "Pemain muda yang Anda masukkan ke shortlist, sampai Anda mengontrak atau melepasnya.",
+    "shortlistNone": "Tidak ada pemain muda di shortlist Anda.",
+    "shortlistReport": "Laporan",
     "title": "Akademi",
     "playersUnder21": "{{count}} pemain akademi",
     "recoveryTitle": "Bangun akademi kamu",

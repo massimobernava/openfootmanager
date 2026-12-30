@@ -429,10 +429,10 @@
     "noneSaved": "Keine Szenen gespeichert. Drücke beim Ansehen auf „Szene speichern“, um sie hier mit deiner Karriere zu behalten."
   },
   "youthAcademy": {
-    "scoutedTitle": "Gesichtete Talente",
-    "scoutedHint": "Die Talente, die deine Scouts gefunden haben, bis du sie verpflichtest oder verwirfst.",
-    "scoutedNone": "Kein Talent wartet auf eine Entscheidung.",
-    "scoutedReport": "Bericht",
+    "shortlistTitle": "Jugend-Shortlist",
+    "shortlistHint": "Die Talente, die du auf die Shortlist gesetzt hast, bis du sie verpflichtest oder verwirfst.",
+    "shortlistNone": "Kein Talent auf der Shortlist.",
+    "shortlistReport": "Bericht",
     "title": "Jugendakademie",
     "playersUnder21": "{{count}} Spieler ≤21",
     "recoveryTitle": "Akademie aufbauen",

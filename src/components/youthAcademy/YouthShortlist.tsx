@@ -1,5 +1,5 @@
-// The youngsters the scouts have reported on and the manager has still to decide about: each lives in
-// the inbox message that brought him, so the list is read from there and answers through it.
+// The youngsters the manager has put on the shortlist: each lives in the inbox message the backend
+// opened for him, so the list is read from there and answers through it.
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -15,21 +15,21 @@ import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 import { bandWords } from "../playerProfile/PlayerProfilePotentialOpinion";
 import { Button, Card, CardBody, CardHeader, CountryFlag, DataTable } from "../ui";
-import { type ScoutedYouth, undecidedYouths } from "./scoutedYouths.model";
+import { type ShortlistedYouth, shortlistedYouths } from "./youthShortlist.model";
 
-interface ScoutedYouthsProps {
+interface YouthShortlistProps {
   gameState: GameStateData;
   onGameUpdate: (game: GameStateData) => void;
 }
 
-export default function ScoutedYouths({ gameState, onGameUpdate }: ScoutedYouthsProps) {
+export default function YouthShortlist({ gameState, onGameUpdate }: YouthShortlistProps) {
   const { t, i18n } = useTranslation();
   const [deciding, setDeciding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const youths = useMemo(() => undecidedYouths(gameState.messages ?? []), [gameState.messages]);
+  const youths = useMemo(() => shortlistedYouths(gameState.messages ?? []), [gameState.messages]);
   const revision = gameKnowledgeRevision(gameState);
 
-  const decide = async (youth: ScoutedYouth, option: "sign" | "discard") => {
+  const decide = async (youth: ShortlistedYouth, option: "sign" | "discard") => {
     setDeciding(true);
     setError(null);
     try {
@@ -42,7 +42,7 @@ export default function ScoutedYouths({ gameState, onGameUpdate }: ScoutedYouths
     }
   };
 
-  const decisions = (youth: ScoutedYouth) => (
+  const decisions = (youth: ShortlistedYouth) => (
     <div className="flex justify-end gap-2">
       {(["sign", "discard"] as const).map((option) => {
         const label = t(`be.msg.youthRecruitment.option.${option}.label`);
@@ -67,20 +67,20 @@ export default function ScoutedYouths({ gameState, onGameUpdate }: ScoutedYouths
 
   return (
     <Card>
-      <CardHeader>{t("youthAcademy.scoutedTitle")}</CardHeader>
+      <CardHeader>{t("youthAcademy.shortlistTitle")}</CardHeader>
       <CardBody className="p-0">
-        <p className="px-4 pt-4 text-body text-fg-muted">{t("youthAcademy.scoutedHint")}</p>
+        <p className="px-4 pt-4 text-body text-fg-muted">{t("youthAcademy.shortlistHint")}</p>
         {error ? (
           <p role="alert" className="px-4 pt-2 text-body text-danger">
             {error}
           </p>
         ) : null}
         <DataTable
-          label={t("youthAcademy.scoutedTitle")}
+          label={t("youthAcademy.shortlistTitle")}
           rows={youths}
           rowKey={(youth) => youth.player.id}
           rowName={(youth) => youth.player.full_name}
-          empty={t("youthAcademy.scoutedNone")}
+          empty={t("youthAcademy.shortlistNone")}
           primaryAside={({ player }) => (
             <CountryFlag code={player.nationality} locale={i18n.language} />
           )}
@@ -110,7 +110,7 @@ export default function ScoutedYouths({ gameState, onGameUpdate }: ScoutedYouths
             },
             {
               key: "report",
-              header: t("youthAcademy.scoutedReport"),
+              header: t("youthAcademy.shortlistReport"),
               drawer: true,
               cell: ({ scout, date }) => `${scout} · ${formatDate(date, i18n.language)}`,
             },
@@ -130,7 +130,7 @@ export default function ScoutedYouths({ gameState, onGameUpdate }: ScoutedYouths
 }
 
 /** What the scout thinks he could become, in words and as a range. */
-function Opinion({ youth, revision }: { youth: ScoutedYouth; revision: string }) {
+function Opinion({ youth, revision }: { youth: ShortlistedYouth; revision: string }) {
   const { t } = useTranslation();
   const opinion = useYouthProspectOpinions(youth.messageId, revision)[youth.player.id];
   if (!opinion) return <span className="text-fg-muted">–</span>;
