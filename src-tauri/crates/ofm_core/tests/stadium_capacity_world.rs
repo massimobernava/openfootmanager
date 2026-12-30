@@ -15,7 +15,9 @@ const SEED: u64 = 20_260_820;
 /// it: only a change to a seeded draw does. Recorded from the generator at `813cb40f3` (develop
 /// with #1564, the last commit before the rule), three runs agreeing. `generate_world_seeded_in`
 /// did not exist there: it was ported back to that commit for the recording, and nothing else was.
-const SEEDED_FIELDS_BEFORE_THE_RULE: u64 = 6_747_672_831_437_171_120;
+/// Recorded again when the name pools grew and team-mates stopped sharing surnames, which moved the
+/// draws after every name; the rule was not touched.
+const SEEDED_FIELDS_BEFORE_THE_RULE: u64 = 15_196_364_867_598_467_406;
 
 /// The year the pinned world opens in. A world opens in the real calendar year unless told, so
 /// ages and contract dates would move the digest every 1 January.
