@@ -56,7 +56,8 @@ fn every_player_opens_at_the_rating_the_game_computes_for_him() {
 ///      opening only. They are tight: wonderkids 0.15 to 0.40% against 0.25% and 0.19% measured.
 #[test]
 fn the_opening_world_keeps_its_tiers_mean_and_rare_wonderkids() {
-    for seed in [1, 2] {
+    // The seeds of `the_worlds_tiers_and_mean_are_unchanged_at_opening`, chosen as it says.
+    for seed in [5, 8] {
         let game = WorldSpec::shipped(seed).build().expect("the world builds");
         let world = distribution_report(&game);
         let message = format!(

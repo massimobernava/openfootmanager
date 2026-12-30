@@ -4,7 +4,8 @@ use domain::team::{PlayStyle, Team};
 use rand::{Rng, RngExt};
 
 use super::authored_player::{is_valid_date_of_birth, resolve_authored_contract};
-use super::definitions::{NamePool, NamesDefinition};
+use super::definitions::NamesDefinition;
+use super::names::pick_name_from_def;
 use super::staff_wages::{UNATTACHED_STAFF_REPUTATION, assign_generated_staff_wage};
 use crate::contracts::{contract_end_after, iso};
 use crate::nations;
@@ -117,34 +118,6 @@ pub(super) fn canonicalize_generated_nationality(value: &str) -> String {
     }
 }
 
-/// Pick a name from the NamesDefinition for a given nationality code.
-pub(super) fn pick_name_from_def(
-    nationality: &str,
-    names_def: &NamesDefinition,
-    rng: &mut impl Rng,
-) -> (String, String) {
-    let candidate_codes = match nationality {
-        "ENG" | "SCO" | "WAL" | "NIR" => vec![nationality, "GB"],
-        _ => vec![nationality],
-    };
-
-    for candidate in candidate_codes {
-        if let Some(pool) = names_def.pools.get(candidate)
-            && pool.is_usable()
-        {
-            let first = pool.first_names[rng.random_range(0..pool.first_names.len())].clone();
-            let last = pool.last_names[rng.random_range(0..pool.last_names.len())].clone();
-            return (first, last);
-        }
-    }
-
-    match fallback_pool(nationality, names_def, rng) {
-        Some(pool) => draw_name(pool, rng),
-        None => ("Player".to_string(), "Unknown".to_string()),
-    }
-}
-
-/// A random first/last pair from `pool`. Callers must have checked it is usable.
 /// An id for something being generated, drawn from the generator it was made with rather
 /// than minted at random: a world generated from a seed is then the same world, ids and all,
 /// and what keys off those ids (a match's dice, a player's growth) replays too. It has the
@@ -155,61 +128,6 @@ pub(super) fn seeded_id(rng: &mut impl Rng) -> String {
     uuid::Builder::from_random_bytes(bytes)
         .into_uuid()
         .to_string()
-}
-
-fn draw_name(pool: &NamePool, rng: &mut impl Rng) -> (String, String) {
-    let first = pool.first_names[rng.random_range(0..pool.first_names.len())].clone();
-    let last = pool.last_names[rng.random_range(0..pool.last_names.len())].clone();
-    (first, last)
-}
-
-/// The pool to borrow from when a nationality has none of its own — the common
-/// case, since only 17 pools ship against ~210 selectable nations.
-///
-/// Prefers a pool from the same confederation, then any usable pool. This used to
-/// take `pools.keys().min()`, the lexicographically smallest key, which for the
-/// shipped set is always `AR`: a Pole, a Nigerian and a Japanese player were
-/// all named Ezequiel, deterministically.
-///
-/// Both sides of the region comparison must resolve to a *declared* region.
-/// `region_for_code` answers `europe` for anything it does not recognise, so
-/// matching on it would file every unknown key — a package keying its pools
-/// `BRA`/`ESP`/`JPN`, say — as European, then hand a Pole a Japanese name
-/// while a Brazilian matched none of them. An unknown code on either side falls
-/// straight through to "any usable pool" instead, which is merely arbitrary
-/// rather than confidently wrong.
-///
-/// Candidates are sorted before the draw because `pools` is a `HashMap` whose
-/// iteration order is randomized per process.
-fn fallback_pool<'a>(
-    nationality: &str,
-    names_def: &'a NamesDefinition,
-    rng: &mut impl Rng,
-) -> Option<&'a NamePool> {
-    let usable = NamePool::is_usable;
-    let region_of = |code: &str| nations::nation_by_code(code).map(|nation| nation.region_id);
-
-    let mut candidates: Vec<(&String, &NamePool)> = Vec::new();
-    if let Some(region) = region_of(nationality) {
-        candidates = names_def
-            .pools
-            .iter()
-            .filter(|(code, pool)| usable(pool) && region_of(code) == Some(region))
-            .collect();
-    }
-    if candidates.is_empty() {
-        candidates = names_def
-            .pools
-            .iter()
-            .filter(|(_, pool)| usable(pool))
-            .collect();
-    }
-    if candidates.is_empty() {
-        return None;
-    }
-    candidates.sort_by(|left, right| left.0.cmp(right.0));
-
-    Some(candidates[rng.random_range(0..candidates.len())].1)
 }
 
 /// Resolve a club's declared country to a nationality code, or `None` when it
@@ -1706,7 +1624,7 @@ mod tests {
             &player_def_from_json(value),
             "club-id",
             opening_year,
-            &names_def,
+            names_def,
             rng,
         )
     }
@@ -1726,7 +1644,7 @@ mod tests {
                     "ENG",
                     2026,
                     PlayerRoll::unscaled(None),
-                    &names_def,
+                    names_def,
                     &mut rng,
                 );
                 let birth_year: i32 = player.date_of_birth[..4].parse().unwrap();
@@ -1957,7 +1875,7 @@ mod tests {
                         age: Some(27),
                         ..PlayerRoll::for_club(reputation, &ReputationScale::new(500.0, 150.0))
                     },
-                    &names_def,
+                    names_def,
                     &mut rng,
                 )
             })
@@ -2039,7 +1957,7 @@ mod tests {
                         "ENG",
                         2026,
                         PlayerRoll::unscaled(Some(28)),
-                        &names_def,
+                        names_def,
                         &mut rng,
                     )
                     .potential,
@@ -2079,7 +1997,7 @@ mod tests {
                         "ENG",
                         2026,
                         roll,
-                        &names_def,
+                        names_def,
                         &mut rng,
                     )
                     .potential,
@@ -2341,7 +2259,7 @@ mod tests {
                 &def,
                 Some("club-id"),
                 2026,
-                &names_def,
+                names_def,
                 &mut crate::seed::rng_from_u64(597),
                 UNATTACHED_STAFF_REPUTATION,
             )
@@ -2485,7 +2403,7 @@ mod tests {
             &def,
             Some("club-id"),
             2026,
-            &names_def,
+            names_def,
             &mut rand::rngs::StdRng::seed_from_u64(7),
             UNATTACHED_STAFF_REPUTATION,
         );
@@ -2505,7 +2423,7 @@ mod tests {
         (0..100u64)
             .map(|seed| {
                 let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
-                generate_player_from_def(&def, "club-id", 2026, &names_def, &mut rng).ovr
+                generate_player_from_def(&def, "club-id", 2026, names_def, &mut rng).ovr
             })
             .collect()
     }

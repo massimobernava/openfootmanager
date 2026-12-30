@@ -179,7 +179,8 @@ fn draw_recruits(game: &Game, team_index: usize, plan: &IntakePlan, date: NaiveD
     );
     let team = &game.teams[team_index];
     let reputations = crate::generator::ReputationScale::of_clubs(&game.teams);
-    plan.groups
+    let mut drawn: Vec<Drawn> = plan
+        .groups
         .iter()
         .filter_map(|group| {
             let age = rng.random_range(INTAKE_AGES);
@@ -205,7 +206,14 @@ fn draw_recruits(game: &Game, team_index: usize, plan: &IntakePlan, date: NaiveD
                 end,
             })
         })
-        .collect()
+        .collect();
+    crate::generator::tell_apart_from_team_mates(
+        drawn.iter_mut().map(|one| &mut one.recruit),
+        &team.id,
+        &game.players,
+        &mut rng,
+    );
+    drawn
 }
 
 /// Sign `recruits` into the academy of the club at `team_index`, in order, each
