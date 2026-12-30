@@ -3129,6 +3129,7 @@ dependencies = [
  "engine",
  "hex",
  "log",
+ "match-scene",
  "proptest",
  "rand",
  "rand_chacha",

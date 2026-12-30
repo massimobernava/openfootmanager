@@ -88,6 +88,8 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
         // Counted per process, not part of the career.
         career_token: _,
         revision: _,
+        // The player's setting, put here at every write; its results are what the career keeps.
+        scene_matches: _,
         emitted_events,
         extra_translations,
         package_lockfile,

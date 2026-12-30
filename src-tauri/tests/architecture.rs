@@ -52,8 +52,9 @@ const ISOLATED: &[(&str, &str)] = &[
     ),
     (
         "match-scene",
-        "The prototype of the spatial attack scene is measured against the engine by `sim-bench`. \
-         That comparison means something only while neither side can lean on the other.",
+        "The experimental match engine is measured against the zone engine by `sim-bench`. That \
+         comparison means something only while neither side can lean on the other: `ofm_core` is \
+         where the two meet.",
     ),
 ];
 

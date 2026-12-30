@@ -2116,6 +2116,8 @@
     "continueToNextEventDesc": "Continua avanza fino alla prossima partita, un blocco, una scadenza di mercato o una notizia importante",
     "skipShootoutPicker": "Salta la scelta dei rigoristi",
     "skipShootoutPickerDesc": "Avvia i calci di rigore nell'ordine automatico, senza chiederti di impostarlo",
+    "experimentalMatchEngine": "Motore di gioco sperimentale",
+    "experimentalMatchEngineDesc": "Gioca le partite del tuo campionato con il nuovo motore, ancora in prova. Le coppe e gli altri campionati restano con quello abituale",
     "savesData": "Salvataggi e dati",
     "autoSave": "Salvataggio automatico",
     "autoSaveDesc": "Salva automaticamente la partita ogni settimana",
@@ -4854,6 +4856,8 @@
     "noNewerStableYet": "Non c'è ancora una versione stabile più recente di questa versione nightly."
   },
   "substitutions": {
+    "swapPlaces": "Scambia posizione con…",
+    "swapPlacesFor": "Scambia la posizione di {{player}} con un altro giocatore",
     "pitchLabel": "Giocatori in campo",
     "knockAt": "Ha subito un colpo, {{minute}}′",
     "replacedBy": "Entra {{name}}",

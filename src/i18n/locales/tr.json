@@ -2097,6 +2097,8 @@
     "continueToNextEventDesc": "Devam Et; bir sonraki maçınıza, bir engele, transfer son gününe veya önemli bir habere kadar ilerler",
     "skipShootoutPicker": "Penaltı Sırası Seçimini Atla",
     "skipShootoutPickerDesc": "Penaltı atışlarını size sormadan otomatik sırayla başlatır",
+    "experimentalMatchEngine": "Deneysel Maç Motoru",
+    "experimentalMatchEngineDesc": "Liginizin maçları, hâlâ test edilen yeni motorla oynanır. Kupalar ve diğer ligler alışılmış motorla devam eder",
     "savesData": "Kayıtlar ve Veriler",
     "autoSave": "Otomatik Kayıt",
     "autoSaveDesc": "Oyunu her hafta otomatik kaydet",
@@ -4854,6 +4856,8 @@
     "noNewerStableYet": "Henüz bu nightly sürümünden daha yeni bir kararlı sürüm yok."
   },
   "substitutions": {
+    "swapPlaces": "Mevki değiştir…",
+    "swapPlacesFor": "{{player}} ile başka bir oyuncunun mevkisini değiştir",
     "pitchLabel": "Sahadaki oyuncular",
     "knockAt": "Darbe aldı, {{minute}}′",
     "replacedBy": "Yerine {{name}} girer",

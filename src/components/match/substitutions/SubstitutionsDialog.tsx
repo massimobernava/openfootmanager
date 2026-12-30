@@ -33,6 +33,10 @@ export interface SubstitutionsDialogProps {
   onSnapshot: (snapshot: MatchSnapshot) => void;
   onFormationChange: (formation: string) => void;
   onPlayStyleChange: (playStyle: string) => void;
+  /** Has two men on the pitch trade places, at once. */
+  onSwapPlaces: (playerId: string, otherPlayerId: string) => void;
+  /** The player the dialog opens on: his name was pressed on the match screen. */
+  initialPlayerId?: string | null;
   /** The engine's refusal of the last formation or play style change, if it refused. */
   shapeFailure: string | null;
   /** A formation change is not answered yet: the plan cannot be confirmed until it is. */
@@ -58,6 +62,8 @@ export function SubstitutionsDialog({
   onSnapshot,
   onFormationChange,
   onPlayStyleChange,
+  onSwapPlaces,
+  initialPlayerId = null,
   shapeFailure,
   formationPending,
   onClose,
@@ -66,8 +72,9 @@ export function SubstitutionsDialog({
   const ids = useId();
   const positions = usePositionTable();
   const view = sideView(snapshot, side);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [previewId, setPreviewId] = useState<string | null>(null);
+  const opensOnStarter = view.team.players.some((player) => player.id === initialPlayerId);
+  const [selectedId, setSelectedId] = useState(opensOnStarter ? initialPlayerId : null);
+  const [previewId, setPreviewId] = useState(opensOnStarter ? null : initialPlayerId);
   const [tab, setTab] = useState<"players" | "shape">("players");
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   const staged = useStagedConfirm({
@@ -211,6 +218,10 @@ export function SubstitutionsDialog({
             selectedRole={selected ? (stagedRoleOf(plan, selected.id) ?? selected.role) : ""}
             selectedComingOff={selectedComingOff}
             locked={staged.busy}
+            moving={formationPending}
+            shapeFailure={shapeFailure}
+            revision={revision}
+            onSwapPlaces={onSwapPlaces}
             onRole={(role) =>
               selected && staged.stageRole(selected.id, role, selected.role as PlayerRole)
             }

@@ -216,6 +216,11 @@ pub struct Game {
     /// `game_meta.last_season_rollover_on`.
     #[serde(default)]
     pub last_season_rollover_on: Option<String>,
+    /// Whether the matches of the user's own league are played as scenes (the experimental engine).
+    /// The player's setting, not the career's: `StateManager` puts it here at every write, and it is
+    /// never saved.
+    #[serde(skip)]
+    pub scene_matches: bool,
     /// Names the career this game was installed as (`StateManager::next_career_token`). It travels
     /// to the screen with the game, and a command that writes on the screen's behalf hands it back
     /// to be checked against the active game inside the write. Not saved: a loaded game is
@@ -358,6 +363,7 @@ impl Game {
             day_start: None,
             retired_managers: Vec::new(),
             custom_tactics: Vec::new(),
+            scene_matches: false,
             legacy_tactics_imported: false,
             gate_settled_from: None,
             last_season_rollover_on: None,
@@ -590,6 +596,16 @@ impl Game {
                 self.legacy_league_when_competitions_empty()
                     .filter(|league| league.kind == CompetitionType::League)
             })
+    }
+
+    /// Whether a match of `competition` is played as scenes: with the experimental engine on, those
+    /// of the user's own league are. The other leagues keep the fast engine, which nobody watches.
+    /// Asked of the competition itself, not of [`Self::user_league`]: while a competition's day is
+    /// played it is out of [`Self::competitions`].
+    pub fn plays_as_scenes(&self, competition: &League) -> bool {
+        self.scene_matches
+            && competition.kind == CompetitionType::League
+            && self.user_club_takes_part_in(competition)
     }
 
     /// The competition the user's club plays in, preferring its domestic league.

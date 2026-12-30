@@ -772,10 +772,65 @@ pub fn simulate_other_matches_with_capture<F>(
     // What a match asks of the whole world is asked once for the competition-day; the lookups are
     // told when a match changed what they hold.
     let mut lookups = matchday_lookups::MatchdayLookups::of(game);
+    let as_scenes = game
+        .league
+        .as_ref()
+        .is_some_and(|l| game.plays_as_scenes(l));
+    if as_scenes {
+        return play_together_with_capture(game, &fixture_indices, &mut lookups, on_capture);
+    }
     for idx in fixture_indices {
         simulate_single_match_with_capture(game, idx, Some(&mut lookups), on_capture);
         lookups.after_match_applied(game);
     }
+}
+
+/// Plays a round of matches at once: all of them kick off, then each result is applied in turn. No
+/// club plays twice in a day, so no kick-off waits on another match's result.
+fn play_together_with_capture<F>(
+    game: &mut Game,
+    fixture_indices: &[usize],
+    lookups: &mut matchday_lookups::MatchdayLookups,
+    on_capture: &mut F,
+) where
+    F: FnMut(StatsState),
+{
+    let (mut kicked_off, mut sessions) = (Vec::new(), Vec::new());
+    for &idx in fixture_indices {
+        match live_match_manager::kick_off_unwatched_fixture(game, idx, Some(lookups)) {
+            Ok(session) => {
+                kicked_off.push(idx);
+                sessions.push(session);
+            }
+            Err(error) => settle_by_scoreline(game, idx, &error),
+        }
+    }
+    live_match_manager::play_out_side_by_side(&mut sessions);
+    for (idx, session) in kicked_off.into_iter().zip(sessions) {
+        let played = live_match_manager::UnwatchedFixture::of(session);
+        apply_unwatched(game, idx, &played, Some(lookups), on_capture);
+        lookups.after_match_applied(game);
+    }
+}
+
+fn apply_unwatched<F>(
+    game: &mut Game,
+    idx: usize,
+    played: &live_match_manager::UnwatchedFixture,
+    lookups: Option<&matchday_lookups::MatchdayLookups>,
+    on_capture: &mut F,
+) where
+    F: FnMut(StatsState),
+{
+    post_match::apply_match_report_in(
+        game,
+        idx,
+        (&played.home_team_id, &played.away_team_id),
+        &played.report,
+        played.expected_points.clone(),
+        lookups,
+        on_capture,
+    );
 }
 
 fn simulate_single_match_with_capture<F>(
@@ -794,54 +849,43 @@ fn simulate_single_match_with_capture<F>(
     // Extra time, and the engine's own shootout, follow the one knockout
     // predicate inside `play_unwatched_fixture`.
     match live_match_manager::play_unwatched_fixture_with(game, idx, lookups.as_deref_mut()) {
-        Ok(played) => post_match::apply_match_report_in(
-            game,
-            idx,
-            (&played.home_team_id, &played.away_team_id),
-            &played.report,
-            played.expected_points.clone(),
-            lookups.as_deref(),
-            on_capture,
-        ),
-        // A side nobody could field, after the kick-off gate found no academy
-        // player and no free agent: the world has run out of players, which
-        // ordinary squad management exists to prevent. The day still finishes —
-        // the fixture is settled by scoreline, as the dormant tier settles every
-        // fixture, rather than left scheduled in the past. No board judges it:
-        // a side the kick-off could not field has fewer than eleven, so no
-        // Club OVR to set an expectation from (#1509).
-        Err(error) => {
-            log::error!(
-                "[turn] fixture {idx} could not be played live ({error}); settled by scoreline"
-            );
-            // The day's sweep puts the competition in the legacy slot before it
-            // gets here. Were it ever missing there would be no fixture to
-            // settle either, so the day goes on without it rather than
-            // panicking on the one path that exists so a day always finishes.
-            let sides = game
-                .league
-                .as_ref()
-                .and_then(|league| league.fixtures.get(idx))
-                .map(|fixture| (fixture.home_team_id.clone(), fixture.away_team_id.clone()))
-                .unwrap_or_default();
-            let clubs = format!("{}/{}", sides.0, sides.1);
-            let mut fallback_rng = game.rng_today(&format!("match/{clubs}"));
-            let strengths =
-                crate::catchup::club_strengths(game, [sides.0.as_str(), sides.1.as_str()]);
-            let Some(league) = game.league.as_mut() else {
-                log::error!(
-                    "[turn] fixture {idx} has no competition in the legacy slot to settle it in"
-                );
-                return;
-            };
-            // No expectation, so no board moves: see above.
-            let _ = crate::catchup::resolve_fixture_with_strengths(
-                league,
-                idx,
-                |team_id| crate::catchup::strength_in(&strengths, team_id),
-                None,
-                &mut fallback_rng,
-            );
-        }
+        Ok(played) => apply_unwatched(game, idx, &played, lookups.as_deref(), on_capture),
+        Err(error) => settle_by_scoreline(game, idx, &error),
     }
+}
+
+/// A side nobody could field, after the kick-off gate found no academy
+/// player and no free agent: the world has run out of players, which
+/// ordinary squad management exists to prevent. The day still finishes —
+/// the fixture is settled by scoreline, as the dormant tier settles every
+/// fixture, rather than left scheduled in the past. No board judges it:
+/// a side the kick-off could not field has fewer than eleven, so no
+/// Club OVR to set an expectation from (#1509).
+fn settle_by_scoreline(game: &mut Game, idx: usize, error: &str) {
+    log::error!("[turn] fixture {idx} could not be played live ({error}); settled by scoreline");
+    // The day's sweep puts the competition in the legacy slot before it
+    // gets here. Were it ever missing there would be no fixture to
+    // settle either, so the day goes on without it rather than
+    // panicking on the one path that exists so a day always finishes.
+    let sides = game
+        .league
+        .as_ref()
+        .and_then(|league| league.fixtures.get(idx))
+        .map(|fixture| (fixture.home_team_id.clone(), fixture.away_team_id.clone()))
+        .unwrap_or_default();
+    let clubs = format!("{}/{}", sides.0, sides.1);
+    let mut fallback_rng = game.rng_today(&format!("match/{clubs}"));
+    let strengths = crate::catchup::club_strengths(game, [sides.0.as_str(), sides.1.as_str()]);
+    let Some(league) = game.league.as_mut() else {
+        log::error!("[turn] fixture {idx} has no competition in the legacy slot to settle it in");
+        return;
+    };
+    // No expectation, so no board moves: see above.
+    let _ = crate::catchup::resolve_fixture_with_strengths(
+        league,
+        idx,
+        |team_id| crate::catchup::strength_in(&strengths, team_id),
+        None,
+        &mut fallback_rng,
+    );
 }

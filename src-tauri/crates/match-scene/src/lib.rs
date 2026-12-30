@@ -5,9 +5,10 @@
 //! executes and contests the ball. Each attribute acts at its own step of the loop, and nothing
 //! rolls the result of an attack: it is where the loop ends up.
 //!
-//! The game does not use this crate. It exists to judge whether the behaviour is believable and
-//! what it costs, before any of it goes near `engine`. It depends on nothing in the workspace, so
-//! it can be compared with the engine (`sim-bench --scene-ab`) without either knowing the other.
+//! The game plays the matches of the player's own league with it when the experimental engine is on
+//! (`ofm_core::scene_match`, which makes a match out of many scenes). It depends on nothing in the
+//! workspace, so it can be compared with `engine` (`sim-bench --scene-ab`) without either knowing
+//! the other.
 
 mod ball;
 mod contest;
@@ -35,4 +36,4 @@ mod value;
 
 pub use discipline::{Card, Foul};
 pub use math::Vec2;
-pub use sim::{play, play_recorded, Outcome, SceneResult, SceneStats};
+pub use sim::{play, play_and_tell, play_recorded, Outcome, SceneResult, SceneStats};

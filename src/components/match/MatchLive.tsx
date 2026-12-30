@@ -63,9 +63,12 @@ export default function MatchLive({
   } = useCommentaryFollowing(activePanel, importantEvents.length);
   const {
     showSubPanel,
-    setShowSubPanel,
+    subPanelPlayerId,
+    toggleSubPanel,
+    openSubPanelOn,
     handleFormationChange,
     handlePlayStyleChange,
+    swapPlaces,
     shapeFailure,
     formationPending,
   } = useMatchCommands({ userSide, isSpectator, onSnapshotUpdate });
@@ -126,6 +129,8 @@ export default function MatchLive({
           playerJerseyMap={playerJerseyMap}
           isFollowingCommentary={isFollowingCommentary}
           onBackToLive={backToLive}
+          ownSide={subsClosed || isFinished || isSpectator ? null : userSide}
+          onOwnPlayer={openSubPanelOn}
         />
         <MatchSidebar
           snapshot={snapshot}
@@ -143,7 +148,7 @@ export default function MatchLive({
           onTogglePause={togglePause}
           onSelectPace={selectPace}
           onStep={() => stepMatch(1)}
-          onToggleSubPanel={() => setShowSubPanel(!showSubPanel)}
+          onToggleSubPanel={toggleSubPanel}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
           shapeFailure={shapeFailure}
@@ -155,12 +160,14 @@ export default function MatchLive({
           snapshot={snapshot}
           side={userSide}
           jerseyNumbers={playerJerseyMap}
+          initialPlayerId={subPanelPlayerId}
+          onSwapPlaces={swapPlaces}
           onSnapshot={onSnapshotUpdate}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
           shapeFailure={shapeFailure}
           formationPending={formationPending}
-          onClose={() => setShowSubPanel(false)}
+          onClose={toggleSubPanel}
         />
       )}
     </MatchScreenLayout>

@@ -21,6 +21,8 @@ export function LiveSubstitutionsDialog({ jerseyNumbers, ...dialog }: Props) {
     snapshot.current_minute,
     home ? snapshot.home_subs_made : snapshot.away_subs_made,
     (home ? snapshot.home_team : snapshot.away_team).formation,
+    // Who stands where: two men trading places changes nothing else.
+    ...(home ? snapshot.home_team : snapshot.away_team).players.map((player) => player.id),
   ].join(":");
   const { conditionOf, moraleOf } = useLivePlayerStatus(revision);
   return (

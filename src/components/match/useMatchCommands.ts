@@ -20,13 +20,24 @@ export function useMatchCommands({
   onSnapshotUpdate,
 }: UseMatchCommandsArgs) {
   const [showSubPanel, setShowSubPanel] = useState(false);
+  // The player whose name opened the dialog, if one did.
+  const [subPanelPlayerId, setSubPanelPlayerId] = useState<string | null>(null);
   const shape = useShapeChanges(isSpectator ? null : userSide, onSnapshotUpdate);
 
   return {
     showSubPanel,
-    setShowSubPanel,
+    subPanelPlayerId,
+    toggleSubPanel: () => {
+      setSubPanelPlayerId(null);
+      setShowSubPanel((shown) => !shown);
+    },
+    openSubPanelOn: (playerId: string) => {
+      setSubPanelPlayerId(playerId);
+      setShowSubPanel(true);
+    },
     handleFormationChange: shape.changeFormation,
     handlePlayStyleChange: shape.changePlayStyle,
+    swapPlaces: shape.swapPlaces,
     shapeFailure: shape.failure,
     formationPending: shape.formationPending,
   };

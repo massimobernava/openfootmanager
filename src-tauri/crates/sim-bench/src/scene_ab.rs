@@ -16,7 +16,8 @@ use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 
 use crate::builder::build_team;
-use crate::scene_sides::{attacks, attributes, role, wind};
+use crate::scene_sides::attacks;
+use ofm_core::scene_match::sides::{attributes, role, wind};
 
 const FORMATION: &str = "4-3-3";
 

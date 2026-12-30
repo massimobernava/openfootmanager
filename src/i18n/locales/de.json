@@ -2097,6 +2097,8 @@
     "continueToNextEventDesc": "Fortfahren spult bis zum nächsten Spiel, einer nötigen Aktion, einer Transferfrist oder wichtigen Neuigkeiten vor",
     "skipShootoutPicker": "Schützenreihenfolge überspringen",
     "skipShootoutPickerDesc": "Elfmeterschießen in der automatischen Reihenfolge starten, ohne dich danach zu fragen",
+    "experimentalMatchEngine": "Experimentelle Spiel-Engine",
+    "experimentalMatchEngineDesc": "Spiele deiner Liga mit der neuen Engine austragen, die noch getestet wird. Pokale und andere Ligen behalten die übliche",
     "savesData": "Speicherstände & Daten",
     "autoSave": "Automatisch speichern",
     "autoSaveDesc": "Automatisch jede Woche speichern",
@@ -4854,6 +4856,8 @@
     "noNewerStableYet": "Es gibt noch keine stabile Version, die neuer als diese Nightly-Version ist."
   },
   "substitutions": {
+    "swapPlaces": "Position tauschen mit…",
+    "swapPlacesFor": "Position von {{player}} mit einem anderen Spieler tauschen",
     "pitchLabel": "Spieler auf dem Platz",
     "knockAt": "Hat einen Schlag abbekommen, {{minute}}′",
     "replacedBy": "Ersetzt durch {{name}}",

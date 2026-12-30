@@ -18,6 +18,9 @@ interface MatchLivePanelsProps {
   playerJerseyMap: Map<string, number>;
   isFollowingCommentary: boolean;
   onBackToLive: () => void;
+  /** The side whose names open its player's sheet; null when the user may change nothing. */
+  ownSide: "Home" | "Away" | null;
+  onOwnPlayer: (playerId: string) => void;
 }
 
 /** The tabbed match history and the action that returns to the latest play. */
@@ -31,6 +34,8 @@ export function MatchLivePanels({
   playerJerseyMap,
   isFollowingCommentary,
   onBackToLive,
+  ownSide,
+  onOwnPlayer,
 }: MatchLivePanelsProps) {
   const { t } = useTranslation();
   const wasFollowing = useRef(isFollowingCommentary);
@@ -101,7 +106,9 @@ export function MatchLivePanels({
           />
         )}
         {activePanel === "stats" && <MatchStats snapshot={snapshot} />}
-        {activePanel === "lineups" && <Lineups snapshot={snapshot} />}
+        {activePanel === "lineups" && (
+          <Lineups snapshot={snapshot} ownSide={ownSide} onOwnPlayer={onOwnPlayer} />
+        )}
       </section>
 
       {activePanel === "events" && !isFollowingCommentary ? (

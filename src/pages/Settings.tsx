@@ -390,6 +390,21 @@ export default function Settings() {
               />
             )}
           </SettingRow>
+
+          <SettingRow
+            label={t("settings.experimentalMatchEngine")}
+            description={t("settings.experimentalMatchEngineDesc")}
+          >
+            {(labelId) => (
+              <Switch
+                labelledBy={labelId}
+                checked={settings.experimental_match_engine}
+                onChange={(experimental_match_engine) =>
+                  handleUpdate({ experimental_match_engine })
+                }
+              />
+            )}
+          </SettingRow>
         </Section>
 
         {/* ─── Saves & Data ─── */}

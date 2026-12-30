@@ -2097,6 +2097,8 @@
     "continueToNextEventDesc": "继续会推进到你的下一场比赛、需要处理的事项、转会截止日或重要新闻",
     "skipShootoutPicker": "跳过点球顺序选择",
     "skipShootoutPickerDesc": "点球大战直接使用自动顺序，不再询问你",
+    "experimentalMatchEngine": "实验性比赛引擎",
+    "experimentalMatchEngineDesc": "你所在联赛的比赛使用仍在测试的新引擎。杯赛和其他联赛继续使用原有引擎",
     "savesData": "存档与数据",
     "autoSave": "自动存档",
     "autoSaveDesc": "每周自动保存游戏",
@@ -4854,6 +4856,8 @@
     "noNewerStableYet": "目前还没有比这个每夜版更新的稳定版。"
   },
   "substitutions": {
+    "swapPlaces": "与…交换位置",
+    "swapPlacesFor": "将{{player}}与另一名球员交换位置",
     "pitchLabel": "场上球员",
     "knockAt": "{{minute}}′ 受到撞击",
     "replacedBy": "由 {{name}} 替换",

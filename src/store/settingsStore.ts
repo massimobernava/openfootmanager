@@ -21,6 +21,8 @@ export interface AppSettings {
   sidebar_collapsed: boolean;
   /** Whether a shootout starts in the automatic penalty order, without the order picker. */
   skip_shootout_picker: boolean;
+  /** Whether the matches of the player's own league are played by the experimental engine. */
+  experimental_match_engine: boolean;
   /** How every list opens: one choice for the whole game, not one per page. */
   list_view: ListView;
   /** Whether the game may connect to the internet (bug-report upload, update checks). Off by default. */
@@ -63,6 +65,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   sidebar_behaviour: "normal",
   sidebar_collapsed: false,
   skip_shootout_picker: false,
+  experimental_match_engine: false,
   list_view: "table",
   online_features: false,
   auto_update_check: false,

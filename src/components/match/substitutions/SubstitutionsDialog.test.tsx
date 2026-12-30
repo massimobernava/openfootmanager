@@ -21,6 +21,20 @@ vi.mock("../../../hooks/usePositionGroups", async () => {
   const { cannedPositionsModule } = await import("../../../test-utils/positionTable");
   return cannedPositionsModule();
 });
+vi.mock("../../../services/positionService", () => ({
+  getPositionRatings: (playerId: string) =>
+    Promise.resolve(
+      playerId === "d2"
+        ? {
+            source: "Exact",
+            rows: [
+              { position: "CenterBack", rating: 70 },
+              { position: "RightBack", rating: 61 },
+            ],
+          }
+        : null,
+    ),
+}));
 vi.mock("../matchCommands", () => ({ sendMatchCommand: vi.fn() }));
 // A plain double: the engine's answer for each swap of the chain it is asked about. By the chain
 // itself when `byChain` has it ("d2>b3|f2>b2"), else the roles in `chainRoles` by position in the
@@ -121,6 +135,7 @@ function MatchHost(props: ComponentProps<typeof SubstitutionsDialog>) {
       snapshot={current}
       onSnapshot={setCurrent}
       onFormationChange={shape.changeFormation}
+      onSwapPlaces={shape.swapPlaces}
       shapeFailure={shape.failure}
       formationPending={shape.formationPending}
     />
@@ -149,6 +164,7 @@ function dialog(overrides: Partial<ComponentProps<typeof SubstitutionsDialog>> =
     onSnapshot: () => undefined,
     onFormationChange: () => undefined,
     onPlayStyleChange: () => undefined,
+    onSwapPlaces: () => undefined,
     onClose: () => undefined,
     ...overrides,
   };
@@ -170,6 +186,88 @@ beforeEach(() => {
   engine.asked = [];
   mockedSend.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+/** The dialog's men with a tackling each, so a sheet has something to tell them apart by. */
+function withTackling(byId: Record<string, number>): MatchSnapshot {
+  const told = (men: EnginePlayerData[]) =>
+    men.map((man) => ({ ...man, tackling: byId[man.id] ?? 1 }));
+  const plain = snapshot();
+  return {
+    ...plain,
+    home_team: { ...plain.home_team, players: told(ELEVEN) },
+    home_bench: told(BENCH),
+  };
+}
+
+const tacklingRow = () =>
+  screen.getByRole("row", { name: /common\.attributes\.tackling/ }).textContent;
+
+describe("SubstitutionsDialog: who plays where", () => {
+  /**
+   * Given a starter pressed on the pitch
+   * When the manager picks another man to trade places with
+   * Then the engine hears it at once, nothing is staged, and the keeper was never on offer.
+   */
+  it("has two men on the pitch trade places at once", async () => {
+    mockedSend.mockResolvedValueOnce(snapshot());
+    const { props, unmount } = dialog();
+    unmount();
+    render(<MatchHost {...props} />);
+    fireEvent.click(within(xi()).getByRole("button", { name: /Stopper/ }));
+    fireEvent.click(screen.getByRole("combobox", { name: /substitutions\.swapPlacesFor/ }));
+    expect(screen.queryByRole("option", { name: "Keeper" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Stopper" })).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("option", { name: "Rightback" }));
+    });
+
+    expect(mockedSend).toHaveBeenCalledWith({
+      SwapPlaces: { side: "Home", player_id: "d2", other_player_id: "d4" },
+    });
+    expect(screen.getByText("substitutions.nothingStaged")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a formation change the engine has not answered
+   * When a starter is pressed
+   * Then he cannot trade places until it has.
+   */
+  it("trades no places while a formation change is unanswered", () => {
+    dialog({ formationPending: true });
+    fireEvent.click(within(xi()).getByRole("button", { name: /Stopper/ }));
+
+    expect(screen.getByRole("combobox", { name: /substitutions\.swapPlacesFor/ })).toBeDisabled();
+  });
+
+  /**
+   * Given a starter pressed
+   * When the pointer rests on a bench player
+   * Then the starter's attributes and position ratings show, and the bench player's beside them.
+   */
+  it("shows what the chosen man and the one who may replace him are good at", async () => {
+    dialog({ snapshot: withTackling({ d2: 81, b2: 47 }) });
+    fireEvent.click(within(xi()).getByRole("button", { name: /Stopper/ }));
+    expect(tacklingRow()).toMatch(/81$/);
+    expect(await screen.findByText(/70 · .*61/)).toBeInTheDocument();
+
+    fireEvent.mouseEnter(within(bench()).getByRole("button", { name: /Maes/ }));
+
+    expect(tacklingRow()).toMatch(/8147$/);
+  });
+
+  /**
+   * Given a bench player's name pressed on the match screen
+   * When the dialog opens on him
+   * Then his attributes show and no starter is chosen to come off.
+   */
+  it("opens on the bench player whose name was pressed", () => {
+    dialog({ snapshot: withTackling({ b2: 47 }), initialPlayerId: "b2" });
+
+    expect(tacklingRow()).toMatch(/47$/);
+    expect(within(xi()).queryByRole("button", { pressed: true })).toBeNull();
+  });
 });
 
 describe("SubstitutionsDialog", () => {

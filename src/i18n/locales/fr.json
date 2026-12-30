@@ -2097,6 +2097,8 @@
     "continueToNextEventDesc": "Continuer avance jusqu’à votre prochain match, un blocage, une date limite de transfert ou une actualité importante",
     "skipShootoutPicker": "Passer l’Ordre des Tireurs",
     "skipShootoutPickerDesc": "Lancer les séances de tirs au but dans l’ordre automatique, sans vous demander de le choisir",
+    "experimentalMatchEngine": "Moteur de Match Expérimental",
+    "experimentalMatchEngineDesc": "Jouer les matchs de votre championnat avec le nouveau moteur, encore en test. Les coupes et les autres championnats gardent le moteur habituel",
     "savesData": "Sauvegardes et Données",
     "autoSave": "Sauvegarde Auto",
     "autoSaveDesc": "Sauvegarder automatiquement chaque semaine",
@@ -4854,6 +4856,8 @@
     "noNewerStableYet": "Il n'y a pas encore de version stable plus récente que cette version nightly."
   },
   "substitutions": {
+    "swapPlaces": "Échanger de position avec…",
+    "swapPlacesFor": "Échanger la position de {{player}} avec un autre joueur",
     "pitchLabel": "Joueurs sur le terrain",
     "knockAt": "A reçu un coup, {{minute}}′",
     "replacedBy": "Remplaçant : {{name}}",

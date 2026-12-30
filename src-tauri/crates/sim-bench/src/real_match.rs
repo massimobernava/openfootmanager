@@ -11,12 +11,9 @@ use match_scene::page::Example;
 use match_scene::record::{Caption, MomentKind, Recording};
 use match_scene::{play_recorded, Outcome};
 use ofm_core::live_match_manager::{kick_off_live_match, MatchMode};
-use rand::rngs::StdRng;
-use rand::SeedableRng;
+use ofm_core::seed::rng_from_u64;
 
-use crate::played_match::{
-    eleven, next_fixture, open_a_copy, play_match, Absences, Fixture, Match, Totals,
-};
+use crate::played_match::{next_fixture, open_a_copy, play_match, Fixture, Match, Totals};
 use crate::scene_ab::in_parallel;
 
 /// One of the twenty-two who start.
@@ -42,10 +39,7 @@ pub fn run(save: &Path, matches: u32, seed: u64, page: Option<&Path>) -> Result<
         fixture.extra_time,
     )?;
     let first = session.match_state.snapshot();
-    let sides = [
-        eleven(&first, Side::Home, &fixture.feet, &Absences::default()),
-        eleven(&first, Side::Away, &fixture.feet, &Absences::default()),
-    ];
+    let sides = session.elevens();
     println!("{}", fixture.game.clock.current_date.format("%d %b %Y"));
     describe(&first.home_team, &sides[0]);
     describe(&first.away_team, &sides[1]);
@@ -68,12 +62,11 @@ fn watch(fixture: &Fixture, seed: u64) -> Result<Vec<Example>, String> {
     for one in &played.scenes {
         let side = one.side as usize;
         let ahead_by = i64::from(score[side]) - i64::from(score[1 - side]);
-        score[side] += one.goals;
+        score[side] += one.goals();
         let score = format!("{}-{}", score[0], score[1]);
         let minute = one.minute;
-        let mut rng = StdRng::seed_from_u64(one.seed);
-        let (result, mut recording) = play_recorded(&one.scene, &mut rng);
-        if one.goals > 0 {
+        let (result, mut recording) = one.watched_again();
+        if one.is_a_goal() {
             let by = scorer(&recording).unwrap_or_default();
             println!(
                 "  {minute:>3}' {}: {by} ({}), {score}",
@@ -177,7 +170,7 @@ impl Tally {
 fn again(played: &Match, men: &[Starter], change: Option<(usize, Role)>) -> Vec<Tally> {
     let mut tallies = vec![Tally::default(); men.len()];
     for attack in &played.scenes {
-        let mut scene = attack.scene.clone();
+        let mut scene = attack.scene.scene.clone();
         if let Some((man, role)) = change {
             let man = &men[man];
             let side = if attack.side == man.side {
@@ -189,7 +182,7 @@ fn again(played: &Match, men: &[Starter], change: Option<(usize, Role)>) -> Vec<
                 player.role = role;
             }
         }
-        let mut rng = StdRng::seed_from_u64(attack.seed);
+        let mut rng = rng_from_u64(attack.seed);
         let (result, recording) = play_recorded(&scene, &mut rng);
         let goal = f64::from(u8::from(result.outcome == Outcome::Goal));
         for (man, tally) in men.iter().zip(&mut tallies) {

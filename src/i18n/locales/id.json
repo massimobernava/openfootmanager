@@ -2097,6 +2097,8 @@
     "continueToNextEventDesc": "Lanjut berjalan maju hingga pertandingan berikutnya, hambatan, batas tenggat transfer, atau berita penting",
     "skipShootoutPicker": "Lewati Pemilih Urutan Penalti",
     "skipShootoutPickerDesc": "Mulai adu penalti dengan urutan otomatis tanpa memintamu mengaturnya",
+    "experimentalMatchEngine": "Mesin Pertandingan Eksperimental",
+    "experimentalMatchEngineDesc": "Mainkan pertandingan ligamu dengan mesin baru yang masih diuji. Piala dan liga lain tetap memakai mesin biasa",
     "savesData": "Simpanan & Data",
     "autoSave": "Simpan Otomatis",
     "autoSaveDesc": "Simpan permainan secara otomatis setiap minggu",
@@ -4854,6 +4856,8 @@
     "noNewerStableYet": "Belum ada versi stabil yang lebih baru dari versi nightly ini."
   },
   "substitutions": {
+    "swapPlaces": "Tukar posisi dengan…",
+    "swapPlacesFor": "Tukar posisi {{player}} dengan pemain lain",
     "pitchLabel": "Pemain di lapangan",
     "knockAt": "Terkena benturan, {{minute}}′",
     "replacedBy": "Digantikan oleh {{name}}",

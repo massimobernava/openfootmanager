@@ -16,6 +16,7 @@ use ofm_core::live_match_manager::{
     LiveMatchSession, MatchMode, kick_off_live_match, play_unwatched_fixture,
 };
 use ofm_core::matchday::fixture_allows_extra_time;
+use ofm_core::turn::simulate_other_matches;
 use ofm_core::world::start_date_for_year;
 use serde_json::Value;
 
@@ -238,4 +239,27 @@ fn step_budgets_do_not_change_a_scripted_match() {
         let in_chunks = scripted_live_match(&game, fixture, |_| budgets.next(15));
         assert_same(&format!("fixture {fixture}"), &one_at_a_time, &in_chunks);
     }
+}
+
+/// Given a round of the user's league with the experimental engine on,
+/// When it is played twice, its matches side by side,
+/// Then every match has a result, and the same one both times.
+#[test]
+fn a_round_played_as_scenes_side_by_side_replays() {
+    let game = england(7);
+    let round = game.league.as_ref().expect("a league").fixtures[0].clone();
+    let results = || {
+        let mut game = game.clone();
+        game.scene_matches = true;
+        simulate_other_matches(&mut game, &round.date, None);
+        let league = game.league.expect("a league");
+        let of_the_day = league.fixtures.iter().filter(|f| f.date == round.date);
+        of_the_day
+            .map(|fixture| serde_json::to_value(&fixture.result).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let first = results();
+    assert!(first.len() > 1);
+    assert!(first.iter().all(|result| !result.is_null()));
+    assert_eq!(first, results());
 }

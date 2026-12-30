@@ -4,7 +4,10 @@
 // live path and the instant path both build their sides from there, so there is
 // one answer to "who is playing" rather than one per code path.
 use crate::custom_tactics::INVALID_FORMATION_ERROR;
-use crate::player_rating::{formation_slots, parse_formation, team_slots_for};
+use crate::player_rating::{
+    effective_rating_for_assignment, formation_slots, parse_formation, team_slots_for,
+};
+use crate::scene_match::{self, SceneMatch};
 use crate::turn::matchday_lookups::MatchdayLookups;
 pub use crate::turn::squad::auto_select_set_pieces;
 use crate::turn::squad::{
@@ -13,6 +16,7 @@ use crate::turn::squad::{
     slot_admits_engine_role, slot_at_simulated_line,
 };
 
+use rand::RngExt;
 use rand_chacha::ChaCha12Rng;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -178,7 +182,7 @@ pub struct LiveMatchSession {
     pub career_token: u64,
     /// Both clubs' players as the game knows them, by id, so a swap before kick-off can work
     /// out what the newcomer's slot asks of him (`refit_pre_match_swap`).
-    squad_players: HashMap<String, Player>,
+    pub(crate) squad_players: HashMap<String, Player>,
     /// The roles the user's team has saved, by player, as the session last saw them: seeded when
     /// the match is built and kept current by `follow_saved_role_before_kick_off` (a role saved
     /// for one player) and `follow_saved_roles_before_kick_off` (a save that rewrites them all:
@@ -193,12 +197,22 @@ pub struct LiveMatchSession {
     /// (#1509): a formation changed in play cannot move what the boards judge it against. `None`
     /// for a match nobody is judged on.
     pub expected_points: Option<domain::league::ExpectedPoints>,
+    /// The match played as scenes, with the experimental engine on; `None` for one the zone engine
+    /// plays.
+    scenes: Option<SceneMatch>,
 }
 
 impl LiveMatchSession {
     /// Step one minute and apply AI decisions for computer-controlled sides.
     pub fn step(&mut self) -> MinuteResult {
-        let result = self.match_state.step_minute(&mut self.rng);
+        let result = match self.scenes.take() {
+            Some(mut scenes) => {
+                let result = self.step_scenes(&mut scenes);
+                self.scenes = Some(scenes);
+                result
+            }
+            None => self.match_state.step_minute(&mut self.rng),
+        };
 
         // Apply AI decisions for non-user sides (only during playing phases)
         if !result.is_finished {
@@ -206,6 +220,103 @@ impl LiveMatchSession {
         }
 
         result
+    }
+
+    /// Has the match played as scenes from its kick-off on.
+    pub fn play_as_scenes(&mut self) {
+        self.scenes = Some(SceneMatch::new(self.rng.random()));
+    }
+
+    /// The match as scenes, if it is played so.
+    pub fn scenes(&self) -> Option<&SceneMatch> {
+        self.scenes.as_ref()
+    }
+
+    /// Each side's men on the pitch as the scenes see them, the home side's first.
+    pub fn elevens(&self) -> [Vec<match_scene::model::Player>; 2] {
+        let slots = [Side::Home, Side::Away].map(|side| self.slots_of(side));
+        let match_now = self.as_the_scenes_see_it(&slots);
+        [Side::Home, Side::Away].map(|side| match_now.eleven(side, &Default::default()))
+    }
+
+    fn as_the_scenes_see_it<'a>(
+        &'a self,
+        slots: &'a [Vec<DomainPosition>; 2],
+    ) -> scene_match::Match<'a> {
+        scene_match::Match {
+            state: &self.match_state,
+            slots: [&slots[0], &slots[1]],
+            squads: &self.squad_players,
+        }
+    }
+
+    /// The step of a match played as scenes: they play the minute and the state is told of it. The
+    /// intervals and the shootout are the state's own.
+    fn step_scenes(&mut self, scenes: &mut SceneMatch) -> MinuteResult {
+        let Some(minute) = self.match_state.next_minute() else {
+            let result = self.match_state.step_minute(&mut self.rng);
+            if self.match_state.next_minute().is_some() {
+                scenes.kick_off(result.possession);
+            }
+            return result;
+        };
+        let slots = [Side::Home, Side::Away].map(|side| self.slots_of(side));
+        let told = scenes.play_minute(&self.as_the_scenes_see_it(&slots), minute);
+        let hurt = scene_match::hurt_in(&told.events);
+        let result = self.match_state.step_minute_told(told, &mut self.rng);
+        for (side, player_id) in hurt {
+            self.see_to_the_hurt(scenes, side, &player_id);
+        }
+        result
+    }
+
+    /// An AI manager sends somebody on for a man who cannot go on, or plays without him. The user's
+    /// man stays on until the user takes him off.
+    pub(crate) fn see_to_the_hurt(&mut self, scenes: &mut SceneMatch, side: Side, hurt: &str) {
+        if self.user_side == Some(side) || self.match_state.is_sent_off(hurt) {
+            return;
+        }
+        let replaced = self
+            .best_to_come_on(side, hurt, |_| true)
+            .is_some_and(|on| {
+                self.apply_substitution(MatchCommand::Substitute {
+                    side,
+                    player_off_id: hurt.to_string(),
+                    player_on_id: on,
+                })
+                .is_ok()
+            });
+        if !replaced {
+            scenes.goes_on_without(hurt);
+        }
+    }
+
+    /// Who on the bench would do best in the slot `player_off` leaves, among those `suits` lets
+    /// through and the engine would let on: a right-back's place is a right-back's, not any
+    /// defender's.
+    fn best_to_come_on(
+        &self,
+        side: Side,
+        player_off: &str,
+        suits: impl Fn(&engine::PlayerData) -> bool,
+    ) -> Option<String> {
+        let slot = self.slot_of(side, player_off)?;
+        let may_come_on = |player: &&engine::PlayerData| {
+            let swap = [(player_off, player.id.as_str())];
+            let arrivals = self.match_state.arrivals_in_order(side, &swap);
+            arrivals.first().is_some_and(Result::is_ok)
+        };
+        let rating = |player: &engine::PlayerData| {
+            let known = self.squad_players.get(&player.id);
+            known.map_or(0.0, |p| effective_rating_for_assignment(p, &slot))
+        };
+        self.match_state
+            .bench(side)
+            .iter()
+            .filter(|player| suits(player))
+            .filter(may_come_on)
+            .max_by(|a, b| rating(a).total_cmp(&rating(b)))
+            .map(|player| player.id.clone())
     }
 
     /// Step multiple minutes at once (for fast-forward / instant sim).
@@ -302,6 +413,19 @@ impl LiveMatchSession {
         if matches!(cmd, MatchCommand::Substitute { .. }) {
             return self.apply_substitution(cmd);
         }
+        if let MatchCommand::SwapPlaces {
+            side,
+            player_id,
+            other_player_id,
+        } = &cmd
+        {
+            let (side, both) = (*side, [player_id.clone(), other_player_id.clone()]);
+            self.match_state.apply_command(cmd)?;
+            for id in &both {
+                self.refit_to_his_slot(side, id);
+            }
+            return Ok(());
+        }
         if let MatchCommand::ChangeFormation { side, formation } = &cmd {
             let side = *side;
             // The engine reads any string leniently ("4-5-1-x" plays 4, 5 and 1) while the
@@ -397,6 +521,20 @@ impl LiveMatchSession {
         if let Some(slot) = slot {
             self.refit_swapped_in_role(side, on, slot);
         }
+    }
+
+    /// A man moved to another slot is as much at home as he is in that one, and plays the role meant
+    /// for him if it admits it.
+    fn refit_to_his_slot(&mut self, side: Side, player_id: &str) {
+        let Some(slot) = self.slot_of(side, player_id) else {
+            return;
+        };
+        if let Some(player) = self.squad_players.get(player_id) {
+            let familiarity = line_familiarity(player, Some(&slot));
+            self.match_state
+                .set_line_familiarity(side, player_id, familiarity);
+        }
+        self.refit_swapped_in_role(side, player_id, &slot);
     }
 
     /// The newcomer plays his intended role when the new slot admits it.
@@ -805,8 +943,39 @@ impl LiveMatchSession {
         Ok(())
     }
 
+    /// The engine's AI picks a substitute by his line, for it knows no slots. When it changes like
+    /// for like, the man who comes on is the one of that line who does best in the very slot.
+    fn fitted_to_the_slot(&self, cmd: MatchCommand) -> MatchCommand {
+        let MatchCommand::Substitute {
+            side,
+            player_off_id,
+            player_on_id,
+        } = &cmd
+        else {
+            return cmd;
+        };
+        let team = &self.match_state.team(*side).players;
+        let bench = self.match_state.bench(*side);
+        let line_of = |players: &[engine::PlayerData], id: &str| {
+            players.iter().find(|p| p.id == id).map(|p| p.position)
+        };
+        let line = line_of(bench, player_on_id);
+        if line.is_none() || line != line_of(team, player_off_id) {
+            return cmd;
+        }
+        match self.best_to_come_on(*side, player_off_id, |p| Some(p.position) == line) {
+            Some(player_on_id) => MatchCommand::Substitute {
+                side: *side,
+                player_off_id: player_off_id.clone(),
+                player_on_id,
+            },
+            None => cmd,
+        }
+    }
+
     fn apply_ai_command(&mut self, side: Side, cmd: MatchCommand) {
         let formation_changed = matches!(cmd, MatchCommand::ChangeFormation { .. });
+        let cmd = self.fitted_to_the_slot(cmd);
         match self.apply_substitution(cmd) {
             Ok(()) if formation_changed => {
                 self.sync_slot_roles(side);
@@ -1138,7 +1307,7 @@ fn create_live_match_with(
         .map(|(id, role)| (id.clone(), domain_to_engine_role(role)))
         .collect();
 
-    Ok(LiveMatchSession {
+    let mut session = LiveMatchSession {
         match_state,
         // The clubs tell this match from any other played today, as for a batch match.
         rng: game.rng_today(&format!("match/{home_team_id}/{away_team_id}")),
@@ -1161,7 +1330,12 @@ fn create_live_match_with(
         home_slots,
         away_slots,
         expected_points,
-    })
+        scenes: None,
+    };
+    if game.plays_as_scenes(league) && !allows_extra_time {
+        session.play_as_scenes();
+    }
+    Ok(session)
 }
 
 /// What a fixture nobody watched produced, with the two clubs it belongs to so
@@ -1207,24 +1381,54 @@ pub(crate) fn play_unwatched_fixture_with(
     fixture_index: usize,
     lookups: Option<&mut MatchdayLookups>,
 ) -> Result<UnwatchedFixture, String> {
+    let mut session = kick_off_unwatched_fixture(game, fixture_index, lookups)?;
+    session.run_to_completion();
+    Ok(UnwatchedFixture::of(session))
+}
+
+/// Kicks off a fixture nobody is watching, for a matchday that plays it out itself.
+pub(crate) fn kick_off_unwatched_fixture(
+    game: &mut Game,
+    fixture_index: usize,
+    lookups: Option<&mut MatchdayLookups>,
+) -> Result<LiveMatchSession, String> {
     let allows_extra_time = crate::matchday::fixture_allows_extra_time(game, fixture_index);
-    let mut session = kick_off_live_match_with(
+    kick_off_live_match_with(
         game,
         fixture_index,
         MatchMode::Instant,
         allows_extra_time,
         lookups,
-    )?;
-    let league_round_context = session.league_round_context.clone();
-    session.run_to_completion();
+    )
+}
 
-    Ok(UnwatchedFixture {
-        home_team_id: session.home_team_id.clone(),
-        away_team_id: session.away_team_id.clone(),
-        expected_points: session.expected_points.clone(),
-        report: session.match_state.into_report(),
-        league_round_context,
-    })
+impl UnwatchedFixture {
+    /// What a match played to its end produced.
+    pub(crate) fn of(session: LiveMatchSession) -> Self {
+        Self {
+            report: session.match_state.into_report(),
+            home_team_id: session.home_team_id,
+            away_team_id: session.away_team_id,
+            league_round_context: session.league_round_context,
+            expected_points: session.expected_points,
+        }
+    }
+}
+
+/// Plays matches already kicked off to their end, side by side: a match played as scenes takes a
+/// third of a second, and a league's round of them one after the other would be felt.
+pub(crate) fn play_out_side_by_side(sessions: &mut [LiveMatchSession]) {
+    let workers = std::thread::available_parallelism().map_or(1, usize::from);
+    let each = sessions.len().div_ceil(workers).max(1);
+    std::thread::scope(|scope| {
+        for some in sessions.chunks_mut(each) {
+            scope.spawn(|| {
+                for session in some {
+                    session.run_to_completion();
+                }
+            });
+        }
+    });
 }
 
 /// Derive an AI personality from reputation and career statistics.

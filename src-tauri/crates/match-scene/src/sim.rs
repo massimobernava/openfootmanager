@@ -179,12 +179,19 @@ pub(crate) struct Scene<'a, R: Rng> {
     pub rehearsed: bool,
     pub rng: &'a mut R,
     pub recording: Option<&'a mut Recording>,
+    /// Who did what, in order.
+    pub moments: Vec<Moment>,
     /// Seconds the recording is behind the scene, which does not wait for a shot to fly.
     pub shown_late: f64,
 }
 
 /// Plays one attack to its end.
 pub fn play(setup: &Setup, rng: &mut impl Rng) -> SceneResult {
+    play_and_tell(setup, rng).0
+}
+
+/// Plays one attack and tells who did what in it, for a match report.
+pub fn play_and_tell(setup: &Setup, rng: &mut impl Rng) -> (SceneResult, Vec<Moment>) {
     Scene::new(setup, rng, None).run(setup.opening)
 }
 
@@ -195,7 +202,8 @@ pub fn play_recorded(setup: &Setup, rng: &mut impl Rng) -> (SceneResult, Recordi
         players: recorded_players(setup),
         ..Recording::default()
     };
-    let result = Scene::new(setup, rng, Some(&mut recording)).run(setup.opening);
+    let (result, moments) = Scene::new(setup, rng, Some(&mut recording)).run(setup.opening);
+    recording.moments = moments;
     recording.outcome = Some(result.outcome);
     (result, recording)
 }
@@ -377,6 +385,7 @@ impl<'a, R: Rng> Scene<'a, R> {
             rehearsed: false,
             rng,
             recording,
+            moments: Vec::new(),
             shown_late: 0.0,
         };
         if setup.opening.is_a_set_piece() {
@@ -418,7 +427,7 @@ impl<'a, R: Rng> Scene<'a, R> {
         self.find_who_is_involved();
     }
 
-    fn run(mut self, opening: Opening) -> SceneResult {
+    fn run(mut self, opening: Opening) -> (SceneResult, Vec<Moment>) {
         let energy_at_start = self.attacking_energy();
         let longest = if self.builds_up {
             LONGEST_FROM_THE_BACK
@@ -450,13 +459,14 @@ impl<'a, R: Rng> Scene<'a, R> {
             u32::from(gave_it_away && self.ball.at.x < PITCH_LENGTH / 3.0);
         self.stats.energy_used = energy_at_start - self.attacking_energy();
         self.somebody_pulls_up();
-        SceneResult {
+        let result = SceneResult {
             outcome,
             foul: self.foul,
             hurt: self.hurt,
             ended_at: self.ball.at,
             stats: self.stats,
-        }
+        };
+        (result, self.moments)
     }
 
     fn attacking_energy(&self) -> f64 {
@@ -537,9 +547,7 @@ impl<'a, R: Rng> Scene<'a, R> {
 
     pub(crate) fn mark_moment(&mut self, kind: MomentKind, player: usize) {
         let time = self.now + self.shown_late;
-        if let Some(recording) = self.recording.as_deref_mut() {
-            recording.moments.push(Moment { time, kind, player });
-        }
+        self.moments.push(Moment { time, kind, player });
     }
 
     pub(crate) fn record_frame(&mut self) {

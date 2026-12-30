@@ -304,6 +304,35 @@ impl LiveMatchState {
             .map_or_else(|| role.suits(position), |roles| roles.contains(&role))
     }
 
+    /// Two men on the pitch take each other's slot and line. Each keeps his role where the new slot
+    /// admits it and plays without one otherwise.
+    pub(super) fn swap_places(&mut self, side: Side, one: &str, other: &str) -> Result<(), String> {
+        let players = &self.team_ref(side).players;
+        let place = |id: &str| {
+            players
+                .iter()
+                .position(|player| player.id == id && !self.sent_off.contains(id))
+                .ok_or("be.error.liveMatch.playerNotOnPitch")
+        };
+        let (a, b) = (place(one)?, place(other)?);
+        if a == b {
+            return Ok(());
+        }
+        let players = &mut self.team_mut(side).players;
+        players.swap(a, b);
+        let line = players[a].position;
+        players[a].position = players[b].position;
+        players[b].position = line;
+        for index in [a, b] {
+            let player = &self.team_ref(side).players[index];
+            if !self.slot_admits_role(side, index, player.position, player.role) {
+                self.team_mut(side).players[index].role = PlayerRole::Standard;
+            }
+        }
+        self.clear_formation_slots(side);
+        Ok(())
+    }
+
     /// Set the admitted roles for each formation slot, supplied by the host's formation rules.
     /// The host must replace these after changing the formation.
     pub fn set_slot_roles(&mut self, side: Side, roles: Vec<Vec<PlayerRole>>) {

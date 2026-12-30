@@ -104,6 +104,10 @@ pub fn run() {
             std::fs::create_dir_all(&app_data_dir)
                 .map_err(|_| std::io::Error::other(SAVE_MANAGER_UNAVAILABLE_ERROR))?;
 
+            state_manager.set_scene_matches(commands::settings::experimental_match_engine_enabled(
+                app.handle(),
+            ));
+
             // Give the panic hook somewhere to write, then report and clear whatever the previous
             // launch left. Done here rather than later in `setup` so that a panic in any of the
             // startup work below — save manager init, the legacy migration — is itself recorded.

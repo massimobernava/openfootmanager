@@ -71,14 +71,14 @@ below is a `path` dependency in that crate's own `Cargo.toml`, and
                           → domain, ofm_core
 
   ofm_core                game logic, state, turn processing
-                          → domain, engine
+                          → domain, engine, match-scene
 
   engine                  match simulation          → nothing in this workspace
   domain                  pure data types           → nothing in this workspace
 
   ofm-cli                 standalone CLI binary     → ofm_core
   sim-bench               balance benchmark harness → db, domain, engine, match-scene, ofm_core
-  match-scene             attack-scene prototype, not used by the game → no workspace dependency
+  match-scene             experimental match engine, off by default → no workspace dependency
   season-harness          multi-season invariant gate → domain, ofm_core
 ```
 

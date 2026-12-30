@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Lineups } from "./MatchPanels";
@@ -84,5 +84,22 @@ describe("Lineups", () => {
     expect(names).toEqual(["Keeper Starter", "Fwd Starter"]);
     expect(screen.getByText("common.positionGroups.Goalkeeper")).toBeInTheDocument();
     expect(screen.queryByText("Goalkeepers")).toBeNull();
+  });
+
+  /**
+   * Given the user manages the home side, and a rival with a man of his own on the pitch
+   * When the user presses a name of his own side
+   * Then that player is opened, and the rival's name is not a control.
+   */
+  it("opens the user's own men by their names, and nobody else's", () => {
+    const onOwnPlayer = vi.fn();
+    const rivals = { ...snapshot.away_team, players: [player("r", "Rival", "Forward")] };
+    const both = { ...snapshot, away_team: rivals } as unknown as MatchSnapshot;
+    render(<Lineups snapshot={both} ownSide="Home" onOwnPlayer={onOwnPlayer} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Fwd Starter" }));
+
+    expect(onOwnPlayer).toHaveBeenCalledWith("f");
+    expect(screen.queryByRole("button", { name: "Rival" })).toBeNull();
   });
 });

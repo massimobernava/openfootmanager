@@ -144,6 +144,11 @@ opt-level = 1
 [profile.dev.package."*"]
 opt-level = 3
 
+# A match as scenes is tens of thousands of steps for twenty-two men, and `"*"` leaves workspace
+# members out: at opt-level 1 a matchday would keep a developer waiting.
+[profile.dev.package.match-scene]
+opt-level = 3
+
 # Release builds had no profile at all, so they shipped Cargo's defaults: 16 codegen units, no
 # LTO, and full symbols. The simulation is the hot path in a game that runs thousands of matches
 # per season, and it is exactly the kind of cross-crate call graph that thin LTO helps. `strip`

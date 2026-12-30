@@ -1,7 +1,7 @@
 // The chosen starter, and the bench player under the pointer: what a swap would trade, in facts
 // (condition, overall, morale, a card, a knock), the role the engine says the substitute would have,
 // and the starter's own role. Nothing here decides; the screen hands it the backend's figures.
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ConditionStatus, PlayerRole } from "../../../store/types";
@@ -64,6 +64,8 @@ export interface SwapPreviewProps {
   /** A confirmation is in flight: the plan cannot change until the engine has answered. */
   locked: boolean;
   onRole: (role: PlayerRole) => void;
+  /** The control that has the starter trade places with another man on the pitch. */
+  places: ReactNode;
 }
 
 export function SwapPreview({
@@ -77,6 +79,7 @@ export function SwapPreview({
   comingOff,
   locked,
   onRole,
+  places,
 }: SwapPreviewProps) {
   const { t } = useTranslation();
   const roleId = useId();
@@ -105,7 +108,8 @@ export function SwapPreview({
           ) : null}
         </>
       ) : null}
-      <label htmlFor={roleId} className="ml-auto flex items-center gap-2">
+      <div className="ml-auto">{places}</div>
+      <label htmlFor={roleId} className="flex items-center gap-2">
         <span className="text-caption text-fg-muted">
           {t("match.roleFor", { player: selected.name })}
         </span>

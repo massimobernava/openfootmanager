@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS = {
   sidebar_behaviour: "normal",
   sidebar_collapsed: false,
   skip_shootout_picker: false,
+  experimental_match_engine: false,
   list_view: "table",
   online_features: false,
   auto_update_check: false,

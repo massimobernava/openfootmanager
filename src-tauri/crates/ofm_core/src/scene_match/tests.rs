@@ -1,0 +1,412 @@
+use super::*;
+use crate::live_match_manager::{LiveMatchSession, MatchMode, create_live_match};
+use crate::scene_match::report::events;
+use domain::player::PlayerAttributes;
+use engine::MatchCommand;
+use match_scene::record::{Moment, MomentKind};
+use match_scene::{Foul, SceneStats};
+
+const FOUR_FOUR_TWO: [Slot; 11] = [
+    Slot::Goalkeeper,
+    Slot::LeftBack,
+    Slot::CenterBack,
+    Slot::CenterBack,
+    Slot::RightBack,
+    Slot::LeftMidfielder,
+    Slot::CentralMidfielder,
+    Slot::CentralMidfielder,
+    Slot::RightMidfielder,
+    Slot::Striker,
+    Slot::Striker,
+];
+
+fn squad_player(id: String, club: &str, position: Slot, defending: u8) -> SquadPlayer {
+    let attributes: PlayerAttributes = serde_json::from_value(serde_json::json!({
+        "pace": 65, "stamina": 65, "strength": 65, "agility": 65, "passing": 65,
+        "shooting": 65, "tackling": defending, "dribbling": 65, "defending": defending,
+        "positioning": 65, "vision": 65, "decisions": 65, "composure": 65,
+        "aggression": 65, "teamwork": 65, "leadership": 65, "handling": 65,
+        "reflexes": 65, "aerial": 65
+    }))
+    .unwrap();
+    let born = "1995-01-01".to_string();
+    let mut player = SquadPlayer::new(
+        id.clone(),
+        id.clone(),
+        id,
+        born,
+        "GB".into(),
+        position.clone(),
+        attributes,
+    );
+    player.natural_position = position;
+    player.team_id = Some(club.to_string());
+    player
+}
+
+/// A game with one match to play, "home" against "away", each a 4-4-2 with `bench` to come on:
+/// (position, how good he is at defending), named "home-b0", "home-b1"...
+fn game(bench: &[(Slot, u8)]) -> crate::game::Game {
+    use chrono::{TimeZone, Utc};
+    use domain::league::{Fixture, FixtureStatus, League};
+    let (mut teams, mut players) = (Vec::new(), Vec::new());
+    for club in ["home", "away"] {
+        let name = || club.to_string();
+        let mut team = domain::team::Team::new(
+            name(),
+            name(),
+            name(),
+            "GB".into(),
+            "City".into(),
+            "Ground".into(),
+            10_000,
+        );
+        for (index, slot) in FOUR_FOUR_TWO.iter().enumerate() {
+            let id = format!("{club}-{index}");
+            team.starting_xi_ids.push(id.clone());
+            players.push(squad_player(id, club, slot.clone(), 65));
+        }
+        for (index, (slot, defending)) in bench.iter().enumerate() {
+            let id = format!("{club}-b{index}");
+            players.push(squad_player(id, club, slot.clone(), *defending));
+        }
+        teams.push(team);
+    }
+    let day = Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap();
+    let mut manager = domain::manager::Manager::new(
+        "mgr".into(),
+        "Test".into(),
+        "Manager".into(),
+        "1980-01-01".into(),
+        "GB".into(),
+    );
+    manager.hire("home".into());
+    let clock = crate::clock::GameClock::new(day);
+    let mut game = crate::game::Game::new(clock, manager, teams, players, vec![], vec![]);
+    game.league = Some(League {
+        id: "league".into(),
+        participant_ids: vec!["home".into(), "away".into()],
+        fixtures: vec![Fixture {
+            id: "fixture".into(),
+            home_team_id: "home".into(),
+            away_team_id: "away".into(),
+            status: FixtureStatus::Scheduled,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    game
+}
+
+/// The match kicked off and played as scenes, with the user on the home bench in a `Live` one.
+fn session(bench: &[(Slot, u8)], mode: MatchMode) -> LiveMatchSession {
+    let mut session = create_live_match(&game(bench), 0, mode, false).unwrap();
+    session.play_as_scenes();
+    session.step();
+    session
+}
+
+/// What the scenes are asked with, for a session nobody has changed the shape of.
+fn with_match<T>(session: &LiveMatchSession, ask: impl FnOnce(&Match<'_>) -> T) -> T {
+    ask(&Match {
+        state: &session.match_state,
+        slots: [&FOUR_FOUR_TWO, &FOUR_FOUR_TWO],
+        squads: &session.squad_players,
+    })
+}
+
+/// A scene of the home side's, ended with this foul or this injury.
+fn ending(session: &LiveMatchSession, foul: Option<Foul>, hurt: Option<usize>) -> Played {
+    let mut scenes = SceneMatch::new(1);
+    Played {
+        side: Side::Home,
+        minute: 10,
+        start: Start::KickOff,
+        next: Start::FreeKick {
+            at: Vec2::new(60.0, 30.0),
+        },
+        scene: with_match(session, |match_now| scenes.scene(match_now, 10)),
+        result: SceneResult {
+            outcome: Outcome::Foul,
+            foul,
+            hurt,
+            ended_at: Vec2::new(60.0, 30.0),
+            stats: SceneStats::default(),
+        },
+        seed: 1,
+        settling: 0.0,
+    }
+}
+
+/// The place among everybody of the first of the defending side's outfield players.
+const A_DEFENDER: usize = 11;
+
+fn a_foul(card: Card) -> Option<Foul> {
+    Some(Foul {
+        by: A_DEFENDER,
+        on: 2,
+        card: Some(card),
+    })
+}
+
+fn moment(kind: MomentKind, player: usize) -> Moment {
+    Moment {
+        time: 1.0,
+        kind,
+        player,
+    }
+}
+
+fn kinds(told: &[MatchEvent]) -> Vec<EventType> {
+    told.iter().map(|event| event.event_type.clone()).collect()
+}
+
+/// Given an away defender shown a yellow card and then a second,
+/// When the scenes go on within the minute,
+/// Then he is booked in the first and gone after the second, and his side plays with ten.
+#[test]
+fn a_man_sent_off_is_gone_from_the_next_scene() {
+    let session = session(&[], MatchMode::Instant);
+    let mut scenes = SceneMatch::new(1);
+    let booked = ending(&session, a_foul(Card::Yellow), None);
+    let id = booked.who_is_booked().unwrap().1.id.clone();
+    scenes.note_who_leaves(&booked);
+    let after = with_match(&session, |m| scenes.scene(m, 11));
+    assert!(after.defenders.iter().any(|p| p.id == id && p.booked));
+
+    scenes.note_who_leaves(&ending(&session, a_foul(Card::SecondYellow), None));
+    let after = with_match(&session, |m| scenes.scene(m, 12));
+
+    assert_eq!((after.attackers.len(), after.defenders.len()), (10, 9));
+    assert!(after.everybody().all(|p| p.id != id));
+}
+
+/// Given a side whose goalkeeper is sent off,
+/// When the next scene is set up,
+/// Then one of the others is in goal and no longer in the outfield.
+#[test]
+fn somebody_goes_in_goal_when_the_goalkeeper_is_sent_off() {
+    let session = session(&[], MatchMode::Instant);
+    let mut scenes = SceneMatch::new(1);
+    scenes.goes_on_without("away-0");
+    let after = with_match(&session, |m| scenes.scene(m, 30));
+    assert_eq!(after.goalkeeper.line, Line::Goalkeeper);
+    assert_eq!(after.defenders.len(), 9);
+    assert!(after.defenders.iter().all(|p| p.id != after.goalkeeper.id));
+}
+
+/// Given a side with a man named for its corners,
+/// When it has one, and when that man is no longer there,
+/// Then he takes it, and after that somebody else does.
+#[test]
+fn the_man_named_for_it_takes_the_corner() {
+    let mut session = session(&[], MatchMode::Instant);
+    let order = MatchCommand::SetCornerTaker {
+        side: Side::Home,
+        player_id: "home-2".into(),
+    };
+    session.match_state.apply_command(order).unwrap();
+    let mut scenes = SceneMatch::new(1);
+    scenes.turn.start = Start::Corner {
+        from_the_left: true,
+    };
+    let scene = with_match(&session, |m| scenes.scene(m, 40));
+    assert_eq!(scene.attackers[scene.carrier].id, "home-2");
+    scenes.goes_on_without("home-2");
+    let scene = with_match(&session, |m| scenes.scene(m, 41));
+    assert_ne!(scene.attackers[scene.carrier].id, "home-2");
+}
+
+/// Given a full-back and a winger who trade places,
+/// When the next scene is set up,
+/// Then each stands where the other stood.
+#[test]
+fn two_men_who_trade_places_trade_them_in_the_scenes_too() {
+    let mut session = session(&[], MatchMode::Live);
+    let where_is = |session: &LiveMatchSession, id: &str| {
+        let [home, _] = session.elevens();
+        let him = home.iter().find(|p| p.id == id).unwrap().clone();
+        (him.line, him.label)
+    };
+    let (back, winger) = (where_is(&session, "home-4"), where_is(&session, "home-5"));
+    assert_ne!(back, winger);
+
+    session
+        .apply_command(MatchCommand::SwapPlaces {
+            side: Side::Home,
+            player_id: "home-4".into(),
+            other_player_id: "home-5".into(),
+        })
+        .unwrap();
+
+    assert_eq!(where_is(&session, "home-4"), winger);
+    assert_eq!(where_is(&session, "home-5"), back);
+}
+
+/// Given a pass that arrives, a shot and a goal,
+/// When the report is told,
+/// Then the pass counts, the goal is the shooter's and the passer has the assist.
+#[test]
+fn the_man_who_played_the_last_ball_has_the_assist() {
+    let mut played = ending(&session(&[], MatchMode::Instant), None, None);
+    played.result.outcome = Outcome::Goal;
+    let told = events(
+        &played,
+        &[
+            moment(MomentKind::Pass, 5),
+            moment(MomentKind::Received, 9),
+            moment(MomentKind::Shot, 9),
+            moment(MomentKind::Goal, 9),
+        ],
+    );
+    assert_eq!(kinds(&told), [EventType::PassCompleted, EventType::Goal]);
+    assert_eq!(told[1].player_id, played.id_of(9));
+    assert_eq!(told[1].secondary_player_id, played.id_of(5));
+}
+
+/// Given a pass, a rival who wins the ball, and a goal by a man who takes it back,
+/// When the report is told,
+/// Then nobody has the assist.
+#[test]
+fn a_ball_the_rivals_touched_is_nobodys_assist() {
+    let mut played = ending(&session(&[], MatchMode::Instant), None, None);
+    played.result.outcome = Outcome::Goal;
+    let told = events(
+        &played,
+        &[
+            moment(MomentKind::Pass, 5),
+            moment(MomentKind::Intercepted, A_DEFENDER),
+            moment(MomentKind::Shot, 9),
+            moment(MomentKind::Goal, 9),
+        ],
+    );
+    let goal = told.last().unwrap();
+    assert_eq!(goal.event_type, EventType::Goal);
+    assert_eq!(goal.secondary_player_id, None);
+    assert_eq!(told[1].side, Side::Away);
+}
+
+/// Given a penalty saved and the rebound put in,
+/// When the report is told,
+/// Then it is a penalty missed and a goal like any other.
+#[test]
+fn the_rebound_of_a_penalty_is_not_a_goal_from_the_spot() {
+    let mut played = ending(&session(&[], MatchMode::Instant), None, None);
+    played.scene.opening = Opening::Penalty;
+    played.result.outcome = Outcome::Goal;
+    let scored = [moment(MomentKind::Shot, 9), moment(MomentKind::Goal, 9)];
+    assert_eq!(kinds(&events(&played, &scored)), [EventType::PenaltyGoal]);
+
+    let saved = [
+        moment(MomentKind::Shot, 9),
+        moment(MomentKind::Saved, 21),
+        moment(MomentKind::Shot, 8),
+        moment(MomentKind::Goal, 8),
+    ];
+    let told = events(&played, &saved);
+    assert_eq!(kinds(&told), [EventType::PenaltyMiss, EventType::Goal]);
+}
+
+/// Given matches between two clubs,
+/// When they are played as scenes to the end,
+/// Then the score, the shots and the cards of the report are those of the scenes.
+#[test]
+fn the_report_says_what_the_scenes_played() {
+    let bench = [(Slot::CenterBack, 60), (Slot::Striker, 60)];
+    let mut session = create_live_match(&game(&bench), 0, MatchMode::Instant, false).unwrap();
+    session.play_as_scenes();
+    let (mut goals, mut shots, mut cards) = ([0_u32; 2], [0_u32; 2], 0);
+    loop {
+        let in_play = session.match_state.next_minute().is_some();
+        let finished = session.step().is_finished;
+        if in_play {
+            for one in session.scenes().unwrap().last_minute() {
+                goals[one.side as usize] += u32::from(one.is_a_goal());
+                shots[one.side as usize] += one.result.stats.shots;
+                cards += u32::from(one.who_is_booked().is_some());
+            }
+        }
+        if finished {
+            break;
+        }
+    }
+    let report = session.match_state.into_report();
+
+    let shown = |event: &&MatchEvent| {
+        matches!(
+            event.event_type,
+            EventType::YellowCard | EventType::SecondYellow | EventType::RedCard
+        )
+    };
+    let reported = [report.home_goals, report.away_goals].map(u32::from);
+    assert_eq!(reported, goals);
+    let reported = [&report.home_stats, &report.away_stats].map(|side| u32::from(side.shots));
+    assert_eq!(reported, shots);
+    assert_eq!(report.events.iter().filter(shown).count(), cards as usize);
+    assert!(shots.iter().sum::<u32>() > 5, "a match has shots in it");
+}
+
+/// Given an AI side with a better centre-back and a right-back on the bench,
+/// When its right-back is hurt,
+/// Then the right-back comes on; with nobody left to come on it plays with ten.
+#[test]
+fn an_ai_replaces_a_hurt_man_with_one_of_his_own_place() {
+    let bench = [(Slot::CenterBack, 80), (Slot::RightBack, 66)];
+    let mut session = session(&bench, MatchMode::Live);
+    let mut scenes = SceneMatch::new(1);
+    session.see_to_the_hurt(&mut scenes, Side::Away, "away-4");
+    assert_eq!(
+        session.match_state.team(Side::Away).players[4].id,
+        "away-b1"
+    );
+
+    session.see_to_the_hurt(&mut scenes, Side::Away, "away-9");
+    session.see_to_the_hurt(&mut scenes, Side::Away, "away-10");
+    let scene = with_match(&session, |m| scenes.scene(m, 50));
+    assert_eq!(scene.defenders.len(), 9);
+}
+
+/// Given the user's own man hurt and men on the bench,
+/// When the minute ends,
+/// Then nobody is sent on for him: that is the user's to do.
+#[test]
+fn the_users_hurt_man_waits_for_the_user() {
+    let mut session = session(&[(Slot::RightBack, 66)], MatchMode::Live);
+    let mut scenes = SceneMatch::new(1);
+    session.see_to_the_hurt(&mut scenes, Side::Home, "home-4");
+    assert_eq!(session.match_state.team(Side::Home).players[4].id, "home-4");
+    let scene = with_match(&session, |m| scenes.scene(m, 50));
+    assert!(scene.everybody().any(|p| p.id == "home-4"));
+}
+
+/// Given the user's league taken out of the competitions, as it is while its day is played,
+/// When its match kicks off with the experimental engine off, and on,
+/// Then it is played as scenes only with it on.
+#[test]
+fn the_users_league_is_played_as_scenes_only_when_asked() {
+    let mut game = game(&[]);
+    game.competitions = vec![domain::league::League::default()];
+    assert!(!is_played_as_scenes(&game));
+    game.scene_matches = true;
+    assert!(is_played_as_scenes(&game));
+}
+
+/// Given the experimental engine on,
+/// When the user's club plays a cup, and when two other clubs play a league,
+/// Then neither match is played as scenes.
+#[test]
+fn cups_and_other_leagues_keep_the_zone_engine() {
+    let mut game = game(&[]);
+    game.scene_matches = true;
+    game.league.as_mut().unwrap().kind = domain::league::CompetitionType::Cup;
+    assert!(!is_played_as_scenes(&game));
+
+    game.league.as_mut().unwrap().kind = domain::league::CompetitionType::League;
+    game.manager.team_id = Some("elsewhere".into());
+    assert!(!is_played_as_scenes(&game));
+}
+
+fn is_played_as_scenes(game: &crate::game::Game) -> bool {
+    let session = create_live_match(game, 0, MatchMode::Instant, false).unwrap();
+    session.scenes().is_some()
+}

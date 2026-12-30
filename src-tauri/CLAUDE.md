@@ -13,13 +13,13 @@ Read [`../CLAUDE.md`](../CLAUDE.md) first for the project-wide rules, and
                    → domain, engine, ofm_core, db, mcp-results
 
   db               SQLite persistence        → domain, ofm_core
-  ofm_core         game logic, state, turn   → domain, engine
+  ofm_core         game logic, state, turn   → domain, engine, match-scene
   engine           match simulation          → nothing in this workspace
   domain           pure data types           → nothing in this workspace
 
   ofm-cli          standalone CLI binary     → ofm_core
   sim-bench        balance benchmark harness → db, domain, engine, match-scene, ofm_core
-  match-scene      attack-scene prototype    → nothing in this workspace (the game does not use it)
+  match-scene      experimental match engine → nothing in this workspace (played by ofm_core::scene_match)
   mcp-results      MCP tool result structs   → nothing in this workspace (serde only)
   mcp-e2e          MCP end-to-end suite      → mcp-results, db, ofm_core (dev)
   season-harness   multi-season invariants   → domain, ofm_core
@@ -31,7 +31,8 @@ Read [`../CLAUDE.md`](../CLAUDE.md) first for the project-wide rules, and
   mirror types (`PlayerData`, `TeamData`, `Position`, `PlayStyle`) so it can be tested with
   synthetic data and evolved independently. `ofm_core/turn/` performs the conversion, and it is
   the *only* place that conversion is allowed to live.
-- **`ofm_core`** — game logic and the `StateManager`. Depends on `domain` and `engine`.
+- **`ofm_core`** — game logic and the `StateManager`. Depends on `domain`, `engine` and
+  `match-scene`, whose scenes it chains into a match in `scene_match/`.
 - **`db`** — SQLite persistence. Depends on `domain` **and `ofm_core`** — this is the approved
   dependency direction to protect, not an edge to remove in a cleanup.
 

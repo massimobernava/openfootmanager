@@ -160,7 +160,38 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
   );
 }
 
-export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
+/** A name in the line-ups: a button that opens the player's sheet for the user's own men. */
+function LineupName({
+  name,
+  className,
+  onOpen,
+}: {
+  name: string;
+  className: string;
+  onOpen: (() => void) | undefined;
+}) {
+  if (!onOpen) return <span className={className}>{name}</span>;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`${className} rounded-xs text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus`}
+    >
+      {name}
+    </button>
+  );
+}
+
+export function Lineups({
+  snapshot,
+  ownSide = null,
+  onOwnPlayer,
+}: {
+  snapshot: MatchSnapshot;
+  /** The side whose names can be pressed, if the user has one to manage. */
+  ownSide?: "Home" | "Away" | null;
+  onOwnPlayer?: (playerId: string) => void;
+}) {
   const { t } = useTranslation();
   const positionTable = usePositionTable();
   const renderTeam = (
@@ -185,6 +216,8 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
     const subbedOffIds = new Set(
       snapshot.substitutions.filter((s) => s.side === side).map((s) => s.player_off_id),
     );
+    const opening = (playerId: string) =>
+      side === ownSide && onOwnPlayer ? () => onOwnPlayer(playerId) : undefined;
     return (
       <div className="flex-1">
         <h4
@@ -220,11 +253,11 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                     className={`flex items-center gap-2 py-1 px-2 rounded text-xs ${isOff ? "opacity-40" : ""}`}
                   >
                     {isSubOn && <span className="text-green-400 text-[10px]">▲</span>}
-                    <span
+                    <LineupName
+                      name={p.name}
+                      onOpen={isOff ? undefined : opening(p.id)}
                       className={`font-medium flex-1 truncate ${isOff ? "line-through text-gray-600 dark:text-gray-500" : "text-gray-700 dark:text-gray-300"}`}
-                    >
-                      {p.name}
-                    </span>
+                    />
                     {yc > 0 && (
                       <span className="w-3 h-4 rounded-sm bg-yellow-400 text-navy-900 text-[8px] flex items-center justify-center font-bold">
                         {yc > 1 ? yc : ""}
@@ -263,9 +296,11 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                   className={`flex items-center gap-2 py-1 px-2 rounded text-xs ${wasSubbedOff ? "opacity-50" : ""}`}
                 >
                   {wasSubbedOff && <span className="text-red-400 text-[10px]">▼</span>}
-                  <span className="text-gray-600 dark:text-gray-400 font-medium flex-1 truncate">
-                    {p.name}
-                  </span>
+                  <LineupName
+                    name={p.name}
+                    onOpen={opening(p.id)}
+                    className="text-gray-600 dark:text-gray-400 font-medium flex-1 truncate"
+                  />
                   <Badge variant="neutral" size="sm">
                     {translatePositionAbbreviation(t, p.position)}
                   </Badge>

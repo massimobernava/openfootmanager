@@ -4,6 +4,7 @@ mod penalty;
 mod simulation;
 mod snapshot;
 mod substitution;
+mod told;
 mod zone_resolution;
 
 use rand::Rng;
@@ -12,6 +13,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 pub(crate) use observation::AiObservation;
 pub use substitution::SubstituteArrival;
+pub use told::ToldMinute;
 
 use crate::event::MatchEvent;
 use crate::report::{MatchReport, TeamStats};
@@ -83,6 +85,12 @@ pub enum MatchCommand {
         player_id: String,
         role: PlayerRole,
     },
+    /// Two men on the pitch change places. Not a substitution: nobody leaves.
+    SwapPlaces {
+        side: Side,
+        player_id: String,
+        other_player_id: String,
+    },
     /// Turn one of the nine tactical dials, leaving the other eight alone.
     ChangeTacticalDial {
         side: Side,
@@ -109,6 +117,7 @@ impl MatchCommand {
             | Self::SetCaptain { side, .. }
             | Self::PreMatchSwap { side, .. }
             | Self::ChangePlayerRole { side, .. }
+            | Self::SwapPlaces { side, .. }
             | Self::ChangeTacticalDial { side, .. }
             | Self::SetShootoutOrder { side, .. } => *side,
         }
@@ -462,6 +471,11 @@ impl LiveMatchState {
                 }
                 self.do_pre_match_swap(side, &player_off_id, &player_on_id)
             }
+            MatchCommand::SwapPlaces {
+                side,
+                player_id,
+                other_player_id,
+            } => self.swap_places(side, &player_id, &other_player_id),
             MatchCommand::ChangeTacticalDial { side, dial } => {
                 dial.set_on(&mut self.team_mut(side).tactics);
                 Ok(())

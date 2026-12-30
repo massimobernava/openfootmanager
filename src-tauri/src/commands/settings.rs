@@ -64,6 +64,10 @@ pub struct AppSettings {
     /// setting existed keeps today's look.
     #[serde(default = "default_generate_player_portraits")]
     pub generate_player_portraits: bool,
+    /// Whether the matches of the player's own league are played by the experimental match engine
+    /// (`Game::scene_matches`). Off by default and for every settings file written before it.
+    #[serde(default)]
+    pub experimental_match_engine: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -142,6 +146,7 @@ impl Default for AppSettings {
             auto_update_install: false,
             list_view: default_list_view(),
             generate_player_portraits: default_generate_player_portraits(),
+            experimental_match_engine: false,
         }
     }
 }
@@ -223,6 +228,21 @@ pub(crate) fn update_preferences<R: tauri::Runtime>(
     update_preferences_from(stored_settings_text(app_handle).as_deref())
 }
 
+/// Whether the player turned the experimental match engine on: the saved setting, or off when there
+/// is no settings file yet or it cannot be read. Read when the game starts; from then on saving the
+/// settings tells the game state.
+pub(crate) fn experimental_match_engine_enabled<R: tauri::Runtime>(
+    app_handle: &tauri::AppHandle<R>,
+) -> bool {
+    experimental_match_engine_from(stored_settings_text(app_handle).as_deref())
+}
+
+fn experimental_match_engine_from(stored: Option<&str>) -> bool {
+    stored
+        .and_then(|json| serde_json::from_str::<AppSettings>(json).ok())
+        .is_some_and(|settings| settings.experimental_match_engine)
+}
+
 fn update_preferences_from(stored: Option<&str>) -> UpdatePreferences {
     stored
         .and_then(|json| serde_json::from_str::<AppSettings>(json).ok())
@@ -262,7 +282,11 @@ pub fn get_settings(app_handle: tauri::AppHandle) -> Result<AppSettingsResponse,
 }
 
 #[tauri::command]
-pub fn save_settings(app_handle: tauri::AppHandle, settings: AppSettings) -> Result<(), String> {
+pub fn save_settings(
+    app_handle: tauri::AppHandle,
+    state: tauri::State<'_, Arc<ofm_core::state::StateManager>>,
+    settings: AppSettings,
+) -> Result<(), String> {
     let settings = validate_settings(settings)?;
     info!(
         "[cmd] save_settings: theme={}, lang={}",
@@ -271,7 +295,9 @@ pub fn save_settings(app_handle: tauri::AppHandle, settings: AppSettings) -> Res
     let path = settings_path(&app_handle, SETTINGS_SAVE_FAILED_ERROR)?;
     let json = serde_json::to_string_pretty(&settings)
         .map_err(|_| SETTINGS_SAVE_FAILED_ERROR.to_string())?;
-    std::fs::write(&path, json).map_err(|_| SETTINGS_SAVE_FAILED_ERROR.to_string())
+    std::fs::write(&path, json).map_err(|_| SETTINGS_SAVE_FAILED_ERROR.to_string())?;
+    state.set_scene_matches(settings.experimental_match_engine);
+    Ok(())
 }
 
 #[tauri::command]
@@ -306,6 +332,29 @@ mod tests {
         assert!(auto_save_from(None));
         assert!(!auto_save_from(Some(&off)));
         assert!(auto_save_from(Some("not json")));
+    }
+
+    /// Given no settings file, one written before the setting existed, and one with it on
+    /// When the game starts
+    /// Then the experimental match engine is on only for the last.
+    #[test]
+    fn the_experimental_match_engine_starts_off() {
+        let mut before_it = serde_json::to_value(AppSettings::default()).unwrap();
+        before_it
+            .as_object_mut()
+            .unwrap()
+            .remove("experimental_match_engine");
+        let on = serde_json::to_string(&AppSettings {
+            experimental_match_engine: true,
+            ..AppSettings::default()
+        })
+        .unwrap();
+
+        assert!(!experimental_match_engine_from(None));
+        assert!(!experimental_match_engine_from(Some(
+            &before_it.to_string()
+        )));
+        assert!(experimental_match_engine_from(Some(&on)));
     }
 
     /// Given a settings file written before the update settings existed, and one in which the
@@ -371,8 +420,9 @@ mod tests {
     }
 
     use super::{
-        auto_save_from, normalize_loaded_settings, online_features_from, response_for_settings,
-        update_preferences_from, validate_settings, AppSettings, UpdatePreferences,
+        auto_save_from, experimental_match_engine_from, normalize_loaded_settings,
+        online_features_from, response_for_settings, update_preferences_from, validate_settings,
+        AppSettings, UpdatePreferences,
     };
 
     /// Given a fresh install (no settings file), a settings file written before online features

@@ -1,7 +1,12 @@
 // The Players tab: the two tables side by side, and the pitch beside them where there is room (the
 // container is the dialog's content, so the choice follows the dialog's width, not the window's).
+import { useState } from "react";
+
 import type { ConditionStatus, PlayerRole } from "../../../store/types";
+import { ShapeFailure } from "../ShapeFailure";
 import type { EnginePlayerData } from "../types";
+import { PlaceSelect } from "./PlaceSelect";
+import { PlayerSheet } from "./PlayerSheet";
 import { BenchTable, XiTable } from "./PlayerTables";
 import type { SideView } from "./sideView";
 import { SubsPitch } from "./SubsPitch";
@@ -32,17 +37,35 @@ export interface PlayersTabProps {
   selectedComingOff: boolean;
   /** A confirmation is in flight: nothing can be staged until the engine has answered. */
   locked: boolean;
+  /** A change that moves starters is not answered yet: nobody else can trade places until it is. */
+  moving: boolean;
+  /** The engine's refusal of the last change that takes effect at once, if it refused. */
+  shapeFailure: string | null;
+  revision: string;
   onRole: (role: PlayerRole) => void;
+  onSwapPlaces: (playerId: string, otherPlayerId: string) => void;
 }
 
 export function PlayersTab(props: PlayersTabProps) {
   const { view, sentOff, conditionOf, moraleOf, numberOf, comingOn, selectedId } = props;
+  const { selected, incoming } = props;
+  // A refused formation is told on the Shape tab, where it was asked for; a refused trade here.
+  const [hasTraded, setHasTraded] = useState(false);
+  // The keeper stays in goal: his gloves are not a place an outfielder trades for.
+  const othersToTrade = view.team.players.filter(
+    (player) =>
+      player.id !== selected?.id &&
+      player.position !== "Goalkeeper" &&
+      selected?.position !== "Goalkeeper" &&
+      !sentOff.includes(player.id),
+  );
+  const sheetOf = [selected, incoming].filter((player) => player !== undefined);
   // Two columns (the eleven; the bench) and, where the container is 64rem wide or
   // more, the pitch as a third beside them. Below that the pitch is left out: it only repeats the
-  // eleven, and its tokens cannot be told apart in less than 14rem. The preview is a strip under all
-  // of them; the tables take the rest of the height (`minmax(0, 1fr)`) and each scrolls inside itself.
+  // eleven, and its tokens cannot be told apart in less than 14rem. The sheet of the chosen
+  // man and the preview are strips under all of them; the tables take the rest of the height (`minmax(0, 1fr)`) and each scrolls inside itself.
   return (
-    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-3 @5xl:grid-cols-[16rem_minmax(0,1fr)_minmax(0,1fr)]">
+    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] auto-rows-auto grid-rows-[minmax(0,1fr)] gap-3 @5xl:grid-cols-[16rem_minmax(0,1fr)_minmax(0,1fr)]">
       <div className="hidden min-h-0 @5xl:block">
         <SubsPitch
           formation={view.team.formation}
@@ -82,11 +105,12 @@ export function PlayersTab(props: PlayersTabProps) {
         onChoose={props.onChoose}
         onPreview={props.onPreview}
       />
-      {props.selected ? (
+      {sheetOf.length > 0 ? <PlayerSheet players={sheetOf} revision={props.revision} /> : null}
+      {selected ? (
         <SwapPreview
-          selected={props.selected}
-          admittedRoles={view.admittedRoles[props.selected.id] ?? []}
-          incoming={props.incoming}
+          selected={selected}
+          admittedRoles={view.admittedRoles[selected.id] ?? []}
+          incoming={incoming}
           sources={{ view, conditionOf, moraleOf, numberOf }}
           roleAfter={props.roleAfter}
           otherLine={props.otherLine}
@@ -94,7 +118,23 @@ export function PlayersTab(props: PlayersTabProps) {
           comingOff={props.selectedComingOff}
           locked={props.locked}
           onRole={props.onRole}
+          places={
+            <PlaceSelect
+              player={selected}
+              others={othersToTrade}
+              disabled={props.locked || props.moving}
+              onSwap={(otherId) => {
+                setHasTraded(true);
+                props.onSwapPlaces(selected.id, otherId);
+              }}
+            />
+          }
         />
+      ) : null}
+      {hasTraded && props.shapeFailure ? (
+        <div className="col-span-full">
+          <ShapeFailure failure={props.shapeFailure} />
+        </div>
       ) : null}
     </div>
   );

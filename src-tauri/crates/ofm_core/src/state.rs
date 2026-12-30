@@ -3,7 +3,7 @@ use crate::live_match_manager::LiveMatchSession;
 use domain::stats::StatsState;
 use std::collections::HashSet;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 fn set_option<T>(mutex: &Mutex<Option<T>>, value: T) {
     let mut lock = mutex.lock().unwrap();
@@ -98,6 +98,8 @@ pub struct StateManager {
     /// The team-talk moments already used in this session (`crate::team_talk_moment`), so each is
     /// offered once however the talk arrives. Not saved: a loaded game starts with none used.
     team_talks_given: Mutex<HashSet<String>>,
+    /// The player's setting for the experimental match engine (`Game::scene_matches`).
+    scene_matches: AtomicBool,
 }
 
 impl Default for StateManager {
@@ -115,7 +117,13 @@ impl StateManager {
             active_save_id: Mutex::new(None),
             last_career_token: AtomicU64::new(0),
             team_talks_given: Mutex::new(HashSet::new()),
+            scene_matches: AtomicBool::new(false),
         }
+    }
+
+    /// Turns the experimental match engine on or off, for the matches that kick off from now on.
+    pub fn set_scene_matches(&self, on: bool) {
+        self.scene_matches.store(on, Ordering::Relaxed);
     }
 
     /// Uses up the team talk of `moment`: `true` the first time, `false` when it was used already.
@@ -171,6 +179,7 @@ impl StateManager {
         let mut guard = self.active_game.lock().unwrap();
         guard.as_mut().map(|game| {
             game.revision = game.revision.saturating_add(1);
+            game.scene_matches = self.scene_matches.load(Ordering::Relaxed);
             f(game)
         })
     }
@@ -423,6 +432,21 @@ mod tests {
         let mut game = Game::new(clock, manager, vec![team1, team2], players, vec![], vec![]);
         game.league = Some(league);
         game
+    }
+
+    /// Given the experimental engine turned on, then off,
+    /// When the game is written to,
+    /// Then the write finds the setting as it is at that moment.
+    #[test]
+    fn a_write_finds_the_experimental_engine_as_it_is_set() {
+        let state = StateManager::new();
+        state.set_game(make_game_with_fixture());
+        let is_on = || state.update_game(|game| game.scene_matches);
+        assert_eq!(is_on(), Some(false));
+        state.set_scene_matches(true);
+        assert_eq!(is_on(), Some(true));
+        state.set_scene_matches(false);
+        assert_eq!(is_on(), Some(false));
     }
 
     #[test]

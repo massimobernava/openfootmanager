@@ -168,7 +168,7 @@ frontend files 500).
   naming the scenario. Review (`ofm-test-reviewer`).
 
 ### Layering and dependency direction
-- Rust crate graph, all dependency kinds: `engine: []`, `domain: []`, `ofm_core: [domain, engine]`,
+- Rust crate graph, all dependency kinds: `engine: []`, `domain: []`, `ofm_core: [domain, engine, match-scene]`,
   `db: [domain, ofm_core]`, `ofm-cli: [ofm_core]`, `match-scene: []`,
   `sim-bench: [db, domain, engine, match-scene, ofm_core]`, root app composes all.
   New workspace member must be classified. test for leaf isolation today

@@ -2097,6 +2097,8 @@
     "continueToNextEventDesc": "Continuar avanza hasta tu próximo partido, un bloqueo, una fecha límite de fichajes o una noticia importante",
     "skipShootoutPicker": "Omitir el Orden de Penaltis",
     "skipShootoutPickerDesc": "Empieza las tandas de penaltis con el orden automático, sin pedirte que lo fijes",
+    "experimentalMatchEngine": "Motor de Partido Experimental",
+    "experimentalMatchEngineDesc": "Juega los partidos de tu liga con el nuevo motor, todavía en pruebas. Las copas y las demás ligas mantienen el habitual",
     "savesData": "Guardados y Datos",
     "autoSave": "Autoguardado",
     "autoSaveDesc": "Guardar automáticamente cada semana",
@@ -4854,6 +4856,8 @@
     "noNewerStableYet": "Todavía no hay una versión estable más reciente que esta versión nightly."
   },
   "substitutions": {
+    "swapPlaces": "Intercambiar posición con…",
+    "swapPlacesFor": "Intercambiar la posición de {{player}} con otro jugador",
     "pitchLabel": "Jugadores en el campo",
     "knockAt": "Recibió un golpe, {{minute}}′",
     "replacedBy": "Entra {{name}}",

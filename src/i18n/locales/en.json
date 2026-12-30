@@ -2097,6 +2097,8 @@
     "continueToNextEventDesc": "Continue rolls forward until your next match, a blocker, a transfer deadline, or important news",
     "skipShootoutPicker": "Skip the Penalty Order Picker",
     "skipShootoutPickerDesc": "Start penalty shootouts in the automatic order, without asking you to set it",
+    "experimentalMatchEngine": "Experimental Match Engine",
+    "experimentalMatchEngineDesc": "Play your league's matches with the new engine, still being tested. Cups and other leagues keep the usual one",
     "savesData": "Saves & Data",
     "autoSave": "Auto-Save",
     "autoSaveDesc": "Automatically save your game every week",
@@ -4854,6 +4856,8 @@
     "noNewerStableYet": "There is no stable version newer than this nightly build yet."
   },
   "substitutions": {
+    "swapPlaces": "Swap position with…",
+    "swapPlacesFor": "Swap {{player}}'s position with another player",
     "pitchLabel": "Players on the pitch",
     "knockAt": "Took a knock, {{minute}}′",
     "replacedBy": "Replaced by {{name}}",

@@ -462,6 +462,7 @@ export default function HalfTimeBreak({
           onSnapshot={onUpdateSnapshot}
           onFormationChange={shape.changeFormation}
           onPlayStyleChange={shape.changePlayStyle}
+          onSwapPlaces={shape.swapPlaces}
           shapeFailure={shape.failure}
           formationPending={shape.formationPending}
           onClose={() => setShowSubPanel(false)}

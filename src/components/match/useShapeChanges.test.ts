@@ -47,6 +47,32 @@ describe("useShapeChanges", () => {
   });
 
   /**
+   * Given two men asked to trade places and no answer yet
+   * When the engine takes it
+   * Then what depends on the slots waited until then, and the screen has the new snapshot.
+   */
+  it("holds what depends on the slots until a trade of places is answered", async () => {
+    let answer: (snapshot: MatchSnapshot) => void = () => undefined;
+    mockedSend.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const onSnapshot = vi.fn();
+    const { result } = renderHook(() => useShapeChanges("Away", onSnapshot));
+
+    act(() => void result.current.swapPlaces("a", "b"));
+    expect(mockedSend).toHaveBeenCalledWith({
+      SwapPlaces: { side: "Away", player_id: "a", other_player_id: "b" },
+    });
+    expect(result.current.formationPending).toBe(true);
+
+    await act(async () => answer(SNAPSHOT));
+    expect(result.current.formationPending).toBe(false);
+    expect(onSnapshot).toHaveBeenCalledWith(SNAPSHOT);
+  });
+
+  /**
    * Given a refusal showing
    * When the next change is taken
    * Then the refusal goes, and the engine's snapshot is passed on.

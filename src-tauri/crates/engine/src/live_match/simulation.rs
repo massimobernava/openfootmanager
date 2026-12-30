@@ -160,23 +160,12 @@ impl LiveMatchState {
     // -----------------------------------------------------------------------
 
     pub(super) fn play_minute<R: Rng>(&mut self, rng: &mut R) -> MinuteResult {
-        self.current_minute += 1;
-        let minute = self.current_minute;
-
         // Track possession
         match self.possession {
             Side::Home => self.home_possession_ticks += 1,
             Side::Away => self.away_possession_ticks += 1,
         }
-
-        for side in [Side::Home, Side::Away] {
-            if let Some(id) = self.goalkeeper_in_goal(side).map(|p| p.id.clone()) {
-                *self.minutes_in_goal.entry(id).or_default() += 1;
-            }
-        }
-
-        // Deplete stamina for all on-pitch players
-        self.deplete_stamina_tick();
+        let minute = self.begin_minute();
 
         // Simulate 1-3 actions per minute
         let mut minute_events = Vec::new();
@@ -220,6 +209,29 @@ impl LiveMatchState {
             }
         }
 
+        self.end_minute(minute_events, rng)
+    }
+
+    /// What a minute costs whoever plays it: the clock, the goalkeepers' time in goal and everybody's
+    /// legs. Returns the minute.
+    pub(super) fn begin_minute(&mut self) -> u8 {
+        self.current_minute += 1;
+        for side in [Side::Home, Side::Away] {
+            if let Some(id) = self.goalkeeper_in_goal(side).map(|p| p.id.clone()) {
+                *self.minutes_in_goal.entry(id).or_default() += 1;
+            }
+        }
+        self.deplete_stamina_tick();
+        self.current_minute
+    }
+
+    /// Closes the minute being played, in which `minute_events` happened.
+    pub(super) fn end_minute<R: Rng>(
+        &mut self,
+        mut minute_events: Vec<MatchEvent>,
+        rng: &mut R,
+    ) -> MinuteResult {
+        let minute = self.current_minute;
         // Record ball zone for AI zone-pressure tracking (cap at 10)
         if self.recent_zones.len() >= 10 {
             self.recent_zones.pop_front();
