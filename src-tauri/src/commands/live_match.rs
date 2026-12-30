@@ -1861,6 +1861,45 @@ mod tests {
         }
     }
 
+    /// Given a match just played as scenes
+    /// When one of them is kept twice, the round's films go, and then it is let go
+    /// Then it is in the career once, as it was seen, until it is let go; a scene that is not there
+    /// cannot be kept.
+    #[test]
+    fn a_scene_the_user_keeps_outlives_its_round() {
+        use crate::application::match_scenes;
+
+        let state = StateManager::new();
+        state.set_scene_matches(true);
+        state.set_game(make_game_with_round());
+        let career = ofm_core::state::Career::Active;
+        super::start_live_match_internal(&state, career, 0, "live", false, None, None)
+            .expect("start live match");
+        finish_live_match_internal(&state, ofm_core::state::Career::Active)
+            .expect("finish live match");
+        let film = match_scenes::round_films(&state).remove(0);
+        let index = film.scenes[0].index;
+        let seen = match_scenes::film_scene(&state, &film.fixture_id, index);
+        let keep = |index| {
+            let career = ofm_core::state::Career::Active;
+            match_scenes::save_scene(&state, career, &film.fixture_id, index)
+        };
+
+        keep(index).expect("keep it");
+        keep(index).expect("keep it again");
+        assert_eq!(keep(9_999), Err("be.error.sceneNotKept".to_string()));
+        state.update_game(|game| game.round_films.clear());
+
+        let kept = match_scenes::saved_scenes(&state);
+        assert_eq!(kept.len(), 1);
+        let saved = match_scenes::saved_scene(&state, &kept[0].id);
+        assert_eq!(saved.map(|saved| saved.clip), seen);
+
+        let career = ofm_core::state::Career::Active;
+        match_scenes::forget_saved_scene(&state, career, &kept[0].id).expect("let it go");
+        assert!(match_scenes::saved_scenes(&state).is_empty());
+    }
+
     #[test]
     fn live_match_refuses_mcp_style_replay_after_finish() {
         let state = StateManager::new();

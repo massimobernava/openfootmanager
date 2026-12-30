@@ -10,7 +10,8 @@ import { useSettingsStore } from "../../../store/settingsStore";
 import { Button, Dialog, DialogCloseButton, SegmentedControl } from "../../ui";
 import { useJerseyNumbers } from "../useJerseyNumbers";
 import { HighlightsControl } from "./HighlightsControl";
-import { isShownAt, SCENE_SPEED } from "./scenePlayback";
+import { SaveSceneButton } from "./SaveSceneButton";
+import { isShownAt, SCENE_SPEED, sceneInWords } from "./scenePlayback";
 import { SceneScreen, type SceneTeam } from "./SceneScreen";
 
 type FilmSpeed = keyof typeof SCENE_SPEED;
@@ -24,6 +25,10 @@ interface MatchFilmDialogProps {
   getScene: (index: number) => Promise<SceneClip | null>;
   /** The scene asked for: it alone plays, whatever level of detail it is of. */
   startAt?: number;
+  /** The numbers worn, by player, when they are not those of today. */
+  numbersWorn?: Map<string, number>;
+  /** False for a scene that is kept already, which is let go from the list it is in. */
+  canSave?: boolean;
   onClose: () => void;
 }
 
@@ -35,13 +40,16 @@ export function MatchFilmDialog({
   players,
   getScene,
   startAt,
+  numbersWorn,
+  canSave = true,
   onClose,
 }: MatchFilmDialogProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const speedId = useId();
   const { settings } = useSettingsStore();
-  const shirtNumbers = useJerseyNumbers(players);
+  const numbersToday = useJerseyNumbers(players);
+  const shirtNumbers = numbersWorn ?? numbersToday;
   const scenes = useMemo(
     () =>
       film.scenes.filter(
@@ -115,7 +123,7 @@ export function MatchFilmDialog({
         <DialogCloseButton onClose={onClose} />
       </div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <HighlightsControl />
+        {film.scenes.length > 1 && <HighlightsControl />}
         <div className="flex items-center gap-2">
           <span id={speedId} className="text-caption font-heading text-fg-muted">
             {t("match.scene.speed")}
@@ -145,14 +153,19 @@ export function MatchFilmDialog({
           onSeek={() => setIsOver(false)}
           idleText={hasFailed ? t("match.scene.notKept") : ""}
           action={
-            <Button
-              size="sm"
-              icon={isPlaying ? <Pause /> : <Play />}
-              onClick={togglePlay}
-              disabled={clip === null}
-            >
-              {isPlaying ? t("match.pause") : t("match.scene.play")}
-            </Button>
+            <div className="flex shrink-0 items-center gap-2">
+              {canSave && clip && (
+                <SaveSceneButton fixtureId={film.fixture_id} index={clip.scene.index} />
+              )}
+              <Button
+                size="sm"
+                icon={isPlaying ? <Pause /> : <Play />}
+                onClick={togglePlay}
+                disabled={clip === null}
+              >
+                {isPlaying ? t("match.pause") : t("match.scene.play")}
+              </Button>
+            </div>
           }
         />
         <SceneList
@@ -185,10 +198,6 @@ function SceneList({ scenes, chosen, homeTeam, awayTeam, onChoose }: SceneListPr
   return (
     <ol className="flex w-72 shrink-0 flex-col gap-1 overflow-y-auto">
       {scenes.map((scene) => {
-        const extras = [
-          scene.sent_off && t("match.scene.sentOff"),
-          scene.hurt && t("match.scene.injury"),
-        ].filter(Boolean);
         return (
           <li key={scene.index}>
             <button
@@ -207,13 +216,7 @@ function SceneList({ scenes, chosen, homeTeam, awayTeam, onChoose }: SceneListPr
                   {scene.home_goals}–{scene.away_goals}
                 </span>
               </span>
-              <span className="block">
-                {[
-                  t(`match.scene.began.${scene.began}`),
-                  t(`match.scene.outcome.${scene.outcome}`),
-                  ...extras,
-                ].join(" · ")}
-              </span>
+              <span className="block">{sceneInWords(scene, t)}</span>
             </button>
           </li>
         );

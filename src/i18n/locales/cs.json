@@ -413,6 +413,21 @@
       "FriendlyCup": "Přátelský pohár"
     }
   },
+  "replays": {
+    "title": "Záznamy",
+    "lastRound": "Poslední kolo",
+    "savedTitle": "Uložené akce",
+    "save": "Uložit akci",
+    "saved": "Uloženo",
+    "remove": "Odebrat",
+    "match": "Zápas",
+    "score": "Skóre",
+    "scenes": "Akce",
+    "scene": "Akce",
+    "savedOn": "Uloženo dne",
+    "noRound": "Zatím není co sledovat. Zápasy tvé ligy se tu objeví po každém kole a zůstanou do dalšího kola nebo do zavření hry.",
+    "noneSaved": "Žádné uložené akce. Při sledování stiskni „Uložit akci“ a zůstane tu s tvou kariérou."
+  },
   "youthAcademy": {
     "scoutedTitle": "Sledované talenty",
     "scoutedHint": "Mladíci, které našli tvoji skauti, dokud je nepodepíšeš nebo nezamítneš.",
@@ -3237,6 +3252,7 @@
         "schemaVersionReadFailed": "Nepodařilo se načíst verzi schématu dat uložené pozice.",
         "currentVersionReadFailed": "Nepodařilo se ověřit verzi schématu dat uložené pozice."
       },
+      "sceneNotKept": "Tato akce už není k dispozici.",
       "gamePersistence": {
         "gameMetaMissing": "V datech uložené pozice chybí základní metadata hry.",
         "invalidStartDate": "Data uložené pozice obsahují neplatné datum zahájení.",

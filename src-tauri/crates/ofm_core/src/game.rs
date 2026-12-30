@@ -225,6 +225,10 @@ pub struct Game {
     /// saved: a career loaded has none until its next round.
     #[serde(skip)]
     pub round_films: Vec<std::sync::Arc<crate::scene_match::film::MatchFilm>>,
+    /// The scenes the user has kept, in the order he kept them. Saved in a table of their own; the
+    /// screen asks for them apart, so that they do not travel with every answer.
+    #[serde(skip)]
+    pub saved_scenes: Vec<std::sync::Arc<crate::scene_match::film::SavedScene>>,
     /// Names the career this game was installed as (`StateManager::next_career_token`). It travels
     /// to the screen with the game, and a command that writes on the screen's behalf hands it back
     /// to be checked against the active game inside the write. Not saved: a loaded game is
@@ -369,6 +373,7 @@ impl Game {
             custom_tactics: Vec::new(),
             scene_matches: false,
             round_films: Vec::new(),
+            saved_scenes: Vec::new(),
             legacy_tactics_imported: false,
             gate_settled_from: None,
             last_season_rollover_on: None,

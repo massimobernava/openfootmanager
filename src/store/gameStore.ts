@@ -169,6 +169,8 @@ interface GameStore {
   setMessages: (messages: MessageData[]) => void;
   setSessionState: (state: SessionState) => void;
   markClean: () => void;
+  /** The career has something to save that the screen's copy of the game does not hold. */
+  markDirty: () => void;
   setShowFiredModal: (show: boolean) => void;
   clearGame: () => void;
 }
@@ -217,6 +219,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
   setSessionState: (state) => set({ sessionState: state }),
   markClean: () => set({ isDirty: false }),
+  markDirty: () => set({ isDirty: true }),
   setShowFiredModal: (show) => set({ showFiredModal: show }),
   clearGame: () =>
     set((state) => ({

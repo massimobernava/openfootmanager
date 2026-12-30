@@ -1,12 +1,16 @@
+import { Play } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getFilmScene, getRoundFilms } from "../../../services/matchSceneService";
 import type { GameStateData } from "../../../store/gameStore";
 import type { FilmSummary } from "../../../store/generated/FilmSummary";
+import { Button } from "../../ui";
 import { MatchFilmDialog } from "./MatchFilmDialog";
 
 interface RoundFilms {
+  /** The matches there are to watch. */
+  films: readonly FilmSummary[];
   /** The button that opens a match, for one that can be watched; nothing for another. */
   watchButton: (fixtureId: string, matchName: string) => ReactNode;
   /** The match being watched, if one is. */
@@ -45,16 +49,19 @@ export function useRoundFilms(gameState: GameStateData): RoundFilms {
   const teamOf = (id: string) => gameState.teams.find((team) => team.id === id) ?? { name: id };
 
   return {
+    films,
     watchButton: (fixtureId, matchName) =>
       byFixture.has(fixtureId) ? (
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="sm"
+          icon={<Play />}
+          className="shrink-0"
           aria-label={t("match.scene.watchMatch", { match: matchName })}
           onClick={() => setWatchedId(fixtureId)}
-          className="shrink-0 rounded text-caption font-heading font-bold uppercase tracking-label text-primary-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus dark:text-primary-400"
         >
           {t("match.scene.watch")}
-        </button>
+        </Button>
       ) : null,
     dialog: watched ? (
       <MatchFilmDialog

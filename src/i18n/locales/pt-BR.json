@@ -413,6 +413,21 @@
       "FriendlyCup": "Copa amistosa"
     }
   },
+  "replays": {
+    "title": "Replays",
+    "lastRound": "Última rodada",
+    "savedTitle": "Lances salvos",
+    "save": "Salvar lance",
+    "saved": "Salvo",
+    "remove": "Remover",
+    "match": "Partida",
+    "score": "Placar",
+    "scenes": "Lances",
+    "scene": "Lance",
+    "savedOn": "Salvo em",
+    "noRound": "Ainda não há nada para ver. As partidas da sua liga aparecem aqui depois de cada rodada, até a próxima ou até você fechar o jogo.",
+    "noneSaved": "Nenhum lance salvo. Ao assistir a um, clique em “Salvar lance” para guardá-lo aqui com sua carreira."
+  },
   "youthAcademy": {
     "scoutedTitle": "Jovens observados",
     "scoutedHint": "Os jovens que seus olheiros encontraram, até você contratá-los ou descartá-los.",
@@ -3194,6 +3209,7 @@
         "schemaVersionReadFailed": "Falha ao ler a versão do esquema dos dados do save.",
         "currentVersionReadFailed": "Falha ao validar a versão do esquema dos dados do save."
       },
+      "sceneNotKept": "Este lance não está mais disponível.",
       "gamePersistence": {
         "gameMetaMissing": "O save não contém os metadados principais do jogo.",
         "invalidStartDate": "O save contém uma data inicial inválida.",

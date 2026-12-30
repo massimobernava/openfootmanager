@@ -13,10 +13,11 @@ use match_scene::highlight::rating_in_a_match;
 use match_scene::model::{Line, PITCH_LENGTH, PITCH_WIDTH};
 use match_scene::record::{MomentKind, Recording};
 use match_scene::{Outcome, Vec2};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::Played;
+use crate::game::Game;
 use crate::live_match_manager::LiveMatchSession;
 
 /// A scene somebody may want to watch.
@@ -74,7 +75,7 @@ impl Highlight {
 }
 
 /// An event of the match report that a scene tells of, so that the report can lead back to it.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct SceneEvent {
     #[ts(type = "string")]
     pub kind: EventType,
@@ -96,7 +97,7 @@ impl SceneEvent {
 }
 
 /// A scene's line in a list of them.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct SceneHeadline {
     /// Its place among all the scenes of the match, shown or not.
     pub index: u32,
@@ -117,7 +118,7 @@ pub struct SceneHeadline {
 
 /// A scene to be watched. Places are metres on the pitch as the home side attacks it, to the right,
 /// for the whole match and whoever has the ball.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct SceneClip {
     pub scene: SceneHeadline,
     /// Whether the ball never went dead between the scene before this one and this one.
@@ -127,7 +128,7 @@ pub struct SceneClip {
     pub moments: Vec<ClipMoment>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct ClipPlayer {
     pub id: String,
     pub name: String,
@@ -137,7 +138,7 @@ pub struct ClipPlayer {
     pub booked: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct ClipFrame {
     /// Seconds from the start of the scene.
     pub time: f64,
@@ -148,7 +149,7 @@ pub struct ClipFrame {
     pub players: Vec<[f64; 2]>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct ClipMoment {
     pub time: f64,
     pub kind: MomentKind,
@@ -288,6 +289,59 @@ pub fn keep(films: &mut Vec<Arc<MatchFilm>>, film: Option<Arc<MatchFilm>>) {
     };
     films.retain(|kept| kept.is_of_the_round_of(&film) && kept.fixture_id != film.fixture_id);
     films.push(film);
+}
+
+/// A scene the user keeps, for as long as he likes. It is kept as it was seen, picture by picture:
+/// played again by a later engine its dice would tell another story.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct SavedScene {
+    pub id: String,
+    /// The day of the game it was saved on.
+    pub saved_on: String,
+    pub home_team_id: String,
+    pub away_team_id: String,
+    /// The number each man wore, by his id.
+    pub shirt_numbers: Vec<(String, u8)>,
+    pub clip: SceneClip,
+}
+
+/// A saved scene's line in a list of them.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+pub struct SavedSceneSummary {
+    pub id: String,
+    pub saved_on: String,
+    pub home_team_id: String,
+    pub away_team_id: String,
+    pub scene: SceneHeadline,
+}
+
+impl SavedScene {
+    /// One of the scenes of `film`, to be kept with `game`; `None` when it is not there.
+    pub fn of(game: &Game, film: &MatchFilm, index: u32) -> Option<Self> {
+        let clip = film.clip(index)?;
+        let worn = |player: &ClipPlayer| {
+            let of_the_squad = game.players.iter().find(|p| p.id == player.id)?;
+            Some((player.id.clone(), of_the_squad.jersey_number?))
+        };
+        Some(Self {
+            id: format!("{}:{index}", film.fixture_id),
+            saved_on: game.clock.current_date.format("%Y-%m-%d").to_string(),
+            home_team_id: film.home_team_id.clone(),
+            away_team_id: film.away_team_id.clone(),
+            shirt_numbers: clip.players.iter().filter_map(worn).collect(),
+            clip,
+        })
+    }
+
+    pub fn summary(&self) -> SavedSceneSummary {
+        SavedSceneSummary {
+            id: self.id.clone(),
+            saved_on: self.saved_on.clone(),
+            home_team_id: self.home_team_id.clone(),
+            away_team_id: self.away_team_id.clone(),
+            scene: self.clip.scene.clone(),
+        }
+    }
 }
 
 impl Played {

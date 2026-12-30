@@ -91,6 +91,7 @@ const TAB_TRANSLATION_KEYS: Record<string, string> = {
   Tournaments: "dashboard.tournaments",
   Schedule: "dashboard.schedule",
   News: "dashboard.news",
+  Replays: "replays.title",
   Scouting: "dashboard.scouting",
   Youth: "dashboard.youthAcademy",
 };
@@ -586,6 +587,7 @@ export default function Dashboard({
         competitionName={myCompetitionName}
         onNavigateSettings={handleNavigateSettings}
         isUnemployed={isUnemployed ?? false}
+        hasReplays={settings.experimental_match_engine}
         onExitClick={() => {
           if (!isExitingToMenu) {
             setShowExitConfirm(true);

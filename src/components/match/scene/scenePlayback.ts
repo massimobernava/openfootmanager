@@ -31,6 +31,18 @@ export function isShownAt(wanted: MatchHighlights, detail: SceneDetail): boolean
   return DETAILS.indexOf(detail) <= DETAILS.indexOf(DETAIL_OF[wanted]);
 }
 
+/** A scene in a few words: how it began, how it ended, and what else came of it. */
+export function sceneInWords(scene: SceneHeadline, t: (key: string) => string): string {
+  return [
+    t(`match.scene.began.${scene.began}`),
+    t(`match.scene.outcome.${scene.outcome}`),
+    scene.sent_off && t("match.scene.sentOff"),
+    scene.hurt && t("match.scene.injury"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** The scene that tells of an event of the report, if it was one worth keeping. */
 export function sceneOf(
   event: Pick<MatchEvent, "minute" | "event_type" | "player_id">,

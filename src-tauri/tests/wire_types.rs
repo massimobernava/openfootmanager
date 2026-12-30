@@ -66,6 +66,9 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     // `get_live_scenes` and `get_film_scene` return the first, `get_round_films` the second.
     visitor.visit::<ofm_core::scene_match::film::SceneClip>();
     visitor.visit::<ofm_core::scene_match::film::FilmSummary>();
+    // `get_saved_scene` returns the first, `get_saved_scenes` the second.
+    visitor.visit::<ofm_core::scene_match::film::SavedScene>();
+    visitor.visit::<ofm_core::scene_match::film::SavedSceneSummary>();
     // `channel_switch_plan` returns it (#583, slice E1).
     visitor.visit::<openfootmanager_lib::ChannelSwitchPlan>();
     // `switch_channel` returns it (#583, slice E1).

@@ -413,6 +413,21 @@
       "FriendlyCup": "友谊杯"
     }
   },
+  "replays": {
+    "title": "回放",
+    "lastRound": "上一轮",
+    "savedTitle": "已保存的片段",
+    "save": "保存片段",
+    "saved": "已保存",
+    "remove": "删除",
+    "match": "比赛",
+    "score": "比分",
+    "scenes": "片段",
+    "scene": "片段",
+    "savedOn": "保存日期",
+    "noRound": "暂时没有可看的内容。你所在联赛的比赛会在每轮结束后出现在这里，直到下一轮或关闭游戏为止。",
+    "noneSaved": "没有已保存的片段。观看时点击“保存片段”，即可随生涯保存在这里。"
+  },
   "youthAcademy": {
     "scoutedTitle": "已考察的年轻球员",
     "scoutedHint": "你的球探发现的年轻球员，直到你签下或放弃他们。",
@@ -3194,6 +3209,7 @@
         "schemaVersionReadFailed": "读取存档数据的架构版本失败。",
         "currentVersionReadFailed": "验证存档数据的架构版本失败。"
       },
+      "sceneNotKept": "该片段已不可用。",
       "gamePersistence": {
         "gameMetaMissing": "存档缺少核心游戏元数据。",
         "invalidStartDate": "存档包含无效的开始日期。",

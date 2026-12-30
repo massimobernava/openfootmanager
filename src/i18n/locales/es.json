@@ -413,6 +413,21 @@
       "FriendlyCup": "Copa amistosa"
     }
   },
+  "replays": {
+    "title": "Repeticiones",
+    "lastRound": "Última jornada",
+    "savedTitle": "Jugadas guardadas",
+    "save": "Guardar jugada",
+    "saved": "Guardada",
+    "remove": "Eliminar",
+    "match": "Partido",
+    "score": "Resultado",
+    "scenes": "Jugadas",
+    "scene": "Jugada",
+    "savedOn": "Guardada el",
+    "noRound": "Todavía no hay nada que ver. Los partidos de tu liga aparecen aquí tras cada jornada, hasta la siguiente o hasta que cierres el juego.",
+    "noneSaved": "No hay jugadas guardadas. Mientras ves una, pulsa «Guardar jugada» para conservarla aquí con tu carrera."
+  },
   "youthAcademy": {
     "scoutedTitle": "Jóvenes observados",
     "scoutedHint": "Los jóvenes que han encontrado tus ojeadores, hasta que los fiches o los descartes.",
@@ -3194,6 +3209,7 @@
         "schemaVersionReadFailed": "No se pudo leer la version del esquema de los datos guardados.",
         "currentVersionReadFailed": "No se pudo validar la version del esquema de los datos guardados."
       },
+      "sceneNotKept": "Esta jugada ya no está disponible.",
       "gamePersistence": {
         "gameMetaMissing": "A la partida guardada le faltan los metadatos principales del juego.",
         "invalidStartDate": "La partida guardada tiene una fecha de inicio no válida.",

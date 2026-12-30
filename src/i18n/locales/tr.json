@@ -413,6 +413,21 @@
       "FriendlyCup": "Hazırlık Kupası"
     }
   },
+  "replays": {
+    "title": "Tekrarlar",
+    "lastRound": "Son hafta",
+    "savedTitle": "Kayıtlı pozisyonlar",
+    "save": "Pozisyonu kaydet",
+    "saved": "Kaydedildi",
+    "remove": "Kaldır",
+    "match": "Maç",
+    "score": "Skor",
+    "scenes": "Pozisyonlar",
+    "scene": "Pozisyon",
+    "savedOn": "Kayıt tarihi",
+    "noRound": "Henüz izlenecek bir şey yok. Ligindeki maçlar her haftadan sonra burada görünür; bir sonraki haftaya ya da oyunu kapatana kadar kalır.",
+    "noneSaved": "Kayıtlı pozisyon yok. İzlerken “Pozisyonu kaydet”e basarak kariyerinle birlikte burada tut."
+  },
   "youthAcademy": {
     "scoutedTitle": "İzlenen gençler",
     "scoutedHint": "Gözlemcilerinin bulduğu gençler; imzalayana ya da eleyene kadar burada kalırlar.",
@@ -3237,6 +3252,7 @@
         "schemaVersionReadFailed": "Kayıt verisi şema sürümü okunamadı.",
         "currentVersionReadFailed": "Kayıt verisi şema sürümü doğrulanamadı."
       },
+      "sceneNotKept": "Bu pozisyon artık mevcut değil.",
       "gamePersistence": {
         "gameMetaMissing": "Kayıt verilerinde temel oyun bilgileri eksik.",
         "invalidStartDate": "Kayıt verilerinde geçersiz bir başlangıç tarihi var.",

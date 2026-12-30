@@ -413,6 +413,21 @@
       "FriendlyCup": "Piala Persahabatan"
     }
   },
+  "replays": {
+    "title": "Tayangan ulang",
+    "lastRound": "Pekan terakhir",
+    "savedTitle": "Aksi tersimpan",
+    "save": "Simpan aksi",
+    "saved": "Tersimpan",
+    "remove": "Hapus",
+    "match": "Pertandingan",
+    "score": "Skor",
+    "scenes": "Aksi",
+    "scene": "Aksi",
+    "savedOn": "Disimpan pada",
+    "noRound": "Belum ada yang bisa ditonton. Pertandingan liga Anda muncul di sini setelah setiap pekan, sampai pekan berikutnya atau sampai Anda menutup game.",
+    "noneSaved": "Belum ada aksi tersimpan. Saat menonton, tekan “Simpan aksi” untuk menyimpannya di sini bersama karier Anda."
+  },
   "youthAcademy": {
     "scoutedTitle": "Pemain muda terpantau",
     "scoutedHint": "Pemain muda yang ditemukan pemandu bakat Anda, sampai Anda mengontrak atau melepasnya.",
@@ -3237,6 +3252,7 @@
         "schemaVersionReadFailed": "Gagal membaca versi skema data penyimpanan.",
         "currentVersionReadFailed": "Gagal memvalidasi versi skema data penyimpanan."
       },
+      "sceneNotKept": "Aksi ini sudah tidak tersedia.",
       "gamePersistence": {
         "gameMetaMissing": "Data penyimpanan kekurangan metadata permainan inti.",
         "invalidStartDate": "Data penyimpanan memiliki tanggal mulai yang tidak valid.",

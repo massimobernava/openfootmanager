@@ -18,7 +18,7 @@ use crate::repositories::{
     archived_message_repo, competition_repo, custom_tactic_repo, edition_archive_repo,
     journal_repo, league_repo, manager_repo, message_repo, meta_repo, national_team_repo,
     news_repo, objective_repo, player_repo, retired_manager_repo, retired_player_repo,
-    scouting_repo, staff_repo, stats_repo, team_repo,
+    saved_scene_repo, scouting_repo, staff_repo, stats_repo, team_repo,
 };
 use crate::stored_enum::{StoredEnum, stored_enum};
 
@@ -189,6 +189,7 @@ fn write_game_to_connection(
     competition_repo::replace_competitions(conn, &game.competitions)?;
     edition_archive_repo::persist_new_editions(conn, &game.edition_archive)?;
     custom_tactic_repo::replace_custom_tactics(conn, &game.custom_tactics)?;
+    saved_scene_repo::store_saved_scenes(conn, &game.saved_scenes)?;
     retired_manager_repo::archive_retired_managers(conn, &game.retired_managers)?;
     national_team_repo::replace_national_teams(conn, &game.national_teams)?;
 
@@ -404,6 +405,7 @@ impl GamePersistenceReader {
             legacy_tactics_imported: meta.legacy_tactics_imported,
             scene_matches: false,
             round_films: Vec::new(),
+            saved_scenes: saved_scene_repo::load_saved_scenes(conn)?,
             gate_settled_from: meta.gate_settled_from.clone(),
             last_season_rollover_on: meta.last_season_rollover_on.clone(),
             career_token: 0,
