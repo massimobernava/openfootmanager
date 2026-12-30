@@ -1,5 +1,4 @@
 import type { GameStateData, PlayerSelectionOptions } from "../../store/gameStore";
-import type { HeldPlayersQueries } from "../../hooks/useHeldPlayersQueries";
 import {
   DEFAULT_SQUAD_LIST_SORT_STATE,
   DEFAULT_SQUAD_ROSTER_FILTERS,
@@ -36,7 +35,6 @@ export interface DashboardTabContentModel {
   visitedOnboardingTabs: ReadonlySet<string>;
   squadListSortState: SquadListSortState;
   squadListFilters: SquadRosterFilters;
-  heldPlayersQueries?: HeldPlayersQueries;
   initialMessageId: string | null;
   managerId: string;
   handlers: DashboardTabContentHandlers;
@@ -49,7 +47,6 @@ interface CreateDashboardTabContentModelArgs {
   visitedOnboardingTabs: ReadonlySet<string>;
   squadListSortState?: SquadListSortState;
   squadListFilters?: SquadRosterFilters;
-  heldPlayersQueries?: HeldPlayersQueries;
   initialMessageId: string | null;
   handlers: DashboardTabContentHandlers;
 }
@@ -64,7 +61,6 @@ export function createDashboardTabContentModel(
     visitedOnboardingTabs: args.visitedOnboardingTabs,
     squadListSortState: args.squadListSortState ?? DEFAULT_SQUAD_LIST_SORT_STATE,
     squadListFilters: args.squadListFilters ?? DEFAULT_SQUAD_ROSTER_FILTERS,
-    heldPlayersQueries: args.heldPlayersQueries,
     initialMessageId: args.initialMessageId,
     managerId: args.gameState.manager.id,
     handlers: args.handlers,
