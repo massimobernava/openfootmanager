@@ -13,6 +13,7 @@ import PreMatchLineup, {
   getStatVal,
 } from "./PreMatchLineup";
 import { condColor } from "../../lib/playerConditionDisplay";
+import { ratingWhenPicked } from "../../lib/readiness";
 import { getSetPieceStats } from "./SetPieceSelector";
 import { FormationPitch } from "./FormationPitch";
 import { makeTeamFallback } from "./helpers";
@@ -311,7 +312,7 @@ export default function PreMatchSetup({
       for (const pos of positionTable.lines()) {
         const candidates = pool
           .filter((p) => p.position === pos)
-          .sort((a, b) => b.ovr * (b.condition / 100) - a.ovr * (a.condition / 100));
+          .sort((a, b) => ratingWhenPicked(b) - ratingWhenPicked(a));
         const needed = formationNeeds[pos] ?? 0;
         for (let i = 0; i < Math.min(needed, candidates.length); i++) {
           idealIds.add(candidates[i].id);
@@ -321,7 +322,7 @@ export default function PreMatchSetup({
       if (idealIds.size < 11) {
         const rest = pool
           .filter((p) => !idealIds.has(p.id))
-          .sort((a, b) => b.ovr * (b.condition / 100) - a.ovr * (a.condition / 100));
+          .sort((a, b) => ratingWhenPicked(b) - ratingWhenPicked(a));
         for (const p of rest) {
           if (idealIds.size >= 11) break;
           idealIds.add(p.id);

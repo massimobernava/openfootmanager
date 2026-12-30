@@ -89,7 +89,7 @@ fn elite_club_rotates_tired_starter_for_comparable_fresh_player() {
     for i in 0..11 {
         squad.push(mk(&format!("star{i}"), 80, 65)); // strong, tired
     }
-    squad.push(mk("deputy", 72, 100)); // comparable, fresh
+    squad.push(mk("deputy", 75, 100)); // comparable, fresh
     for i in 0..2 {
         squad.push(mk(&format!("weak{i}"), 50, 100)); // scrub, fresh
     }
@@ -1094,7 +1094,7 @@ fn a_poor_manager_keeps_a_starter_above_his_fatigue_threshold() {
 /// Given the poorest manager, a first eleven at condition 48 (tired, not exhausted), and a
 ///       fresh deputy ten below them
 /// When he picks his eleven on a normal week
-/// Then he keeps his first eleven: he accepts a drop of six at most to rest someone tired
+/// Then he keeps his first eleven: he accepts a drop of four at most to rest someone tired
 #[test]
 fn a_poor_manager_will_not_rest_a_tired_starter_for_a_deputy_ten_below() {
     assert!(!rotates_in_the_deputy(&eleven_picked(
@@ -1105,12 +1105,25 @@ fn a_poor_manager_will_not_rest_a_tired_starter_for_a_deputy_ten_below() {
     )));
 }
 
+/// Given the best manager, a first eleven at condition 70, and a fresh deputy six below them
+/// When he picks his eleven on a normal week
+/// Then he rests one starter for the deputy: he accepts a drop of up to seven
+#[test]
+fn an_elite_manager_rests_a_tired_starter_for_a_deputy_six_below() {
+    assert!(rotates_in_the_deputy(&eleven_picked(
+        70,
+        74,
+        1.0,
+        FixtureLoad::Normal
+    )));
+}
+
 /// Given the best manager, a first eleven at condition 70, and a fresh deputy ten below them
 /// When he picks his eleven on a normal week
-/// Then he rests one starter for the deputy: he accepts a drop of up to twelve
+/// Then he keeps his first eleven: tired as they are, they play better than he would
 #[test]
-fn an_elite_manager_rests_a_tired_starter_for_a_deputy_ten_below() {
-    assert!(rotates_in_the_deputy(&eleven_picked(
+fn an_elite_manager_does_not_rest_a_tired_starter_for_a_deputy_ten_below() {
+    assert!(!rotates_in_the_deputy(&eleven_picked(
         70,
         70,
         1.0,
@@ -1120,7 +1133,7 @@ fn an_elite_manager_rests_a_tired_starter_for_a_deputy_ten_below() {
 
 /// Given the best manager, a first eleven at condition 70, and a fresh deputy twenty below them
 /// When he picks his eleven on a normal week
-/// Then he keeps his first eleven: twenty is past the twelve he accepts
+/// Then he keeps his first eleven: twenty is past the seven he accepts
 #[test]
 fn an_elite_manager_does_not_rest_a_tired_starter_for_a_deputy_twenty_below() {
     assert!(!rotates_in_the_deputy(&eleven_picked(

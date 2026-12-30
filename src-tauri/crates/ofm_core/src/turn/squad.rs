@@ -677,9 +677,11 @@ fn ai_select_starting_xi<'a>(
     /// the alternatives. This is the floor the quality gradient stands on.
     const EXHAUSTED: f64 = 45.0;
     /// Quality drop a manager will accept to rest someone, worst and best. Never
-    /// zero: a manager who will accept no drop can never rotate at all.
-    const MIN_FIT_TOLERANCE: f64 = 6.0;
-    const MAX_FIT_TOLERANCE: f64 = 12.0;
+    /// zero: a manager who will accept no drop can never rotate at all. Ten points of
+    /// condition cost a player about one of rating in the match, so the drop of twelve the best once
+    /// took made the side worse for a rest it did not need.
+    const MIN_FIT_TOLERANCE: f64 = 4.0;
+    const MAX_FIT_TOLERANCE: f64 = 7.0;
     /// On a congested run every manager rests earlier, and accepts a little more
     /// of a drop to do it — a tired first eleven asked to play twice in four days
     /// arrives spent at the second match however good it is. Manager quality
@@ -687,8 +689,9 @@ fn ai_select_starting_xi<'a>(
     const CONGESTED_REST_THRESHOLD: f64 = 90.0;
     const CONGESTED_REST_BY_QUALITY: f64 = 10.0;
     const CONGESTED_MIN_FIT_TOLERANCE: f64 = 10.0;
+    const CONGESTED_MAX_FIT_TOLERANCE: f64 = 12.0;
     /// And what any of them will accept to get an exhausted player off the pitch.
-    const EXHAUSTED_FIT_TOLERANCE: f64 = 20.0;
+    const EXHAUSTED_FIT_TOLERANCE: f64 = 14.0;
     /// How far the worst manager can misread a player's standard, either way.
     const MAX_MISJUDGEMENT: f64 = 9.0;
 
@@ -707,16 +710,17 @@ fn ai_select_starting_xi<'a>(
         .collect();
 
     // Step 2: load management.
-    let (rest_threshold, min_tolerance) = match load {
-        // 50 (poor) .. 75 (elite); tolerance 6 .. 12.
-        FixtureLoad::Normal => (50.0 + 25.0 * quality, MIN_FIT_TOLERANCE),
+    let (rest_threshold, min_tolerance, max_tolerance) = match load {
+        // 50 (poor) .. 75 (elite); tolerance 4 .. 7.
+        FixtureLoad::Normal => (50.0 + 25.0 * quality, MIN_FIT_TOLERANCE, MAX_FIT_TOLERANCE),
         // 90 (poor) .. 100 (elite); tolerance 10 .. 12.
         FixtureLoad::Congested => (
             CONGESTED_REST_THRESHOLD + CONGESTED_REST_BY_QUALITY * quality,
             CONGESTED_MIN_FIT_TOLERANCE,
+            CONGESTED_MAX_FIT_TOLERANCE,
         ),
     };
-    let fit_tolerance = min_tolerance + (MAX_FIT_TOLERANCE - min_tolerance) * quality;
+    let fit_tolerance = min_tolerance + (max_tolerance - min_tolerance) * quality;
     let misjudgement = MAX_MISJUDGEMENT * (1.0 - quality); // 9 (poor) .. 0 (elite)
 
     // What the manager believes a player is worth in this slot, which is the

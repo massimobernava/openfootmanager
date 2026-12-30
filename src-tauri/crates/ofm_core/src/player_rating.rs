@@ -421,8 +421,17 @@ pub fn positional_fit_for_assignment(player: &Player, slot_position: &Position) 
     (base - compatibility_penalty - foot_penalty).max(1.0)
 }
 
+/// The share of his rating a player at `condition` (0 to 100) is picked by: all of it fresh, 70% at
+/// nothing left. Twice what the match takes off him (`engine::shared::condition_factor`), for a
+/// tired man who plays is more tired still at the next one. At the whole of it, a man of 80 three
+/// quarters fit was left out for one of 61, who plays far worse. The pre-match screen keeps a copy
+/// (`src/lib/readiness.ts`).
+fn readiness(condition: u8) -> f64 {
+    0.7 + 0.3 * f64::from(condition.min(100)) / 100.0
+}
+
 pub fn effective_rating_for_assignment(player: &Player, slot_position: &Position) -> f64 {
-    positional_fit_for_assignment(player, slot_position) * (player.condition as f64 / 100.0)
+    positional_fit_for_assignment(player, slot_position) * readiness(player.condition)
 }
 
 fn defender_line(count: usize) -> Vec<Position> {
@@ -1863,6 +1872,41 @@ mod tests {
         assert!(
             ovr_for_position(&player, &Position::CenterBack)
                 > ovr_for_position(&player, &Position::Striker)
+        );
+    }
+
+    fn striker_rated(rating: u8, condition: u8) -> Player {
+        let mut player = make_player(Position::Striker);
+        player.attributes.shooting = rating;
+        player.attributes.positioning = rating;
+        player.attributes.decisions = rating;
+        player.condition = condition;
+        player
+    }
+
+    /// Given a striker three quarters fit and a fresh one clearly worse than him
+    /// When each is rated for the slot
+    /// Then the better man is picked: what he is short of costs him less than that in the match
+    #[test]
+    fn a_far_better_man_somewhat_tired_is_picked_before_a_fresh_reserve() {
+        let slot = Position::Striker;
+        let (star, reserve) = (striker_rated(90, 75), striker_rated(70, 100));
+        assert!(
+            effective_rating_for_assignment(&star, &slot)
+                > effective_rating_for_assignment(&reserve, &slot)
+        );
+    }
+
+    /// Given two strikers alike, one of them tired
+    /// When each is rated for the slot
+    /// Then the fresh one is picked
+    #[test]
+    fn of_two_alike_the_fresh_man_is_picked() {
+        let slot = Position::Striker;
+        let (tired, fresh) = (striker_rated(80, 60), striker_rated(80, 100));
+        assert!(
+            effective_rating_for_assignment(&fresh, &slot)
+                > effective_rating_for_assignment(&tired, &slot)
         );
     }
 

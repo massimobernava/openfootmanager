@@ -327,4 +327,39 @@ describe("PreMatchSetup auto-select", () => {
       expect(args).toMatchObject({ careerToken: 7 });
     }
   });
+
+  /**
+   * Given a far better midfielder who is three quarters fit, and a fresh reserve on the bench
+   * When the manager asks for the best eleven
+   * Then nobody is swapped: the better man plays better even so.
+   */
+  it("keeps a far better man who is somewhat tired", async () => {
+    const mockedInvoke = vi.mocked(invoke);
+    mockedInvoke.mockReset();
+    mockedInvoke.mockResolvedValue(snapshot());
+    const raw = snapshot() as {
+      home_team: { formation: string; players: Record<string, unknown>[] };
+      home_bench: Record<string, unknown>[];
+    };
+    raw.home_team.players = Array.from({ length: 11 }, (_, i) =>
+      enginePlayer({ id: `m-${i}`, position: "Midfielder", ovr: 80, condition: 75 }),
+    );
+    raw.home_bench = [enginePlayer({ id: "reserve", position: "Midfielder", ovr: 70 })];
+    render(
+      <PreMatchSetup
+        snapshot={raw as unknown as MatchSnapshot}
+        gameState={gameState() as unknown as GameStateData}
+        userSide="Home"
+        onStart={vi.fn()}
+        onUpdateSnapshot={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "match.autoSelectXI" }));
+    });
+
+    const sent = mockedInvoke.mock.calls.filter(([command]) => command === "apply_match_command");
+    expect(sent).toHaveLength(0);
+  });
 });
