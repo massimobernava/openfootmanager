@@ -13,8 +13,14 @@ import { sceneInWords } from "../match/scene/scenePlayback";
 import { Button, Card, CardBody, CardHeader, DataTable } from "../ui";
 import { teamNameFrom } from "./replays.model";
 
+interface SavedScenesProps {
+  gameState: GameStateData;
+  /** Whether a match is being watched over the list: its scenes can be saved, or let go, there. */
+  isMatchOpen: boolean;
+}
+
 /** The scenes the user has kept, whatever round they are of. */
-export function SavedScenes({ gameState }: { gameState: GameStateData }) {
+export function SavedScenes({ gameState, isMatchOpen }: SavedScenesProps) {
   const { t, i18n } = useTranslation();
   const [scenes, setScenes] = useState<SavedSceneSummary[]>([]);
   const [watched, setWatched] = useState<SavedScene | null>(null);
@@ -32,8 +38,8 @@ export function SavedScenes({ gameState }: { gameState: GameStateData }) {
     }
   }, [career]);
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (!isMatchOpen) void refresh();
+  }, [refresh, isMatchOpen]);
 
   async function watch(id: string) {
     setError(null);

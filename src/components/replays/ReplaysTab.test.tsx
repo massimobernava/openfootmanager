@@ -105,6 +105,24 @@ describe("ReplaysTab", () => {
   });
 
   /**
+   * Given the replays open with no scene kept
+   * When the user saves one of the last round and closes the match
+   * Then it is in the list below at once.
+   */
+  it("lists a scene as soon as it is saved", async () => {
+    await openReplays();
+    expect(screen.getByText("replays.noneSaved")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "match.scene.watchMatch" })[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "replays.save" }));
+    await screen.findByRole("button", { name: "replays.saved" });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    await waitFor(() => expect(screen.queryByText("replays.noneSaved")).not.toBeInTheDocument());
+    const kept = within(screen.getByRole("table", { name: "replays.savedTitle" }));
+    expect(kept.getAllByRole("row")).toHaveLength(2);
+  });
+
+  /**
    * Given a scene kept from an earlier round
    * When it is watched
    * Then it plays with the numbers worn that day.

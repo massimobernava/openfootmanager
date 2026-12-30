@@ -61,7 +61,7 @@ export default function ReplaysTab({ gameState }: ReplaysTabProps) {
           />
         </CardBody>
       </Card>
-      <SavedScenes gameState={gameState} />
+      <SavedScenes gameState={gameState} isMatchOpen={dialog !== null} />
       {dialog}
     </div>
   );
