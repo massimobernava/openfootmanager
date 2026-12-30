@@ -414,6 +414,10 @@
     }
   },
   "youthAcademy": {
+    "scoutedTitle": "Jóvenes observados",
+    "scoutedHint": "Los jóvenes que han encontrado tus ojeadores, hasta que los fiches o los descartes.",
+    "scoutedNone": "No hay jóvenes pendientes de una decisión.",
+    "scoutedReport": "Informe",
     "title": "Cantera",
     "playersUnder21": "{{count}} jugadores ≤21",
     "recoveryTitle": "Desarrolla tu cantera",

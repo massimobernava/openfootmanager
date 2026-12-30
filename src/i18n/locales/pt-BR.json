@@ -414,6 +414,10 @@
     }
   },
   "youthAcademy": {
+    "scoutedTitle": "Jovens observados",
+    "scoutedHint": "Os jovens que seus olheiros encontraram, até você contratá-los ou descartá-los.",
+    "scoutedNone": "Nenhum jovem aguardando decisão.",
+    "scoutedReport": "Relatório",
     "title": "Base",
     "playersUnder21": "{{count}} jogadores ≤21",
     "recoveryTitle": "Monte sua base",
