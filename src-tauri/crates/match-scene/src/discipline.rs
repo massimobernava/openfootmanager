@@ -124,7 +124,7 @@ impl<R: Rng> Scene<'_, R> {
 
     /// Now and then a man near the play pulls a muscle, sooner with his legs gone.
     pub(crate) fn somebody_pulls_up(&mut self) {
-        const A_SECOND: f64 = 0.000_004_5;
+        const A_SECOND: f64 = 0.000_003_7;
         let at_risk: Vec<(usize, f64)> = self
             .agents
             .iter()

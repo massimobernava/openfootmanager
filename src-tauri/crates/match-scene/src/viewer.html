@@ -61,12 +61,12 @@
 const EXAMPLES = /*EXAMPLES*/[], LEVELS = /*LEVELS*/[];
 const TEXT = {
   en: { title:"Match scene prototype", scene:"Scene", speed:"Speed", play:"Play", pause:"Pause", moments:"What happened",
-    legend:"Worth is the chance of a goal, in percent; below zero, losing the ball there helps the others more than it is worth. After the dot, what he takes it to be worth: he goes by that, and may be wrong. In italics, what he did not notice. Green is his choice. Faint players only keep their shape until the play reaches them. The bar is how much breath a player has; the ring marks the captain, the small yellow card a man already booked. The dashed line is the offside line; a red outline, with the ball on its way, marks who was beyond it when it was played.",
+    legend:"Worth is the chance of a goal, in percent; below zero, losing the ball there helps the others more than it is worth. After the dot, what he takes it to be worth: he goes by that, and may be wrong. In italics, what he did not notice. Green is his choice. The bar is how much breath a player has; the ring marks the captain, the small yellow card a man already booked. The dashed line is the offside line; a red outline, with the ball on its way, marks who was beyond it when it was played.",
     half:"Half of these scenes are as they come; the other half were picked because they end in a shot.", firstHalf:"First half", secondHalf:"Second half", counterAttack:"counter-attack", ballWon:"ball won", ballKept:"second ball", kickOff:"kick-off", goalKick:"goal kick", fromTheKeeper:"from the goalkeeper", corner:"corner", freeKick:"free kick", penalty:"penalty", throwIn:"throw-in", sentOff:"sent off", injury:"injury",
     corners:"Corners", cornersAbout:"The best headers of each side against each other. The taker picks near post, middle or far post by where the others are short.",
     freeKicks:"Free kicks", freeKicksAbout:"From in front of goal he may shoot over the wall; from the side he puts it in the box.",
     penalties:"Penalties", penaltiesAbout:"He picks a side and the goalkeeper guesses one. The others wait outside for the rebound.",
-    watch:"Show", onwards:"play them one after another", rating:"rating", level:{Goals:"Goals only",BigChances:"Big chances",Chances:"Chances",Promising:"Dangerous attacks",Everything:"Everything"}, noScene:"nothing at this level",
+    watch:"Show", onwards:"play them one after another", rating:"rating", level:{Goals:"Goals only",BigChances:"Big chances",Chances:"Chances",Promising:"Dangerous attacks"}, noScene:"nothing at this level", meanwhile:"the ball is kept",
     firstHalfAbout:"Each side keeps its colour and its half: circles attack to the right, squares to the left.", secondHalfAbout:"Each side keeps its colour and its half: circles attack to the right, squares to the left.",
     firstHalfHalf:"", secondHalfHalf:"",
     trapHalf:"Half of these scenes are as they come; the other half were picked because they end in offside.",
@@ -83,15 +83,15 @@ const TEXT = {
     dribbler:"Dribbler", dribblerAbout:"RW: agility 90, dribbling 90, teamwork 45, told to cut in.",
     nobody:"Ball loose", decided:"His choice at", missed:"not seen", noTraits:"nothing stands out", pitch:"Pitch from above, attack going right",
     Shoot:"Shoot", Pass:"Pass to", ThroughBall:"Ball ahead of", LoftedPass:"Long ball to", LongKick:"Kick it up to", Cross:"Cross to", Dribble:"Carry it", Hold:"Shield it",
-    k:{Pass:"passes",ThroughBall:"plays it into space",LoftedPass:"lifts it over the top",LongKick:"kicks it long",Cross:"crosses",Received:"controls it",Miscontrolled:"loses his touch",RoundsTheKeeper:"salta il portiere",BeatHisMan:"rides the tackle",Tackled:"wins the tackle",Intercepted:"cuts it out",Cleared:"clears",HeaderWon:"wins the header",Shot:"shoots",Blocked:"blocks",Saved:"saves",Spilled:"spills it",Goal:"scores",OffTarget:"misses the target",Offside:"is offside",Foul:"commits a foul",Claimed:"comes out and takes it",YellowCard:"is booked",RedCard:"is sent off",Hurt:"is hurt and cannot go on"},
+    k:{Pass:"passes",ThroughBall:"plays it into space",LoftedPass:"lifts it over the top",LongKick:"kicks it long",Cross:"crosses",Received:"controls it",Miscontrolled:"loses his touch",RoundsTheKeeper:"rounds the goalkeeper",BeatHisMan:"rides the tackle",Tackled:"wins the tackle",Intercepted:"cuts it out",Cleared:"clears",HeaderWon:"wins the header",Shot:"shoots",Blocked:"blocks",Saved:"saves",Spilled:"spills it",Goal:"scores",OffTarget:"misses the target",Offside:"is offside",Foul:"commits a foul",Claimed:"comes out and takes it",YellowCard:"is booked",RedCard:"is sent off",Hurt:"is hurt and cannot go on"},
     o:{Goal:"Goal",Saved:"Saved",OffTarget:"Off target",Tackled:"Tackled",Intercepted:"Intercepted",Cleared:"Cleared",Claimed:"Goalkeeper's ball",Corner:"Corner",Offside:"Offside",Foul:"Foul",OutOfPlay:"Out of play",Recycled:"Turned back"} },
   it: { title:"Prototipo delle scene di gioco", scene:"Scena", speed:"Velocità", play:"Avvia", pause:"Pausa", moments:"Che cosa è successo",
-    legend:"Il valore è la probabilità di arrivare al gol, in percentuale; sotto zero, il rischio di perderla lì supera il vantaggio. Dopo il punto, quanto vale secondo lui: sceglie in base a quello, e può sbagliarsi. In corsivo ciò che non ha notato. In verde la sua scelta. I giocatori sfumati tengono solo la posizione, finché il gioco non arriva da loro. La barretta è il fiato rimasto, l'anello indica il capitano, il cartellino giallo chi è già ammonito. La riga tratteggiata è la linea del fuorigioco; il bordo rosso, con la palla in viaggio, segna chi era oltre la linea quando è partita.",
+    legend:"Il valore è la probabilità di arrivare al gol, in percentuale; sotto zero, il rischio di perderla lì supera il vantaggio. Dopo il punto, quanto vale secondo lui: sceglie in base a quello, e può sbagliarsi. In corsivo ciò che non ha notato. In verde la sua scelta. La barretta è il fiato rimasto, l'anello indica il capitano, il cartellino giallo chi è già ammonito. La riga tratteggiata è la linea del fuorigioco; il bordo rosso, con la palla in viaggio, segna chi era oltre la linea quando è partita.",
     half:"Metà di queste scene sono prese a caso; l'altra metà è scelta perché finisce con un tiro.", firstHalf:"Primo tempo", secondHalf:"Secondo tempo", counterAttack:"contropiede", ballWon:"palla recuperata", ballKept:"seconda palla", kickOff:"calcio d'inizio", goalKick:"rinvio dal fondo", fromTheKeeper:"riparte il portiere", corner:"angolo", freeKick:"punizione", penalty:"rigore", throwIn:"rimessa", sentOff:"espulsione", injury:"infortunio",
     corners:"Angoli", cornersAbout:"I migliori saltatori di una squadra contro quelli dell'altra. Chi batte sceglie primo palo, centro o secondo palo, dove gli altri sono scoperti.",
     freeKicks:"Punizioni", freeKicksAbout:"Davanti alla porta può tirare sopra la barriera; dal lato la mette in area.",
     penalties:"Rigori", penaltiesAbout:"Chi tira sceglie un lato e il portiere ne indovina uno. Gli altri aspettano fuori area la respinta.",
-    watch:"Mostra", onwards:"una dopo l'altra", rating:"voto", level:{Goals:"Solo i gol",BigChances:"Grandi occasioni",Chances:"Occasioni",Promising:"Azioni pericolose",Everything:"Tutto"}, noScene:"nessuna azione a questo livello",
+    watch:"Mostra", onwards:"una dopo l'altra", rating:"voto", level:{Goals:"Solo i gol",BigChances:"Grandi occasioni",Chances:"Occasioni",Promising:"Azioni pericolose"}, noScene:"nessuna azione a questo livello", meanwhile:"possesso palla",
     firstHalfAbout:"Ogni squadra ha sempre lo stesso colore e lo stesso lato: i cerchi attaccano a destra, i quadrati a sinistra.", secondHalfAbout:"Ogni squadra ha sempre lo stesso colore e lo stesso lato: i cerchi attaccano a destra, i quadrati a sinistra.",
     firstHalfHalf:"", secondHalfHalf:"",
     trapHalf:"Metà di queste scene sono prese a caso; l'altra metà è scelta perché finisce in fuorigioco.",
@@ -108,7 +108,7 @@ const TEXT = {
     dribbler:"Dribblatore", dribblerAbout:"RW: agilità 90, dribbling 90, gioco di squadra 45, deve tagliare verso la porta.",
     nobody:"Palla libera", decided:"La sua scelta a", missed:"non visto", noTraits:"nessuna qualità spicca", pitch:"Campo dall'alto, attacco verso destra",
     Shoot:"Tiro", Pass:"Passaggio a", ThroughBall:"Palla in profondità per", LoftedPass:"Lancio per", LongKick:"Rinvio lungo per", Cross:"Cross per", Dribble:"Avanza palla al piede", Hold:"Protegge palla",
-    k:{Pass:"passa",ThroughBall:"serve nello spazio",LoftedPass:"lancia lungo",LongKick:"rinvia lungo",Cross:"crossa",Received:"controlla",Miscontrolled:"sbaglia il controllo",RoundsTheKeeper:"@",BeatHisMan:"resiste al contrasto",Tackled:"vince il contrasto",Intercepted:"intercetta",Cleared:"allontana",HeaderWon:"vince il duello aereo",Shot:"tira",Blocked:"respinge il tiro",Saved:"para",Spilled:"non trattiene",Goal:"segna",OffTarget:"manca la porta",Offside:"è in fuorigioco",Foul:"commette fallo",Claimed:"esce e la blocca",YellowCard:"è ammonito",RedCard:"è espulso",Hurt:"si fa male e deve uscire"},
+    k:{Pass:"passa",ThroughBall:"serve nello spazio",LoftedPass:"lancia lungo",LongKick:"rinvia lungo",Cross:"crossa",Received:"controlla",Miscontrolled:"sbaglia il controllo",RoundsTheKeeper:"salta il portiere",BeatHisMan:"resiste al contrasto",Tackled:"vince il contrasto",Intercepted:"intercetta",Cleared:"allontana",HeaderWon:"vince il duello aereo",Shot:"tira",Blocked:"respinge il tiro",Saved:"para",Spilled:"non trattiene",Goal:"segna",OffTarget:"manca la porta",Offside:"è in fuorigioco",Foul:"commette fallo",Claimed:"esce e la blocca",YellowCard:"è ammonito",RedCard:"è espulso",Hurt:"si fa male e deve uscire"},
     o:{Goal:"Gol",Saved:"Parata",OffTarget:"Fuori",Tackled:"Contrasto perso",Intercepted:"Intercettato",Cleared:"Allontanata",Claimed:"Presa del portiere",Corner:"Angolo",Offside:"Fuorigioco",Foul:"Fallo",OutOfPlay:"Palla fuori",Recycled:"Azione rallentata"},
     a:{pace:"velocità",stamina:"resistenza",strength:"forza",agility:"agilità",passing:"passaggio",shooting:"tiro",tackling:"contrasto",dribbling:"dribbling",defending:"difesa",positioning:"posizionamento",vision:"visione",decisions:"decisioni",composure:"freddezza",aggression:"aggressività",teamwork:"gioco di squadra",leadership:"leadership",handling:"presa",reflexes:"riflessi",aerial:"gioco aereo"} },
 };
@@ -132,6 +132,10 @@ function club(index) {
   return { club: attacks === first ? "home" : "away", keeper: player.side === "goalkeeper" || player.label === "GK" };
 }
 canvas.height = Math.round(70 * SCALE);
+// The way from the last scene to this one, for two that come one after the other with the ball in play.
+// Nobody covers it faster than a man can run, in metres a second.
+const GLIDE = { least: 1.5, faster: 2, run: 9 };
+let lead = null;
 let example = 0, scene = null, time = 0, playing = false, last = 0, shownChoice = null;
 
 // Far from goal every option is worth a fraction of a percent, below nothing when losing it is likelier.
@@ -160,8 +164,23 @@ function list() {
   $("scene").replaceChildren(...wanted.map(([s, i]) => { const o = el("option", name(s, i)); o.value = i; return o; }));
   if (wanted.length) open(wanted[0][1]); else { const o = el("option", T.noScene); o.value = -1; $("scene").append(o); }
 }
-function open(index) {
+/** Where everybody was as `before` ended, seen from the side that has the ball in `after`, by the places of `after`. */
+function whereTheyWere(before, after) {
+  const end = before.frames.at(-1), start = after.frames[0], swapped = before.caption.at_home !== after.caption.at_home;
+  const seen = (p) => swapped ? { x: 105 - p.x, y: 68 - p.y } : p;
+  const who = (s, p) => [(p.side === "attack") === s.caption.at_home, p.name, p.label].join("/");
+  const were = new Map(before.players.map((p, i) => [who(before, p), seen(end.players[i])]));
+  // Whoever has just come on is where he starts.
+  return { ball: seen(end.ball), players: after.players.map((p, i) => were.get(who(after, p)) ?? start.players[i]) };
+}
+function open(index, before = null) {
+  lead = null;
   scene = EXAMPLES[example].scenes[index]; time = 0; turned = scene.caption ? !scene.caption.at_home : false; $("score").textContent = scene.caption ? `${scene.caption.minute}' · ${scene.caption.score}` : ""; shownChoice = undefined;
+  if (before) {
+    const were = whereTheyWere(before, scene), start = scene.frames[0].players, passed = scene.caption.since_the_last;
+    const furthest = Math.max(...were.players.map((p, i) => Math.hypot(p.x - start[i].x, p.y - start[i].y)));
+    lead = { ...were, passed, seconds: Math.max(GLIDE.least, passed, furthest / GLIDE.run) }; time = -lead.seconds;
+  }
   $("time").max = scene.frames.at(-1).time;
   $("log").replaceChildren(...scene.moments.map((m) => {
     const li = document.createElement("li"), b = el("button", `${scene.players[m.player].name} ${T.k[m.kind]}`);
@@ -171,6 +190,11 @@ function open(index) {
   draw();
 }
 function moment() {
+  if (time < 0 && lead) {
+    const s = 1 + time / lead.seconds, eased = s * s * (3 - 2 * s), first = scene.frames[0];
+    const mix = (p, q) => ({ x: p.x + (q.x - p.x) * eased, y: p.y + (q.y - p.y) * eased });
+    return { frame: { ...first, carrier: null, offside: [] }, ball: mix(lead.ball, first.ball), players: lead.players.map((p, n) => mix(p, first.players[n])) };
+  }
   const f = scene.frames; let i = 0;
   while (i < f.length - 2 && f[i + 1].time <= time) i++;
   const a = f[i], b = f[i + 1] ?? a, s = b.time > a.time ? Math.min(1, Math.max(0, (time - a.time) / (b.time - a.time))) : 0;
@@ -237,7 +261,7 @@ function draw() {
     if (under) { pen.fillStyle = "#fff"; pen.font = "13px system-ui"; pen.fillText(under, x, y + 32); }
   });
   const [bx, by] = at(now.ball); pen.fillStyle = "#fff"; pen.strokeStyle = "#10202c"; pen.lineWidth = 2; pen.beginPath(); pen.arc(bx, by, 7, 0, 7); pen.fill(); pen.stroke();
-  $("time").value = time; $("clock").textContent = `${time.toFixed(1)}s`; $("play").textContent = playing ? T.pause : T.play;
+  $("time").value = time; $("clock").textContent = time < 0 ? (lead.passed ? `${T.meanwhile} · ${((1 + time / lead.seconds) * lead.passed).toFixed(1)}s` : T.counterAttack) : `${time.toFixed(1)}s`; $("play").textContent = playing ? T.pause : T.play;
   [...$("log").children].forEach((li, i) => li.classList.toggle("now", Math.abs(scene.moments[i].time - time) < 0.25));
   if (choice !== shownChoice) { shownChoice = choice; panel(choice); }
 }
@@ -255,11 +279,15 @@ function panel(choice) {
 }
 function tick(stamp) {
   if (!playing) return;
-  time += Math.min(0.1, (stamp - last) / 1000) * $("speed").value; last = stamp;
+  time += Math.min(0.1, (stamp - last) / 1000) * $("speed").value * (time < 0 ? GLIDE.faster : 1); last = stamp;
   const end = scene.frames.at(-1).time;
   if (time >= end) {
     const next = $("scene").selectedIndex + 1;
-    if (EXAMPLES[example].clubs && $("next").checked && next < $("scene").options.length) { $("scene").selectedIndex = next; open(+$("scene").value); }
+    if (EXAMPLES[example].clubs && $("next").checked && next < $("scene").options.length) {
+      const before = +$("scene").value; $("scene").selectedIndex = next; const after = +$("scene").value;
+      const all = EXAMPLES[example].scenes, follows = after === before + 1 && all[after].caption.since_the_last !== null;
+      open(after, follows ? all[before] : null);
+    }
     else { time = end; playing = false; }
   }
   draw(); requestAnimationFrame(tick);

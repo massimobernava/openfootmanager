@@ -174,15 +174,17 @@ impl<R: Rng> Scene<'_, R> {
             + towards_ball * (0.35 * (gap - drops))
             + self.misplaced(index, 1.3);
         let target = self.hands_him_on(index, target);
+        // The man out on the other flank is left to it: the ball takes long enough to get there.
+        let target = self.close_to_the_others(index, target);
         // Going with his man is what breaks up a line.
         let in_line = self.with_the_line(index, target);
         let target = in_line + (target - in_line) * 0.5 * follows;
         let agent = &mut self.agents[index];
         agent.target = kept_on_the_pitch(target);
-        agent.urgency = if agent.at.distance(target) > 3.0 || running.length() > 5.0 {
-            1.0
-        } else {
-            0.6
+        agent.urgency = match agent.gets_back(target) {
+            Some(gets_back) if agent.line == Line::Attack => gets_back,
+            _ if agent.at.distance(target) > 3.0 || running.length() > 5.0 => 1.0,
+            _ => 0.6,
         };
     }
 
@@ -241,7 +243,8 @@ impl<R: Rng> Scene<'_, R> {
     fn hold_the_line(&mut self, index: usize) {
         let ball = self.ball.at;
         if self.builds_up && ball.x < ENTRY {
-            let place = self.with_the_line(index, self.place_of(index, ball));
+            let place = self.close_to_the_others(index, self.place_of(index, ball));
+            let place = self.with_the_line(index, place);
             let agent = &mut self.agents[index];
             agent.target = place;
             agent.urgency = 0.7;
@@ -255,7 +258,8 @@ impl<R: Rng> Scene<'_, R> {
         };
         let x = agent.anchor.x.max((ball.x + back).min(98.0));
         let y = agent.anchor.y + (ball.y - agent.anchor.y) * 0.35;
-        let target = self.with_the_line(index, Vec2::new(x, y));
+        let place = self.close_to_the_others(index, Vec2::new(x, y));
+        let target = self.with_the_line(index, place);
         let agent = &mut self.agents[index];
         agent.target = target;
         agent.urgency = 0.7;

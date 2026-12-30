@@ -45,6 +45,9 @@ pub struct Caption {
     /// How much it is worth watching, 0 to 100, on its own and in the match as it stood.
     pub rating: u8,
     pub rating_in_match: u8,
+    /// Seconds the ball was kept, out of sight, since the scene before it. None if play had stopped,
+    /// when nobody wonders how the players got where they are.
+    pub since_the_last: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

@@ -150,7 +150,7 @@ impl<R: Rng> Scene<'_, R> {
         } else {
             1.0
         };
-        let reach = up * (1.35 + set_for_it + (seconds - sees_it).max(0.0) * dives);
+        let reach = up * (1.31 + set_for_it + (seconds - sees_it).max(0.0) * dives);
         chance(self.rng, logistic((reach - away) * 2.6).min(0.96))
     }
 

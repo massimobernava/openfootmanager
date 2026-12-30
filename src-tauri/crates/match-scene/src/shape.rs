@@ -1,8 +1,8 @@
 //! Where a side stands: as the scene opens, and for the players the play is not near.
 //!
-//! All twenty-two are on the pitch. Those near the ball think for themselves (`off_ball`,
-//! `defending`); the rest keep their place in the shape, which costs next to nothing, until the
-//! play comes to them.
+//! All twenty-two are on the pitch and think for themselves (`off_ball`, `defending`), unless a scene
+//! asks for fewer: then those the play is not near keep their place in the shape. Either way a side
+//! keeps together around the ball (`Band`).
 
 use rand::Rng;
 
@@ -199,7 +199,52 @@ fn place(agent: &Agent, ball: Vec2) -> Vec2 {
     kept_on_the_pitch(Vec2::new(x.max(3.0), y))
 }
 
+/// How a side closes up around the ball: across the pitch it keeps to a band that slides with it, so
+/// that with the ball on one flank the men of the other come in.
+struct Band {
+    /// Metres each way from its middle.
+    half: f64,
+    /// How much of the ball's way across its middle goes along.
+    slides: f64,
+    /// How much of the way out of it a man who has reason to go still goes.
+    lets_out: f64,
+}
+
+/// Real sides stand 52 metres across with the ball and 39 without it on average (Zhang, LJMU 2022).
+const WITH_THE_BALL: Band = Band {
+    half: 18.0,
+    slides: 0.3,
+    lets_out: 0.4,
+};
+const WITHOUT_IT: Band = Band {
+    half: 25.0,
+    slides: 0.5,
+    lets_out: 0.5,
+};
+
+impl Band {
+    fn keeps(&self, y: f64, ball: Vec2, wide: f64) -> f64 {
+        let middle = CENTRE + self.slides * (ball.y - CENTRE);
+        let half = self.half * wide;
+        let out = y - middle;
+        middle + out.clamp(-half, half) + self.lets_out * (out - out.clamp(-half, half))
+    }
+}
+
 impl<R: Rng> Scene<'_, R> {
+    /// `place`, no further from the ball's side of the pitch than a side that keeps together allows.
+    pub(crate) fn close_to_the_others(&self, index: usize, place: Vec2) -> Vec2 {
+        let agent = &self.agents[index];
+        let (band, wide) = match agent.side {
+            Side::Attack => (
+                &WITH_THE_BALL,
+                self.attack.width * agent.role.width.max(1.0),
+            ),
+            Side::Defence => (&WITHOUT_IT, self.defence.spread),
+        };
+        Vec2::new(place.x, band.keeps(place.y, self.ball.at, wide))
+    }
+
     /// How far a move from the back has come, 0 at its own goal and 1 at the final third, where
     /// every attack has the same shape. 1 in a scene that did not start there.
     fn up_the_pitch(&self, ball: Vec2) -> f64 {
@@ -239,7 +284,8 @@ impl<R: Rng> Scene<'_, R> {
         };
         let up = self.up_the_pitch(ball);
         if up < 1.0 {
-            return agent.at_the_back + (agent.anchor - agent.at_the_back) * up;
+            let place = agent.at_the_back + (agent.anchor - agent.at_the_back) * up;
+            return self.close_to_the_others(index, place);
         }
         // The shape moves up with the ball. On the break they go ahead of it rather than wait.
         let moved = ball.x - ENTRY;
@@ -248,7 +294,7 @@ impl<R: Rng> Scene<'_, R> {
         } else {
             moved + 14.0 * self.hurry()
         };
-        agent.anchor + Vec2::new(further, 0.0)
+        self.close_to_the_others(index, agent.anchor + Vec2::new(further, 0.0))
     }
 
     pub(crate) fn keep_shape(&mut self, index: usize) {
@@ -268,32 +314,21 @@ impl<R: Rng> Scene<'_, R> {
             target.x = target.x.min(furthest);
         }
         let breaking = agent.side == Side::Attack && agent.joins_a_break() && hurry > 0.5;
-        let caught_ahead = agent.side == Side::Defence && agent.at.x < target.x - 4.0;
-        agent.urgency = match (caught_ahead, agent.line) {
-            // The forwards leave the running back to the others.
-            (true, Line::Attack) => 0.5,
-            (true, _) => 0.7 + 0.3 * agent.skills.teamwork,
+        agent.urgency = if let Some(gets_back) = agent.gets_back(target) {
+            gets_back
+        } else if breaking && agent.at.x < target.x {
             // A break is joined at a run or not at all.
-            (false, _) if breaking && agent.at.x < target.x => 0.8 + 0.2 * agent.skills.teamwork,
-            (false, _) => (agent.at.distance(target) / 14.0).clamp(0.3, 0.75),
+            0.8 + 0.2 * agent.skills.teamwork
+        } else {
+            (agent.at.distance(target) / 14.0).clamp(0.3, 0.75)
         };
         agent.target = target;
         agent.running_behind = false;
         agent.thinks_at = now + 0.5;
     }
 
-    /// How many of a side join in. One that sends its men forward has another there to be found, and
-    /// one that keeps them back one fewer.
-    fn join_in(&self, side: Side) -> usize {
-        const A_MAN_MORE: f64 = 4.0;
-        if side == Side::Defence {
-            return self.thinking;
-        }
-        let more = (self.attack.commits / A_MAN_MORE).trunc().clamp(-1.0, 2.0);
-        self.thinking.saturating_add_signed(more as isize)
-    }
-
-    /// Picks, on each side, the players the play is near. They think; the others keep the shape.
+    /// Picks, on each side, the players the play is near, as many as are to think. The others, if any,
+    /// keep the shape.
     pub(crate) fn find_who_is_involved(&mut self) {
         if self.now < self.looks_again_at {
             return;
@@ -303,7 +338,6 @@ impl<R: Rng> Scene<'_, R> {
         self.follow_the_leaders();
         self.call_the_line();
         for side in [Side::Attack, Side::Defence] {
-            let thinking = self.join_in(side);
             let mut near: Vec<(usize, f64)> = self
                 .agents
                 .iter()
@@ -314,7 +348,7 @@ impl<R: Rng> Scene<'_, R> {
             near.sort_by(|a, b| a.1.total_cmp(&b.1));
             for (rank, (index, _)) in near.into_iter().enumerate() {
                 let close = self.agents[index].at.distance(self.ball.at) < 9.0;
-                let involved = rank < thinking || close;
+                let involved = rank < self.thinking || close;
                 let agent = &mut self.agents[index];
                 if involved && !agent.involved {
                     agent.thinks_at = self.now;

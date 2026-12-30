@@ -103,6 +103,7 @@ fn watch(fixture: &Fixture, seed: u64) -> Result<Vec<Example>, String> {
             at_home: one.side == Side::Home,
             rating: rating(&result),
             rating_in_match: rating_in_a_match(&result, minute, ahead_by),
+            since_the_last: one.follows_on().then_some(one.settling),
         });
         recording.thin_out(2);
         halves[usize::from(one.second_half)].push(recording);

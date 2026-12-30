@@ -289,6 +289,17 @@ impl Agent {
             Line::Attack => true,
         }
     }
+
+    /// How hard a man of the side without the ball runs back to `place`, if play has gone past him.
+    /// The forwards leave it to the others, and stay up for when it is won.
+    pub fn gets_back(&self, place: Vec2) -> Option<f64> {
+        let left_behind = self.side == Side::Defence && self.at.x < place.x - 4.0;
+        let gets_back = match self.line {
+            Line::Attack => 0.5,
+            Line::Goalkeeper | Line::Defence | Line::Midfield => 0.7 + 0.3 * self.skills.teamwork,
+        };
+        left_behind.then_some(gets_back)
+    }
 }
 
 impl Setup {

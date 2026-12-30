@@ -9,23 +9,22 @@ use serde::Serialize;
 use crate::discipline::Card;
 use crate::sim::{Outcome, SceneResult};
 
-/// How much a viewer asks to see. Each takes in the ones before it.
+/// How much a viewer asks to see. Each takes in the ones before it. There is no level for everything:
+/// a match is a chain of scenes with the quiet play between them left out, not one film.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub enum Detail {
     Goals,
     BigChances,
     Chances,
     Promising,
-    Everything,
 }
 
 impl Detail {
-    pub const ALL: [Detail; 5] = [
+    pub const ALL: [Detail; 4] = [
         Detail::Goals,
         Detail::BigChances,
         Detail::Chances,
         Detail::Promising,
-        Detail::Everything,
     ];
 
     /// The least a scene has to be rated to be shown.
@@ -35,7 +34,6 @@ impl Detail {
             Detail::BigChances => 75,
             Detail::Chances => 55,
             Detail::Promising => 25,
-            Detail::Everything => 0,
         }
     }
 }

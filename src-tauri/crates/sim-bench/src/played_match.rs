@@ -87,6 +87,11 @@ impl Played {
         Some((side, player, foul.card?))
     }
 
+    /// Whether the ball never went dead between the scene before and this one.
+    pub(crate) fn follows_on(&self) -> bool {
+        matches!(self.start, Start::Won { .. } | Start::Kept { .. })
+    }
+
     /// Key of how it began in the viewer's texts.
     pub(crate) fn began(&self) -> &'static str {
         match self.start {

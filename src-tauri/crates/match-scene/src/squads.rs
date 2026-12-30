@@ -5,8 +5,12 @@ use crate::model::{outfield, Attributes, Foot, Line, Opening, Player, Role, Setu
 use crate::set_piece::best_taker;
 use crate::shape::share_the_flanks;
 
-/// Outfield players a side who think for themselves at a time, unless told otherwise.
-pub const PLAYERS_THINKING: usize = 6;
+/// Outfield players a side who think for themselves: all of them. With six, those away from the ball
+/// only kept the shape, and were seen standing where nobody would; the other four cost a tenth of a
+/// second a match.
+pub const PLAYERS_THINKING: usize = 10;
+/// How many of the most advanced may have the ball as a settled attack opens.
+const MAY_START_WITH_IT: usize = 6;
 
 const FOUR_THREE_THREE: [(&str, Line, f64, Role); 11] = [
     ("GK", Line::Goalkeeper, 0.0, Role::STANDARD),
@@ -63,7 +67,7 @@ pub fn setup(attack: &[Player], defence: &[Player], carrier: usize) -> Setup {
         defenders: outfield(defence, false),
         goalkeeper: goalkeeper(defence),
         opening: Opening::Settled,
-        carrier: carrier % PLAYERS_THINKING,
+        carrier: carrier % MAY_START_WITH_IT,
         thinking: PLAYERS_THINKING,
         attack: Tactics::default(),
         defence: Tactics::default(),

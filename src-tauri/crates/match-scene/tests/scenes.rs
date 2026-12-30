@@ -2,7 +2,7 @@
 //! attribute shows in the part of the play it is there for.
 
 use match_scene::lab::{rate, run, with_attribute, Totals, Whose};
-use match_scene::model::{Attribute, Line, Player, Role, Tactics, GOAL};
+use match_scene::model::{Attribute, Line, Player, Role, Setup, Tactics, GOAL};
 use match_scene::record::{MomentKind, OptionKind};
 use match_scene::squads::{
     counter, even_side, from_the_back, high_press, in_midfield, setup, won_at,
@@ -97,7 +97,52 @@ fn a_settled_defence_has_more_players_behind_the_ball_than_one_caught_out() {
     assert!(settled > 2 * caught_out, "{settled} against {caught_out}");
 }
 
-/// Given scenes on the whole pitch,
+/// Given a scene on the whole pitch,
+/// When it is watched to the end,
+/// Then every outfield player of both sides thinks for himself all along, however far the ball is.
+#[test]
+fn everybody_thinks_for_himself_wherever_the_ball_is() {
+    let side = even_side(70.0);
+    for seed in 0..20 {
+        let setup = counter(&side, &side, won_at(seed as usize));
+        let (_, recording) = play_recorded(&setup, &mut StdRng::seed_from_u64(seed));
+        for frame in &recording.frames {
+            let thinking = recording.players.iter().zip(&frame.involved);
+            let mut idle = thinking.filter(|(player, thinks)| player.label != "GK" && !**thinks);
+            assert!(idle.next().is_none(), "seed {seed} at {}", frame.time);
+        }
+    }
+}
+
+/// Given attacks that come up one flank,
+/// When each has been going on for three seconds,
+/// Then the furthest defender on the other flank has come well in from it: a side keeps together on
+///     the ball's side of the pitch.
+#[test]
+fn the_men_of_the_other_flank_come_in_towards_the_ball() {
+    let side = even_side(70.0);
+    let mut far_from_the_middle = Vec::new();
+    for seed in 0..200 {
+        let setup = in_midfield(&side, &side, Vec2::new(50.0, 8.0));
+        let (_, recording) = play_recorded(&setup, &mut StdRng::seed_from_u64(seed));
+        let later = recording.frames.iter().find(|frame| frame.time >= 3.0);
+        let Some(frame) = later.filter(|frame| frame.ball.y < 17.0) else {
+            continue;
+        };
+        let defenders = recording.players.iter().zip(&frame.players);
+        let furthest = defenders
+            .filter(|(player, _)| player.side == "defence")
+            .map(|(_, at)| at.y - 34.0)
+            .fold(0.0, f64::max);
+        far_from_the_middle.push(furthest);
+    }
+    let count = far_from_the_middle.len();
+    let mean = far_from_the_middle.iter().sum::<f64>() / count as f64;
+    assert!(count > 50, "only {count} stayed on the flank");
+    assert!(mean < 13.0, "{mean:.1} metres past the middle");
+}
+
+/// Given scenes with six a side to think,
 /// When they are watched to the end,
 /// Then the play never has the whole side thinking, and it reaches players who began outside it.
 #[test]
@@ -105,7 +150,10 @@ fn players_join_the_play_as_it_reaches_them() {
     let side = even_side(70.0);
     let mut joined = 0;
     for seed in 0..100 {
-        let setup = counter(&side, &side, won_at(seed as usize));
+        let setup = Setup {
+            thinking: 6,
+            ..counter(&side, &side, won_at(seed as usize))
+        };
         let (_, recording) = play_recorded(&setup, &mut StdRng::seed_from_u64(seed));
         let (first, last) = (
             &recording.frames[0],
