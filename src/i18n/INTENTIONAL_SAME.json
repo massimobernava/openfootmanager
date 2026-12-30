@@ -35,6 +35,7 @@
     "playerProfile.contractSheet.range"
   ],
   "de": [
+    "common.nationalityShort",
     "teamSelect.simulation",
     "teamSelect.table.transfers",
     "settings.sidebarBehaviourOptions.normal",
@@ -154,6 +155,7 @@
     "match.scene.outcome.Foul"
   ],
   "fr": [
+    "common.nationalityShort",
     "worldEditor.home.colClubs",
     "worldEditor.home.colAction",
     "teamSelect.scope.regionMeta",
@@ -439,7 +441,8 @@
     "playerProfile.overview.axes.vision",
     "playerProfile.overview.axes.composure",
     "playerProfile.overview.axes.reflexes",
-    "playerProfile.overview.axes.agility"
+    "playerProfile.overview.axes.agility",
+    "home.board.whyFactor"
   ],
   "pt-BR": [
     "settings.sidebarBehaviourOptions.normal",
@@ -491,6 +494,7 @@
     "playerProfile.overview.axes.composure",
     "playerProfile.overview.axes.reflexes",
     "playerProfile.overview.axes.agility",
+    "home.board.whyFactor",
     "match.scene.showChances",
     "replays.title"
   ],
@@ -541,7 +545,8 @@
     "playerProfile.overview.axes.vision",
     "playerProfile.overview.axes.composure",
     "playerProfile.overview.axes.reflexes",
-    "playerProfile.overview.axes.agility"
+    "playerProfile.overview.axes.agility",
+    "home.board.whyFactor"
   ],
   "ru": ["dashboard.recapTransferLine"],
   "zh-CN": ["be.news.roundup.resultLine", "be.news.preseasonDigest.resultLine"],

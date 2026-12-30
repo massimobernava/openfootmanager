@@ -27,13 +27,13 @@
 //! other build's index records. A copy cut short on disk keeps its header, and must not stand in
 //! for the career here.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Serialize;
 use ts_rs::TS;
 
 use crate::save_copy::{header_of, is_hot_journal, played_later, sidecar};
-use crate::save_index::{SaveEntry, compute_checksum, load_index};
+use crate::save_index::{SaveEntry, compute_checksum, file_in, load_index};
 
 /// A career here whose copy in the other build has been played since.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -119,13 +119,6 @@ fn is_regular_file(path: &Path) -> bool {
 /// is something.
 fn is_absent(path: &Path) -> bool {
     matches!(std::fs::symlink_metadata(path), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
-}
-
-/// `db_filename` in `dir`, or `None` when the name reaches outside it (a path, `..`): the other
-/// build's index is read, never trusted to point anywhere else.
-fn file_in(dir: &Path, db_filename: &str) -> Option<PathBuf> {
-    let name = Path::new(db_filename);
-    (name.file_name() == Some(name.as_os_str())).then(|| dir.join(name))
 }
 
 /// A save with tables and no write under way: no hot rollback journal and no write-ahead log
@@ -767,5 +760,22 @@ mod tests {
 
         assert_eq!(names(&listed), vec!["Treble"]);
         assert_eq!(snapshot(builds.other.path()), before);
+    }
+
+    /// Given a career played on elsewhere, when checking whether the other copy
+    /// includes this one, then the recorded source must match the local text exactly.
+    #[test]
+    fn a_change_of_utc_suffix_breaks_the_link_to_the_recorded_source() {
+        let builds = copied_to_the_other_build();
+        let mut own = builds.owner_index().remove(0);
+        let mut other = builds.other_index().remove(0);
+        other.last_played_at = LATER.into();
+        for (local, alternate) in [("Z", "+00:00"), ("+00:00", "Z")] {
+            own.last_played_at = format!("2026-07-01T00:00:00{local}");
+            other.copied_from_played_at = own.last_played_at.clone();
+            assert!(holds_everything_here(&own, &other));
+            other.copied_from_played_at = format!("2026-07-01T00:00:00{alternate}");
+            assert!(!holds_everything_here(&own, &other));
+        }
     }
 }

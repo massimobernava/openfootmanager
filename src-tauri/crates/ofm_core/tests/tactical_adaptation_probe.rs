@@ -578,16 +578,20 @@ fn report_how_far_clubs_drift_from_their_blueprint() {
 /// #1132 brought shots on target and their conversion to real football's.
 #[test]
 fn the_form_triggers_are_read_off_the_scoring_rate_they_were_calibrated_on() {
-    let world = generator::generate_world_seeded(
-        seed(),
-        &generator::definitions::DefinitionSources::embedded_only(),
-    );
-    let mut league = one_league(&world);
-    for _ in 0..(7 + 7 * weeks() as usize) {
-        turn::process_day(&mut league);
+    /// One league's season reads anything from 1.44 to 1.97, on the same engine.
+    const SEASONS: u64 = 4;
+    let mut scored = Vec::new();
+    for season in 0..SEASONS {
+        let world = generator::generate_world_seeded(
+            seed() + season,
+            &generator::definitions::DefinitionSources::embedded_only(),
+        );
+        let mut league = one_league(&world);
+        for _ in 0..(7 + 7 * weeks() as usize) {
+            turn::process_day(&mut league);
+        }
+        scored.extend(form_windows(&league).0);
     }
-
-    let (scored, _) = form_windows(&league);
     assert!(!scored.is_empty(), "the probe season played no matches");
     let per_game = scored.iter().sum::<f64>() / scored.len() as f64;
     assert!(

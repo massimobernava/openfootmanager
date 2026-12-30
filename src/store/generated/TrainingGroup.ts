@@ -10,4 +10,4 @@ export type TrainingGroup = { id: string, name: string, focus: TrainingFocus,
 /**
  * How hard the group trains; as the team does when `None`, as in saves older than the field.
  */
-intensity: TrainingIntensity | null, player_ids: Array<string>, };
+intensity?: TrainingIntensity | null, player_ids: Array<string>, };

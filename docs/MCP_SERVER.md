@@ -121,13 +121,13 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | Tool | Description |
 |------|-------------|
 | `info_game_summary` | High-level overview: date, league position, finances, next match, unread messages |
-| `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0; see `ofm_core::wire`); not available in competition mode |
+| `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0) and no wage the club doesn't know exactly (null); see `ofm_core::wire`; not available in competition mode |
 | `dev_full_game_state` | Test infrastructure: the whole game as JSON, true potentials included (`ofm_core::wire::truthful_value`), so the harness can compare it with a saved game. Only with `--dev-full-state`; never in competition mode |
 | `info_standings` | Full league table with goal difference |
 | `info_fixtures` | Your team's upcoming fixtures and last five results, in every competition it plays in; each row names its competition |
 | `info_match_preview` | Next opponent details, form, and standings comparison |
 | `info_season_context` | Current season phase and transfer window status |
-| `info_player_profile` | Player card, limited to what the club knows (`ofm_core::player_knowledge`): own players in full; a player at a club in the manager's own division by rating and attributes; a scouted player by the scout's report (attributes and date); anyone else by identity only. Condition, morale, fitness, injury and contract are shown for own players only; potential never |
+| `info_player_profile` | Read a player card and your club's [resumed transfer feedback](#information-visibility) by player ID. The card shows your own players in full, division rivals by rating and attributes, scouted players as reported, and others by identity only. Potential is never shown. |
 | `info_player_stats` | Season and career statistics for a player |
 | `info_player_match_history` | Match-by-match performance for a player |
 | `info_team_profile` | Team details: squad size, standings position, recent form, finances |
@@ -141,8 +141,8 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 
 | Tool | Description |
 |------|-------------|
-| `time_advance` | Advance one day. Matches are auto-simulated in delegate mode. Returns round summary on match days. Refused while a stopping blocker stands (see `time_check_blockers`): the reply lists them, and the squad, contract or other problem has to be resolved first, as on the screen. |
-| `time_skip_to_match_day` | Fast-forward day by day until your club has a match in any competition, then use `time_advance` or `match_start` to play it. Reports `blocked` with the reasons when a blocker exists before the skip, arises between days, or results from playing a day. Other outcomes are `fired` if the board sacks you, `match_day_today` if you already have a match today, and `aborted` after 60 days without one. |
+| `time_advance` | Advance one day. Matches are auto-simulated in delegate mode. Returns round summary on match days. Refused while a stopping blocker stands (see `time_check_blockers`): the reply lists them. Resolve the squad, contract or other problem, or call again with `continue_anyway: true` (optional, default `false`) to go past them, as the screen's Continue Anyway does. It goes past these warnings only: a live match in progress, or a side with no available players on a match day, is still refused. |
+| `time_skip_to_match_day` | Fast-forward day by day until your club has a match in any competition, then use `time_advance` or `match_start` to play it. Reports `blocked` with the reasons when a blocker exists before the skip, arises between days, or results from playing a day; it has no `continue_anyway`, so an agent that wants to go on uses `time_advance` a day at a time. Other outcomes are `fired` if the board sacks you, `match_day_today` if you already have a match today, and `aborted` after 60 days without one. |
 | `time_check_blockers` | What stops time, from the game's own blocker check (`application::time_blockers`, the list and severities the UI uses; informational items such as unread urgent mail are left out): each blocker has an `id` (`injured_xi`, `incomplete_xi`, `squad_size_crisis`, `planned_contract_exit_crisis`, `key_contract_risk`, `contract_wage_risk`), a `severity`, the `tab` that resolves it and its `params`, plus `live_match_in_progress`. |
 
 ### Squad (7 tools)
@@ -236,7 +236,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | `season_advance` | Roll over a completed season through the same command as the UI, returning its summary and any dismissal. Refuses an incomplete season; use `time_advance` for a day. |
 | `season_get_awards` | View end-of-season awards (Golden Boot, Player of the Year, etc.) |
 | `season_get_league_awards` | The winners recorded for one league's finished season, by `competition_id` and `season`. When that league has none, the error lists the leagues that have awards that season, or the seasons that have any |
-| `season_board_expectation` | The board's target for the agent's league season (a place or a points total, or points only for the matches left after a mid-season takeover), the club's place and points, the off-course guard's own reading of the judged matches (points earned, expected at kick-off, the line they must reach, on course or not), the club's Club OVR rank in the edition, and what the board blames for any fall since it was last satisfied (`results`, `finances` or `both`). The same projection as `get_board_expectation` (`ofm_core::board_view`). |
+| `season_board_expectation` | The board's target for the agent's league season (a place or a points total, or points only for the matches left after a mid-season takeover), the club's place and points, the off-course guard's own reading of the judged matches (points earned, expected at kick-off, the fewest that count as on course, on course or not, and "not judged" before the first judged match), the club's Club OVR rank in the edition, and what the board blames for any fall since it was last satisfied (`results`, `finances` or `both`). The same projection as `get_board_expectation` (`ofm_core::board_view`). |
 
 ### Game Lifecycle (10 tools)
 
@@ -261,14 +261,14 @@ These tools allow agents to play matches interactively instead of delegating the
 
 | Tool | Description |
 |------|-------------|
-| `match_start` | Start a live match (live, spectator, instant). Paired `competition_id` + `fixture_id` select an exact fixture, including a cup, without requiring an index; otherwise `fixture_index` is required and selects the current league mirror. Extra time follows fixture rules; `allows_extra_time` is ignored. |
+| `match_start` | Start a match scheduled for today on the game clock (live, spectator, instant). Use `competition_id` and `fixture_id` together for an exact fixture, including a cup, or `fixture_index` for the current league mirror. Extra time follows fixture rules. `allows_extra_time` is ignored. |
 | `match_step` | Advance the live match by N minutes |
 | `match_command` | Apply a tactical command (substitution, formation change, etc.) for your own side only: a command naming the other side, or given in a match you are not playing in, is refused with `be.error.liveMatch.notYourSide` |
 | `match_snapshot` | Get current match state without advancing time; during a shootout, your own side's kicking order (never the opponent's) |
 | `match_set_shootout_order` | Set your side's penalty shootout order: all your eligible players, reordered, once the shootout has started and before its first kick. A multi-minute `match_step` stops when the shootout starts, so there is always a chance to set it |
 | `match_finish` | Finish the match, apply results, and clean up. A match not yet over is simulated to the end, with the AI managing your side too |
 | `match_team_talk` | Give a team talk (`tone` only) at half-time, half-time of extra time or right after the match, once per moment: the game reads the score for your side and reports the context it used. Refused at any other time, and for a second talk in the same moment |
-| `match_press_conference` | Submit press conference answers affecting squad morale |
+| `match_press_conference` | Submit one press conference per match to affect squad morale. Each `response_id` must exactly match one of the IDs listed in the `answers_json` description. An unknown ID rejects the whole submission and lets you retry. |
 
 ### Jobs (2 tools)
 
@@ -356,6 +356,7 @@ The MCP server uses the **Streamable HTTP** transport (SSE) as defined by the MC
 - **Endpoint**: `http://localhost:<PORT>/mcp`
 - **Protocol**: JSON-RPC 2.0 over Server-Sent Events
 - **Keep-alive**: SSE keep-alive pings every 30 seconds
+- **No web pages**: a request with an `Origin` header, which browsers send, is refused with 403
 - **One connection per server**: Concurrent MCP connections are not supported. An agent that disconnects can reconnect and continue where it left off (game state persists in `StateManager`).
 
 ### Manual test with curl
@@ -449,6 +450,12 @@ performance statistics are public, and they return those of any player in the ga
 - **Scouted players**: the scout report's attributes and its date (use `scout_send` → `scout_get_reports`); not the live rating or condition
 - **Anyone else**: who he is (name, age, position, nationality, team) and nothing more
 
+In every mode, including competition, `info_player_profile` also reports your club's
+`negotiations` when you have pending bids for your player or the bid panel would resume your
+approach to another club. Each entry gives the offer ID, round, mood, tension and patience.
+Older offers without a recorded response use the same round-based feedback as the screen.
+This list omits fees and negotiations between other clubs.
+
 A scouted player's profile carries only the report's attributes and its date, never his condition or
 morale. The raw `info_game_state` dump is not available in competition mode, as described under
 [Competition Mode](#competition-mode).
@@ -527,6 +534,10 @@ src-tauri/src/mcp_server/
 ```
 
 ### Live-match refusal
+
+A fixture scheduled for another day returns `be.error.liveMatch.fixtureNotToday`.
+`match_finish` checks the date again. If the match is no longer today's, it closes it and
+returns the same error without recording a result or ending the day.
 
 While a live-match session exists, `game_save`, `time_advance`,
 `time_skip_to_match_day`, `season_advance`, and a second `match_start` are refused

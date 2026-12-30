@@ -83,6 +83,7 @@ pub mod reputation;
 pub mod retirees;
 pub mod roster;
 pub mod save_notice;
+pub mod saved_objectives;
 pub mod scene_match;
 pub mod schedule;
 pub mod scouting;

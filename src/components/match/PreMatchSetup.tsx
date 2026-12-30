@@ -12,7 +12,7 @@ import PreMatchLineup, {
   POSITION_KEY_STATS,
   getStatVal,
 } from "./PreMatchLineup";
-import { condColor } from "../../lib/playerConditionDisplay";
+import { useConditionBands } from "../../hooks/useConditionBands";
 import { ratingWhenPicked } from "../../lib/readiness";
 import { getSetPieceStats } from "./SetPieceSelector";
 import { FormationPitch } from "./FormationPitch";
@@ -26,7 +26,7 @@ import { PhaseBlueprintPanel } from "../tactics/PhaseBlueprintPanel";
 import { setPlayerRole, setTacticsPhase } from "../../services/squadService";
 import { getRoleOptions } from "../../lib/playerRoles";
 import type { PlayerRole, TacticsPhaseSettings } from "../../store/types";
-import { PitchToken, Select, TeamLogo, ThemeToggle, type PitchFitTone } from "../ui";
+import { PitchToken, Select, TeamLogo, ThemeToggle, type PitchFitTone, toneTextClass } from "../ui";
 import { ChevronRight, Crown, Footprints, CornerDownRight, CircleDot, Wand2 } from "lucide-react";
 import { naturalPositionOf } from "../../lib/positions";
 import { usePositionTable } from "../../hooks/usePositionGroups";
@@ -50,6 +50,7 @@ export default function PreMatchSetup({
   onUpdateSnapshot,
 }: PreMatchSetupProps) {
   const tierOf = useRatingTiers();
+  const conditionOf = useConditionBands();
   const { t } = useTranslation();
   const positionTable = usePositionTable();
   const [selectedStarterId, setSelectedStarterId] = useState<string | null>(null);
@@ -159,6 +160,7 @@ export default function PreMatchSetup({
           position={displayPosition}
           ovr={player.ovr}
           condition={player.condition}
+          conditionTone={conditionOf(player.condition)?.tone}
           fitTone={fit}
           avatar={
             sp
@@ -213,6 +215,7 @@ export default function PreMatchSetup({
           position={displayPosition}
           ovr={player.ovr}
           condition={player.condition}
+          conditionTone={conditionOf(player.condition)?.tone}
           avatar={
             sp
               ? { full_name: sp.full_name, match_name: sp.match_name, media: sp.media }
@@ -591,7 +594,9 @@ export default function PreMatchSetup({
                       </span>
                     ))}
                   </div>
-                  <span className={`text-xs tabular-nums w-8 text-right ${condColor(p.condition)}`}>
+                  <span
+                    className={`text-xs tabular-nums w-8 text-right ${toneTextClass(conditionOf(p.condition))}`}
+                  >
                     {Math.round(p.condition)}%
                   </span>
                 </div>

@@ -22,7 +22,8 @@ use ofm_core::game::Game;
 use ofm_core::live_player_status::LiveClubStatus;
 use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
 use ofm_core::team_talk_moment::{
-    interval_moment, post_match_moment, TeamTalkMoment, ALREADY_GIVEN_ERROR, NOT_AT_A_BREAK_ERROR,
+    interval_moment, post_match_moment, TeamTalkMoment, TeamTalkTone, ALREADY_GIVEN_ERROR,
+    NOT_AT_A_BREAK_ERROR,
 };
 
 // ---------------------------------------------------------------------------
@@ -56,7 +57,7 @@ pub(crate) fn live_phase_tag(state: &ofm_core::state::StateManager) -> String {
 
 pub fn apply_team_talk_internal(
     game: &mut Game,
-    tone: &str,
+    tone: TeamTalkTone<'_>,
     context: &str,
     seed: u64,
 ) -> Result<Vec<serde_json::Value>, String> {
@@ -243,6 +244,7 @@ fn give_team_talk_at(
     moment: &TeamTalkMoment,
     tone: &str,
 ) -> Result<TeamTalkOutcome, String> {
+    let tone = TeamTalkTone::parse(tone)?;
     if !state.claim_team_talk_moment(&moment.key) {
         return Err(ALREADY_GIVEN_ERROR.to_string());
     }
@@ -250,7 +252,7 @@ fn give_team_talk_at(
     let phase = live_phase_tag(state);
     let talk = state
         .update_game_for(career, |game| {
-            let seed = team_talk_seed_in_phase(game, tone, moment.context, &phase);
+            let seed = team_talk_seed_in_phase(game, tone.name(), moment.context, &phase);
             apply_team_talk_internal(game, tone, moment.context, seed)
         })
         .and_then(|talk| talk);
@@ -358,7 +360,9 @@ pub fn submit_press_conference_on(
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_team_talk_internal, finish_live_match_internal, PressConferenceAnswer};
+    use super::{
+        apply_team_talk_internal, finish_live_match_internal, PressConferenceAnswer, TeamTalkTone,
+    };
     use crate::application::press_conference::apply_press_conference;
     use chrono::{TimeZone, Utc};
     use domain::league::{
@@ -1104,6 +1108,41 @@ mod tests {
         }
     }
 
+    /// Given a completed match, when a later answer is unknown, then neither answer takes effect.
+    #[test]
+    fn an_unknown_answer_leaves_the_whole_press_conference_available() {
+        let state = StateManager::new();
+        state.set_game(squad_at(50));
+        let snapshot =
+            || state.get_game(|game| (game.revision, morale_snapshot(game), game.news.len()));
+        let before = snapshot();
+        let answers = [
+            press_answer("result", "confident", ""),
+            press_answer("player_focus", "prasie", "t1_mid0"),
+        ];
+        let career = ofm_core::state::Career::Active;
+        let result = super::submit_press_conference_on(&state, career, &answers);
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.liveMatch.unknownPressAnswer")
+        );
+        assert_eq!(snapshot(), before);
+        super::submit_press_conference_on(&state, career, &answers[..1]).unwrap();
+    }
+
+    /// Given the tactical question, when the answer is brief, then it is published without a morale draw.
+    #[test]
+    fn a_brief_tactical_answer_keeps_the_squad_morale() {
+        let mut game = squad_at(50);
+        let before = morale_snapshot(&game);
+        let articles = game.news.len();
+        let outcome =
+            apply_press_conference(&mut game, &[press_answer("tactics", "brief", "")]).unwrap();
+        assert_eq!(outcome.morale_delta, 0);
+        assert_eq!(morale_snapshot(&game), before);
+        assert_eq!(game.news.len(), articles + 1);
+    }
+
     fn morale_after_a_press_conference(seed: u64) -> Vec<u8> {
         let mut game = game_after_a_match();
         game.seed = seed;
@@ -1158,8 +1197,20 @@ mod tests {
         let mut steady = squad_at(50);
         let mut unhappy = squad_at(0);
 
-        apply_team_talk_internal(&mut steady, "aggressive", "losing", 7).unwrap();
-        apply_team_talk_internal(&mut unhappy, "aggressive", "losing", 7).unwrap();
+        apply_team_talk_internal(
+            &mut steady,
+            TeamTalkTone::parse("aggressive").unwrap(),
+            "losing",
+            7,
+        )
+        .unwrap();
+        apply_team_talk_internal(
+            &mut unhappy,
+            TeamTalkTone::parse("aggressive").unwrap(),
+            "losing",
+            7,
+        )
+        .unwrap();
 
         let expected = expected_from_zero(&steady);
         assert!(
@@ -1345,8 +1396,8 @@ mod tests {
 
     #[test]
     fn a_second_press_conference_on_the_same_day_is_rejected() {
-        // Both articles would carry `press_conf_<date>`, so the second is unreachable in a news
-        // list that selects by id — and the squad would take the morale swing twice.
+        // Both articles would carry the same id, so the second is unreachable in a news list that
+        // selects by id — and the squad would take the morale swing twice.
         let mut game = game_after_a_match();
         let answers = vec![press_answer("q1", "praise", "")];
         apply_press_conference(&mut game, &answers).expect("first conference applied");
@@ -1361,6 +1412,237 @@ mod tests {
         assert_eq!(game.news.len(), 1, "no second article");
         let morale_now: Vec<u8> = game.players.iter().map(|p| p.morale).collect();
         assert_eq!(morale_now, morale_after_first, "and no second morale swing");
+    }
+
+    const ALREADY_HELD: &str = "be.error.liveMatch.pressConferenceAlreadyHeld";
+
+    /// The career as a fresh reader of its save file has it.
+    fn saved_and_reloaded(game: &Game) -> Game {
+        let dir = tempfile::tempdir().expect("a saves folder");
+        let mut saves = db::save_manager::SaveManager::init(dir.path()).expect("save manager");
+        let save_id = saves.create_save(game, "Press").expect("saved");
+        saves.load_game(&save_id).expect("loaded")
+    }
+
+    /// The article a version before #1656 filed for `team_id`: its id is its date, and only its
+    /// scoreline tells which match it was about.
+    fn article_named_by_its_day(
+        date: &str,
+        team_id: &str,
+        result: &str,
+    ) -> domain::news::NewsArticle {
+        domain::news::NewsArticle::new(
+            format!("press_conf_{date}"),
+            String::new(),
+            String::new(),
+            String::new(),
+            date.to_string(),
+            domain::news::NewsCategory::MatchReport,
+        )
+        .with_teams(vec![team_id.to_string()])
+        .with_i18n(
+            "",
+            "",
+            "",
+            HashMap::from([("result".to_string(), result.to_string())]),
+        )
+    }
+
+    /// An older save of a club that beat team2 on 14 June and beat team3 on the 15th, scoring
+    /// `home_goals`, with a conference held on the 15th that reports `result`; loaded on the 16th.
+    fn older_save_with_a_match_on_each_day(home_goals: u8, result: &str) -> Game {
+        let mut game = game_after_a_match();
+        let mut second = game.competitions[0].fixtures[0].clone();
+        game.competitions[0].fixtures[0].date = "2025-06-14".to_string();
+        second.id = "fix3".to_string();
+        second.away_team_id = "team3".to_string();
+        second.result.as_mut().expect("played").home_goals = home_goals;
+        game.competitions[0].fixtures.push(second);
+        game.news
+            .push(article_named_by_its_day("2025-06-15", "team1", result));
+        let mut game = saved_and_reloaded(&game);
+        game.clock.advance_days(1);
+        game
+    }
+
+    /// Given an older save with matches on two days running, and a conference held on the second
+    ///       day that reports the first match's score
+    /// When it is loaded and a conference about the second match is held
+    /// Then it is accepted: the club had not spoken about that one
+    #[test]
+    fn an_older_saves_morning_conference_is_about_the_day_befores_match() {
+        let mut game = older_save_with_a_match_on_each_day(4, "Home FC 2 - 1 Away FC");
+
+        let held = apply_press_conference(&mut game, &[press_answer("q1", "humble", "")]);
+
+        assert_eq!(held.map(|_| ()), Ok(()));
+    }
+
+    /// Given the same save, but the conference reports the second match's score
+    /// When it is loaded and a conference about the second match is held
+    /// Then it is refused
+    #[test]
+    fn an_older_saves_evening_conference_is_about_that_days_match() {
+        let mut game = older_save_with_a_match_on_each_day(4, "Home FC 4 - 1 Third FC");
+
+        let held = apply_press_conference(&mut game, &[press_answer("q1", "humble", "")]);
+
+        assert_eq!(held.map(|_| ()), Err(ALREADY_HELD.to_string()));
+    }
+
+    /// Given the same save with both matches against one club and ending alike
+    /// When it is loaded and a conference about the second match is held
+    /// Then it is accepted: the article cannot tell which match it was about
+    #[test]
+    fn an_older_saves_conference_that_fits_two_matches_refuses_neither() {
+        let mut game = older_save_with_a_match_on_each_day(2, "Home FC 2 - 1 Away FC");
+        for fixture in &mut game.competitions[0].fixtures {
+            if fixture.id == "fix3" {
+                fixture.away_team_id = "team2".to_string();
+            }
+        }
+
+        let held = apply_press_conference(&mut game, &[press_answer("q1", "humble", "")]);
+
+        assert_eq!(held.map(|_| ()), Ok(()));
+    }
+
+    /// Given a manager who spoke about a match, whose career was saved and loaded
+    /// When the screen submits answers three days later, no other match having been played
+    /// Then they are refused: one conference about a match, whatever the day
+    #[test]
+    fn a_match_is_spoken_about_once_after_a_reload() {
+        let mut game = game_after_a_match();
+        let answers = [press_answer("q1", "praise", "")];
+        apply_press_conference(&mut game, &answers).expect("the first conference");
+        let mut game = saved_and_reloaded(&game);
+        game.clock.advance_days(3);
+        let morale = morale_snapshot(&game);
+        let state = StateManager::new();
+        state.set_game(game);
+
+        let refused =
+            super::submit_press_conference_on(&state, ofm_core::state::Career::Active, &answers)
+                .map(|_| ());
+
+        assert_eq!(refused, Err(ALREADY_HELD.to_string()));
+        let left = state.get_game(Game::clone).expect("a game");
+        assert_eq!(left.news.len(), 1);
+        assert_eq!(morale_snapshot(&left), morale);
+    }
+
+    /// Given a save from before #1656, whose conference article carries only the day it was held:
+    ///       the day of the latest match
+    /// When it is loaded and a conference is held the next day
+    /// Then it is refused
+    #[test]
+    fn an_older_saves_conference_counts_for_the_match_before_it() {
+        let mut game = game_after_a_match();
+        game.news.push(article_named_by_its_day(
+            "2025-06-15",
+            "team1",
+            "Home FC 2 - 1 Away FC",
+        ));
+        let mut game = saved_and_reloaded(&game);
+        game.clock.advance_days(1);
+
+        let result = apply_press_conference(&mut game, &[press_answer("q1", "praise", "")]);
+
+        assert_eq!(result.unwrap_err(), ALREADY_HELD);
+    }
+
+    /// Given a save from before #1656, whose last conference was held the day before the latest
+    ///       match
+    /// When it is loaded and a conference is held
+    /// Then it is accepted: that one was about an earlier match
+    #[test]
+    fn an_older_saves_conference_does_not_count_for_a_later_match() {
+        let mut game = game_after_a_match();
+        game.news.push(article_named_by_its_day(
+            "2025-06-14",
+            "team1",
+            "Home FC 2 - 1 Away FC",
+        ));
+        let mut game = saved_and_reloaded(&game);
+
+        apply_press_conference(&mut game, &[press_answer("q1", "praise", "")])
+            .expect("the match has not been spoken about");
+    }
+
+    /// Given a manager who spoke about a match
+    /// When the club plays again and they speak about that match
+    /// Then it is accepted, and its article has an id of its own
+    #[test]
+    fn the_next_match_is_worth_another_conference() {
+        let mut game = game_after_a_match();
+        let answers = [press_answer("q1", "humble", "")];
+        apply_press_conference(&mut game, &answers).expect("the first conference");
+        let mut next = game.competitions[0].fixtures[0].clone();
+        next.id = "fix3".to_string();
+        next.date = "2025-06-18".to_string();
+        game.competitions[0].fixtures.push(next);
+        game.clock.advance_days(3);
+
+        apply_press_conference(&mut game, &answers).expect("the second match's conference");
+
+        assert_eq!(game.news.len(), 2);
+        assert_ne!(game.news[0].id, game.news[1].id);
+    }
+
+    /// Given a manager who spoke for a club, with an article that names the match and with an
+    ///       older save's that names the day
+    /// When they take over the club they had just played, or one that played the same day
+    /// Then they can speak about the new club's match
+    #[test]
+    fn a_manager_who_changes_club_can_speak_about_the_new_clubs_match() {
+        let answers = [press_answer("q1", "humble", "")];
+        for new_club in ["team2", "team3"] {
+            for older_save in [false, true] {
+                let mut game = game_after_a_match();
+                let result = game.competitions[0].fixtures[0].result.clone();
+                game.competitions[0].fixtures[1].status = FixtureStatus::Completed;
+                game.competitions[0].fixtures[1].result = result;
+                if older_save {
+                    game.news.push(article_named_by_its_day(
+                        "2025-06-15",
+                        "team1",
+                        "Home FC 2 - 1 Away FC",
+                    ));
+                } else {
+                    apply_press_conference(&mut game, &answers).expect("the old club's");
+                }
+                game.manager.hire(new_club.to_string());
+
+                let held = apply_press_conference(&mut game, &answers).map(|_| ());
+
+                assert_eq!(held, Ok(()), "{new_club}, older save: {older_save}");
+            }
+        }
+    }
+
+    /// Given a submission that answers one question twice
+    /// When the conference is held
+    /// Then it is refused, and nothing moves or is filed
+    #[test]
+    fn a_question_answered_twice_is_refused() {
+        let mut game = game_after_a_match();
+        let morale = morale_snapshot(&game);
+
+        let result = apply_press_conference(
+            &mut game,
+            &[
+                press_answer("fans", "praise", ""),
+                press_answer("ahead", "ambitious", ""),
+                press_answer("fans", "praise", ""),
+            ],
+        );
+
+        assert_eq!(
+            result.unwrap_err(),
+            "be.error.liveMatch.pressQuestionAnsweredTwice"
+        );
+        assert_eq!(morale_snapshot(&game), morale);
+        assert!(game.news.is_empty());
     }
 
     #[test]
@@ -1690,6 +1972,89 @@ mod tests {
                     .is_some_and(|shootout| shootout.home_scored != shootout.away_scored),
             "the tie must produce one winner"
         );
+    }
+
+    /// Given a scheduled round, when the start mode is unknown, then no match starts or is played.
+    #[test]
+    fn an_unknown_start_mode_leaves_the_round_unplayed() {
+        let state = StateManager::new();
+        state.set_game(make_game_with_round());
+        for mode in ["spectater", "delegate", ""] {
+            let result = super::start_live_match_internal(
+                &state,
+                ofm_core::state::Career::Active,
+                0,
+                mode,
+                false,
+                Some("league1"),
+                Some("fix1"),
+            );
+            assert_eq!(result.err().as_deref(), Some("be.error.unknownMatchMode"));
+            assert!(state.with_live_match(|_| ()).is_none());
+            assert_eq!(state.get_game(|game| game.revision), Some(0));
+        }
+    }
+
+    /// Given a cup tie next week and a league game today, when the desktop requests the tie,
+    /// then the league stays in place and no player is signed or match started.
+    #[test]
+    fn the_desktop_refuses_next_weeks_cup_tie_before_kick_off() {
+        use crate::commands::{game_json::active_game_json, wrapper_testkit::WrapperApp};
+
+        let mut game = make_game_with_round();
+        game.competitions.push(make_knockout_cup("2025-06-22"));
+        game.players[0].team_id = None;
+        let app = WrapperApp::new(game, false);
+        let before = active_game_json(&app.state());
+
+        let result = super::start_live_match(
+            app.state(),
+            0,
+            "live".into(),
+            false,
+            Some("cup1".into()),
+            Some("cupfix1".into()),
+            app.token,
+        );
+        assert_eq!(result.unwrap_err(), "be.error.liveMatch.fixtureNotToday");
+        assert_eq!(active_game_json(&app.state()), before);
+        assert_eq!(
+            app.state().get_game(|game| game.day_start.is_none()),
+            Some(true)
+        );
+        assert!(app.state().with_live_match(|_| ()).is_none());
+    }
+
+    /// Given a league copy and its competition disagree on the date, when starting by index,
+    /// then neither a stale copy nor a rescheduled fixture can start the match on the wrong day.
+    #[test]
+    fn an_index_start_requires_today_in_both_copies_of_the_fixture() {
+        use crate::commands::game_json::active_game_json;
+
+        for stale_mirror in [false, true] {
+            let mut game = make_game_with_round();
+            let league = if stale_mirror {
+                game.league.as_mut().unwrap()
+            } else {
+                &mut game.competitions[0]
+            };
+            league.fixtures[0].date = "2025-06-14".into();
+            let state = StateManager::new();
+            state.set_game(game);
+            let before = active_game_json(&state);
+            let result = super::start_live_match_internal(
+                &state,
+                ofm_core::state::Career::Active,
+                0,
+                "instant",
+                false,
+                None,
+                None,
+            );
+            assert_eq!(result.unwrap_err(), "be.error.liveMatch.fixtureNotToday");
+            assert_eq!(active_game_json(&state), before);
+            assert!(state.with_live_match(|_| ()).is_none());
+        }
     }
 
     /// Given a league or knockout fixture and any supported match mode,
@@ -2059,6 +2424,35 @@ mod tests {
         assert_eq!(session.fixture_id, "cupfix1");
     }
 
+    /// Given an older session for next week's cup tie, when it is finished,
+    /// then the session is released without a result and today's league match can still start.
+    #[test]
+    fn finishing_an_old_wrong_day_session_leaves_todays_match_available() {
+        use crate::commands::game_json::active_game_json;
+        use ofm_core::state::Career;
+
+        let mut game = make_game_with_round();
+        let cup = make_knockout_cup("2025-06-22");
+        game.competitions.push(cup.clone());
+        let domestic = game.league.replace(cup);
+        let session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Live, true).unwrap();
+        game.league = domestic;
+        let state = StateManager::new();
+        state.set_game(game);
+        state.set_live_match(session);
+        let before = active_game_json(&state);
+
+        let error = finish_live_match_internal(&state, Career::Active).unwrap_err();
+        assert_eq!(error, "be.error.liveMatch.fixtureNotToday");
+        assert_eq!(active_game_json(&state), before);
+        assert_eq!(state.get_game(|game| game.day_start.is_none()), Some(true));
+        assert!(state.get_stats_state(|_| ()).is_none());
+        assert!(state.with_live_match(|_| ()).is_none());
+        super::start_live_match_internal(&state, Career::Active, 0, "live", false, None, None)
+            .expect("today's league match is still available");
+    }
+
     #[test]
     fn live_match_refuses_finish_when_fixture_id_changes_under_session() {
         let state = StateManager::new();
@@ -2359,7 +2753,13 @@ mod tests {
             severity: 70,
         });
 
-        let results = apply_team_talk_internal(&mut game, "aggressive", "winning", 7).unwrap();
+        let results = apply_team_talk_internal(
+            &mut game,
+            TeamTalkTone::parse("aggressive").unwrap(),
+            "winning",
+            7,
+        )
+        .unwrap();
 
         assert!(delta_for(&results, "t1_mid0") > delta_for(&results, "t1_fwd0"));
     }
@@ -2375,8 +2775,20 @@ mod tests {
         player.morale = 50;
         player.morale_core.manager_trust = 70;
 
-        let first = apply_team_talk_internal(&mut game, "motivational", "losing", 13).unwrap();
-        let second = apply_team_talk_internal(&mut game, "motivational", "losing", 13).unwrap();
+        let first = apply_team_talk_internal(
+            &mut game,
+            TeamTalkTone::parse("motivational").unwrap(),
+            "losing",
+            13,
+        )
+        .unwrap();
+        let second = apply_team_talk_internal(
+            &mut game,
+            TeamTalkTone::parse("motivational").unwrap(),
+            "losing",
+            13,
+        )
+        .unwrap();
 
         assert!(delta_for(&second, "t1_mid0") <= delta_for(&first, "t1_mid0"));
     }
@@ -3071,6 +3483,25 @@ mod live_session_tests {
             Some("be.error.teamTalk.notAtABreak")
         );
         assert_eq!(squad_morale(&state), before);
+    }
+
+    /// Given half-time, when the tone is unknown, then the squad and the chance to talk are untouched.
+    #[test]
+    fn an_unknown_tone_does_not_spend_the_half_time_talk() {
+        let state = state_at_half_time();
+        let career = ofm_core::state::Career::Active;
+        let before = squad_morale(&state);
+        let revision = state.get_game(|game| game.revision);
+        for tone in ["motivatinal", "Calm", ""] {
+            let result = super::apply_team_talk_on(&state, career, tone);
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.teamTalk.unknownTone")
+            );
+            assert_eq!(state.get_game(|game| game.revision), revision);
+            assert_eq!(squad_morale(&state), before);
+        }
+        assert!(super::apply_team_talk_on(&state, career, "calm").is_ok());
     }
 
     /// Given a match at half-time and every player's morale at 50, clear of both ends of the scale

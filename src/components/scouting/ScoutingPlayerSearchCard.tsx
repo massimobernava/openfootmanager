@@ -5,7 +5,7 @@ import { countryName } from "../../lib/countries";
 import { calcAge, formatVal, getTeamName } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
 import type { PlayerSortKey, PlayersPageQuery } from "../../services/playersService";
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import PlayerListFilters from "../players/PlayerListFilters";
 import PlayerSortHeader from "../players/PlayerSortHeader";
 import { PLAYER_SORT_OPTIONS, sortAfterHeaderPress } from "../players/playerSortOptions";
@@ -41,7 +41,7 @@ const TABLE_COLUMNS: readonly { key: PlayerSortKey; labelKey: string }[] = [
 ];
 
 interface ScoutingPlayerSearchCardProps {
-  players: PlayerData[];
+  players: GamePlayerData[];
   teams: TeamData[];
   query: PlayersPageQuery;
   errorMessage?: string | null;
@@ -55,8 +55,8 @@ interface ScoutingPlayerSearchCardProps {
   totalPlayers: number;
   pageSize: number;
   onFilterChange: (patch: Partial<PlayersPageQuery>) => void;
-  onBidPlayer?: (player: PlayerData) => void;
-  onOfferFreeAgent?: (player: PlayerData) => void;
+  onBidPlayer?: (player: GamePlayerData) => void;
+  onOfferFreeAgent?: (player: GamePlayerData) => void;
   onSelectPlayer?: (id: string) => void;
   onSelectTeam?: (id: string) => void;
   onSendScout: (playerId: string) => void;
@@ -89,7 +89,7 @@ export default function ScoutingPlayerSearchCard({
   const { t, i18n } = useTranslation();
   const [view, setView] = useListView();
 
-  const contextItemsFor = (player: PlayerData): ContextMenuItem[] => {
+  const contextItemsFor = (player: GamePlayerData): ContextMenuItem[] => {
     const isScouting = alreadyScoutingIds.has(player.id);
     const scoutState = isScouting
       ? "already-assigned"
@@ -215,9 +215,7 @@ export default function ScoutingPlayerSearchCard({
               <tbody>
                 {players.map((player) => {
                   const isScouting = alreadyScoutingIds.has(player.id);
-                  const team = player.team_id
-                    ? getTeamName(teams, player.team_id)
-                    : t("common.freeAgent");
+                  const team = getTeamName(teams, player.team_id, t);
                   const contextItems = contextItemsFor(player);
 
                   const row = (

@@ -19,6 +19,8 @@
     "importedDescription": "Importovaná databáze světa",
     "importedPackageDescription": "Importovaný balíček světa",
     "loadGameFailed": "Nepodařilo se načíst hru: {{error}}",
+    "loadSavesFailed": "Nepodařilo se zobrazit uložené hry: {{error}}",
+    "unreadSaves": "Tyto soubory uložených her se teď nepodařilo přečíst, proto v tomto seznamu nejsou. Nic nebylo změněno. Zavřete ostatní programy, které je používají, nebo uvolněte místo na disku a pak tento seznam otevřete znovu. Soubory: {{files}}",
     "invalidWorldDb": "Neplatný soubor databáze světa: {{error}}",
     "failedStartGame": "Nepodařilo se spustit hru: {{error}}",
     "openDiscord": "Otevřít Discord",
@@ -160,7 +162,13 @@
       "financeCrisis": "Kritické finance — bilance {{balance}}, zbývá týdnů: {{weeks}}",
       "financeRunway": "Finanční rezerva klesla na týdnů: {{count}}",
       "wagePressure": "Platový rozpočet je na {{percent}} %",
-      "lineupUnavailable": "Sestavu se nepodařilo zkontrolovat — zkuste to za chvíli znovu"
+      "lineupUnavailable": "Sestavu se nepodařilo zkontrolovat — zkuste to za chvíli znovu",
+      "boardWarningResults": "Vedení vás varovalo. Nyní ho znepokojují vaše výsledky",
+      "boardFinalWarningResults": "Máte poslední varování vedení. Nyní ho znepokojují vaše výsledky",
+      "boardWarningFinances": "Vedení vás varovalo. Nyní ho znepokojují finance klubu",
+      "boardFinalWarningFinances": "Máte poslední varování vedení. Nyní ho znepokojují finance klubu",
+      "boardWarningBoth": "Vedení vás varovalo. Nyní ho znepokojují vaše výsledky a finance klubu",
+      "boardFinalWarningBoth": "Máte poslední varování vedení. Nyní ho znepokojují vaše výsledky a finance klubu"
     },
     "unemployedBanner": "Momentálně jste bez angažmá. Nabídky práce vám mohou přijít do doručené pošty.",
     "digestAdvancing": "Postup v čase...",
@@ -268,7 +276,48 @@
     "inProgress": "Probíhá",
     "objectivesMet": "Splněné cíle: {{done}}/{{total}} — Spokojenost vedení: {{pct}} %",
     "unavailablePlayers": "Nedostupní hráči",
-    "daysUnavailable": "Zbývá dní: {{count}}"
+    "daysUnavailable": "Zbývá dní: {{count}}",
+    "board": {
+      "targetPlace": "Cíl: {{place}} místo nebo lepší, nebo bodů: {{points}}",
+      "targetPoints": "Cíl: {{points}} b.",
+      "targetSinceTakeover": "Cíl: bodů {{points}} ze zápasů, které zbývaly při vašem příchodu (počet: {{games}})",
+      "targetUnavailable": "Aktuální cíl teď nelze zobrazit.",
+      "progress": "Nyní {{place}} z {{clubs}} · bodů: {{points}}, odehráno: {{played}} · zbývá: {{remaining}}",
+      "progressNoPlace": "Bodů: {{points}}, odehráno: {{played}} · zbývá: {{remaining}}",
+      "notStarted": "První zápas, kterého se tento cíl týká, se teprve odehraje.",
+      "nothingJudged": "Zatím nebyl hodnocen žádný zápas.",
+      "onCourse": "V plánu",
+      "offCourse": "Mimo plán",
+      "pace": "Bodů: {{earned}} z hodnocených zápasů (počet: {{judged}}). V plánu od {{line}} b.; vedení čekalo {{expected}}.",
+      "why": "Proč to vedení očekává",
+      "whyRank": "Kádr podle hodnocení klubu na {{rank}}. místě z {{clubs}}: {{points}} b.",
+      "whyLastSeason": "Forma minulé sezóny: {{points}} b.",
+      "whyFactor": "{{factor}}: {{points}} b.",
+      "factor": {
+        "recent_finishes": "Nedávná umístění",
+        "honours": "Trofeje",
+        "resources": "Prostředky",
+        "staff": "Realizační tým",
+        "reputation": "Prestiž klubu"
+      },
+      "blames": {
+        "results": "Vedení viní vaše výsledky.",
+        "finances": "Vedení viní finance klubu.",
+        "both": "Vedení viní vaše výsledky a finance klubu."
+      },
+      "wageBudgetKept": "Mzdový rozpočet dodržen",
+      "wageBudgetOverspent": "Mzdový rozpočet překročen",
+      "whySeasonLimit": "Omezeno na to, co zápasy umožní: {{points}} b.",
+      "whyMargin": "Rezerva, kterou vedení připouští: {{points}} b.",
+      "satisfaction": "Spokojenost vedení: {{pct}} %",
+      "winsMilestone": "Žádoucí, nehodnotí se — ligových výher: {{target}}",
+      "winsSoFar": "Zatím {{won}} z {{target}}",
+      "cards": {
+        "league": "Ligový cíl",
+        "wages": "Mzdový rozpočet",
+        "wins": "Ligové výhry"
+      }
+    }
   },
   "season": {
     "preseasonStatus": "Přípravné období",
@@ -527,6 +576,7 @@
     "unemployed": "Momentálně jste bez angažmá.",
     "freeAgent": "Volný hráč",
     "unknown": "Neznámý",
+    "unknownClub": "Neznámý klub",
     "present": "Současnost",
     "season": "{{n}}. sezóna",
     "matchday": "{{n}}. kolo",
@@ -708,7 +758,9 @@
     "lastPage": "Poslední stránka",
     "sortBy": "Seřadit podle",
     "sortAscending": "Vzestupně",
-    "lineupLoading": "Kádr se ještě načítá, proto zatím nelze měnit sestavu."
+    "lineupLoading": "Kádr se ještě načítá, proto zatím nelze měnit sestavu.",
+    "nationalityShort": "Nár.",
+    "ageShort": "Věk"
   },
   "teamSelection": {
     "title": "Vyberte si klub",
@@ -1121,7 +1173,7 @@
     "groups": {
       "trainingGroups": "Tréninkové skupiny",
       "trainingGroupsDesc": "Přiřaďte hráče do skupin s vlastním zaměřením a intenzitou. Nezařazení hráči trénují jako tým.",
-      "typeName": "Napsat název…",
+      "chooseName": "Vybrat název…",
       "teamIntensity": "Jako tým ({{intensity}})",
       "addGroup": "Přidat skupinu",
       "groupName": "Název skupiny",
@@ -1639,11 +1691,16 @@
     "filterAgeMax": "Max. věk",
     "filterOvrMin": "Min. hodnocení",
     "filterOvrMax": "Max. hodnocení",
+    "filterValueMin": "Min. hodnota",
+    "filterValueMax": "Max. hodnota",
+    "hiddenByGame": "Skryto, protože filtrovaný údaj určuje hra: {{count}}",
+    "decidedByGame": "Určí hra",
     "allTeams": "Všechny týmy",
     "nPlayersFound": "Nalezení hráči: {{count}}",
     "noMatch": "Vašim filtrům neodpovídají žádní hráči.",
     "showingFirst": "Zobrazeno prvních {{shown}} z {{total}} hráčů. Pro upřesnění upravte vyhledávání.",
-    "showingRange": "{{from}}–{{to}} z {{total}}"
+    "showingRange": "{{from}}–{{to}} z {{total}}",
+    "filters": "Filtry"
   },
   "teams": {
     "searchPlaceholder": "Hledat kluby…",
@@ -2075,6 +2132,8 @@
     "teamStyle": "Týmový styl"
   },
   "simLab": {
+    "batchSeed": "Počáteční hodnota dávky",
+    "invalidSeed": "Zadejte celé číslo od 0 do 18446744073709551615 nebo nechte pole prázdné.",
     "simulatingGames": "Simulace zápasů: {{games}}"
   },
   "settings": {
@@ -2134,6 +2193,7 @@
     "exportedTo": "Exportováno do: {{path}}",
     "clearSaves": "Smazat všechny uložené hry",
     "clearSavesDesc": "Trvale odstranit všechny uložené hry",
+    "clearSavesDuringCareerDesc": "Trvale odstranit všechny uložené hry kromě otevřené kariéry",
     "clear": "Smazat",
     "savesCleared": "Uložené hry byly smazány!",
     "about": "O hře",
@@ -3117,11 +3177,18 @@
       "seasonNotComplete": "Sezóna ještě není dokončena",
       "managedTeamNotFound": "Spravovaný tým nebyl nalezen",
       "unknownFacilityType": "Neznámý typ zázemí",
+      "unknownTrainingFocus": "Neznámé zaměření tréninku",
+      "unknownTrainingIntensity": "Neznámá intenzita tréninku",
+      "unknownTrainingSchedule": "Neznámý tréninkový plán",
+      "unknownMatchMode": "Neznámý režim zápasu",
+      "unknownTacticsValue": "Neznámé taktické nastavení",
+      "competitionNotFound": "Soutěž nebyla nalezena",
       "liveMatch": {
         "inProgress": "Probíhá zápas. Před uložením, posunem času nebo zahájením dalšího zápasu jej dokončete.",
         "noLeague": "Pro tento zápas nejsou k dispozici žádná data o lize.",
         "fixtureNotFound": "Vybrané utkání nebylo nalezeno.",
         "fixtureNotScheduled": "Tento zápas již není naplánován a nelze ho odehrát.",
+        "fixtureNotToday": "Tento zápas není naplánován na dnešek.",
         "emptySquad": "Jeden z týmů nemá k dispozici žádné hráče, takže zápas nelze odehrát.",
         "maxSubstitutionsReached": "Bylo dosaženo maximálního počtu střídání",
         "preMatchSwapTooLate": "Předzápasové změny v sestavě jsou povoleny pouze před výkopem",
@@ -3135,10 +3202,13 @@
         "playerAlreadySubstitutedOff": "Hráč již byl vystřídán",
         "playerNotOnBench": "Hráč není na lavički",
         "playerNotInStartingXi": "Hráč není v základní sestavě",
-        "pressConferenceAlreadyHeld": "Tisková konference dnes už proběhla",
+        "pressConferenceAlreadyHeld": "Tisková konference k tomuto zápasu už proběhla",
+        "unknownPressAnswer": "Neznámá odpověď na tiskové konferenci",
+        "pressQuestionAnsweredTwice": "Na každou otázku tiskové konference lze odpovědět jen jednou",
         "noCompletedMatch": "Pro váš tým nebyl nalezen žádný odehraný zápas"
       },
       "teamTalk": {
+        "unknownTone": "Neznámý tón proslovu k týmu",
         "notAtABreak": "Proslov k týmu lze pronést jen v poločase nebo po zápase.",
         "alreadyGiven": "Proslov pro tuto chvíli jste už pronesli."
       },
@@ -3245,6 +3315,7 @@
         "corrupted": "Tento soubor uložené pozice je poškozený a nelze jej načíst.",
         "incompatibleVersion": "Tato uložená pozice byla vytvořena v novější verzi hry (uložená pozice v{{saveVersion}}; tato sestava podporuje verzi maximálně do v{{supported}}). Chcete-li ji načíst, aktualizujte hru.",
         "incompatibleLayout": "Data této uložené pozice neodpovídají verzi, kterou udává, a nelze ji bezpečně načíst. Soubor nebyl nijak změněn.",
+        "diskFull": "Na disku není dost místa pro převedení této uložené pozice na tuto verzi hry. Uložená pozice nebyla změněna. Uvolněte místo a načtěte ji znovu.",
         "missingData": "V této uložené pozici chybí požadovaná data a nelze ji načíst.",
         "invalidWorld": "Data světa nebo modifikací v této uložené pozici jsou neplatná a nelze ji načíst.",
         "unknown": "Tuto uloženou pozici nebylo možné načíst kvůli neočekávané chybě."
@@ -4213,10 +4284,17 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Tento balíček definuje zemi „{{name}}“ ({{code}}), která není v seznamu zemí hry, a nezařazuje ji do žádné konfederace, takže její kluby jsou vedeny v Evropě. Přiřaďte jí konfederaci.",
+        "blankTeamField": "Klub „{{id}}“ má prázdné pole „{{field}}“.",
+        "nonStandardTeamColor": "Pro pole „{{field}}“ klubu „{{id}}“ použijte formát #RRGGBB, aby se barva zobrazila ve výběru barev.",
+        "ratingOutsideRange": "Hodnocení „{{field}}“ u „{{id}}“ je mimo doporučený rozsah {{min}}–{{max}}.",
+        "ratingGroupOutsideRange": "Počet záznamů s hodnocením „{{field}}“ mimo doporučený rozsah {{min}}–{{max}} je {{entities}}.",
         "freeAgentFieldIgnored": "Hráč „{{id}}“ nemá klub, je tedy volný hráč bez smlouvy: pole „{{field}}“ se ignoruje. Přiřaďte mu klub, aby se použilo, nebo pole odstraňte.",
         "repeatedNamePool": "Sada jmen pro {{country}} už byla uvedena v {{first}}; sada v tomto souboru ji nahrazuje. Ponechte jen jednu, nebo je přiřaďte různým zemím.",
         "patchClubRefsUnverified": "Tento patch uvádí kluby, které sám nedefinuje. Samotný nedokáže rozlišit kluby své základní databáze od chyb, proto se zde nekontrolovaly. Hra je zkontroluje, když se patch naskládá na svou základnu.",
-        "namePoolIncomplete": "Sada jmen pro {{country}} má křestní jména, ale ne příjmení, nebo příjmení, ale ne křestní jména, a proto se nepoužije: hráči z {{country}} dostanou jména ze hry. Uveďte obojí."
+        "namePoolIncomplete": "Sada jmen pro {{country}} má křestní jména, ale ne příjmení, nebo příjmení, ale ne křestní jména, a proto se nepoužije: hráči z {{country}} dostanou jména ze hry. Uveďte obojí.",
+        "fieldOutsideItems": "Hra ignoruje pole „{{field}}“ mimo seznam „items“. Pokud pole patří k některé položce, přesuňte ho do ní.",
+        "unknownField": "Hra pole „{{field}}“ nezná, proto ho ignoruje. Opravte jeho název, nebo ho odstraňte. Počet dotčených položek: {{entities}}.",
+        "unknownFieldSuggestion": "Hra pole „{{field}}“ nezná, proto ho ignoruje. Měli jste na mysli „{{suggestion}}“? Počet dotčených položek: {{entities}}."
       }
     }
   },
@@ -4444,16 +4522,6 @@
       "competition": "Nová soutěž"
     },
     "estimatedRating": "odh.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Všichni brankáři",
-      "Defender": "Všichni obránci",
-      "Midfielder": "Všichni záložníci",
-      "Forward": "Všichni útočníci"
-    },
-    "filterByPosition": "Filtrovat podle pozice",
-    "allPositions": "Všechny pozice",
-    "positionFilterByGroup": "Podle řady",
-    "positionFilterBySpecific": "Konkrétní pozice",
     "showingEntries": "Zobrazeno {{shown}} z {{total}}",
     "title": "Editor světa",
     "home": {
@@ -4713,6 +4781,7 @@
     "worldNamePlaceholder": "např. Premier League 2026",
     "worldId": "ID světa",
     "worldIdHint": "Odvozeno od názvu — používá se jako název složky",
+    "idSuggestionFailed": "Z tohoto názvu se nepodařilo vytvořit ID.",
     "worldAuthor": "Autor",
     "worldDesc": "Popis",
     "createWorld": "Vytvořit svět",
@@ -4778,7 +4847,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} z {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} z {{scaleMax}} · od {{minBand}} po {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} měsíčně · přestupní rozpočet {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} měsíčně · přestupní rozpočet {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Bez přesné pozice"
   },
   "packageBuild": {
     "title": "Sestavte svůj svět",
@@ -4806,6 +4876,8 @@
     "describeTitle": "Nahlásit chybu",
     "describeIntro": "Napište nám, co se pokazilo. Vaše protokoly a údaje o hře se připojí automaticky. Celý seznam uvidíte dřív, než se cokoli uloží.",
     "previewTitle": "Co se odešle",
+    "previewFailed": "Část tohoto náhledu se nepodařilo načíst, takže není úplný. Zkuste to znovu.",
+    "previewReading": "Načítá se, co se odešle…",
     "previewIntro": "Všechno níže, a nic jiného. Nic neopustí tenhle počítač, dokud nevyberete, kam to uložit.",
     "doneTitle": "Hlášení uloženo",
     "doneIntro": "Formulář chyby je otevřený v prohlížeči a vaše odpovědi jsou už vyplněné.",
@@ -4829,6 +4901,10 @@
     "itemSetup": "Váš systém",
     "itemLogs": "Vaše poslední soubory protokolu",
     "itemLogsDesc": "Vaše domovská složka a uživatelské jméno se před uložením odstraní, stejně jako název počítače, pokud ho systém uvádí.",
+    "detailScreen": "Obrazovka",
+    "detailLogFolder": "Složka protokolů",
+    "detailUnreadableRecords": "Záznamy uložené hry, které nešlo přečíst (jen jejich umístění)",
+    "sizeLabel": "Velikost",
     "itemCrash": "Pád z vaší poslední relace",
     "itemCrashDesc": "Přiloženo, protože při vaší minulé hře něco spadlo.",
     "optionalHeading": "Přidejte, pokud chcete — ve výchozím stavu vypnuto",
@@ -4866,7 +4942,8 @@
     "title": "Hra se neočekávaně ukončila",
     "body": "Vaše poslední hraní skončilo pádem hry. Nahlášení nám pomůže chybu opravit — než cokoli opustí váš počítač, uvidíte vše, co by se odeslalo.",
     "report": "Nahlásit",
-    "notNow": "Teď ne"
+    "notNow": "Teď ne",
+    "prefill": "Hra se {{date}} nečekaně ukončila (verze {{version}}). Chyba: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Převést kariéry ze stabilní verze?",
