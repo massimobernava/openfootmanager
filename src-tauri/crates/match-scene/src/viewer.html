@@ -35,7 +35,7 @@
 </style>
 <main>
   <header>
-    <h1 data-t="title"></h1>
+    <h1 data-t="title">…</h1>
     <div id="examples" role="group"></div>
     <label id="watching"><span data-t="watch"></span> <select id="level"></select></label>
     <label><span data-t="scene"></span> <select id="scene"></select></label>
@@ -53,8 +53,8 @@
     </div>
   </div>
   <aside>
-    <section><h2 id="who"></h2><p id="traits"></p><ul id="options"></ul><p id="legend" data-t="legend"></p></section>
-    <section><h2 data-t="moments"></h2><ol id="log"></ol></section>
+    <section><h2 id="who">…</h2><p id="traits"></p><ul id="options"></ul><p id="legend" data-t="legend"></p></section>
+    <section><h2 data-t="moments">…</h2><ol id="log"></ol></section>
   </aside>
 </main>
 <script>
@@ -143,7 +143,7 @@ function percent(worth) { const p = worth * 100; return `${p.toFixed(Math.abs(p)
 function el(tag, text, className) { const n = document.createElement(tag); n.textContent = text; if (className) n.className = className; return n; }
 function choose(index) {
   example = index;
-  [...$("examples").children].forEach((b, i) => b.setAttribute("aria-pressed", i === index));
+  [...$("examples").children].forEach((b, i) => { b.setAttribute("aria-pressed", i === index); });
   const shown = EXAMPLES[index];
   $("about").textContent = [shown.note, T[shown.title + "About"], T[shown.title + "Half"] ?? T.half].filter(Boolean).join(" ");
   const match = Boolean(shown.clubs);
@@ -233,8 +233,8 @@ function draw() {
   pitch();
   if (choice && time - choice.time < 0.7) {
     const from = now.players[choice.player], w = weighed(choice);
-    w.unseen.forEach((o) => line(from, o.at, "rgba(255,255,255,.35)", 2, [3, 9]));
-    w.seen.filter((o) => o !== w.chosen).forEach((o) => line(from, o.at, "rgba(255,255,255,.7)", 2, []));
+    w.unseen.forEach((o) => { line(from, o.at, "rgba(255,255,255,.35)", 2, [3, 9]); });
+    w.seen.filter((o) => o !== w.chosen).forEach((o) => { line(from, o.at, "rgba(255,255,255,.7)", 2, []); });
     line(from, w.chosen.at, "#7ee787", 6, []);
   }
   const offside = now.frame.offside_line; line({ x: offside, y: 0 }, { x: offside, y: 68 }, "rgba(255,210,63,.8)", 2, [10, 8]);
@@ -262,7 +262,7 @@ function draw() {
   });
   const [bx, by] = at(now.ball); pen.fillStyle = "#fff"; pen.strokeStyle = "#10202c"; pen.lineWidth = 2; pen.beginPath(); pen.arc(bx, by, 7, 0, 7); pen.fill(); pen.stroke();
   $("time").value = time; $("clock").textContent = time < 0 ? (lead.passed ? `${T.meanwhile} · ${((1 + time / lead.seconds) * lead.passed).toFixed(1)}s` : T.counterAttack) : `${time.toFixed(1)}s`; $("play").textContent = playing ? T.pause : T.play;
-  [...$("log").children].forEach((li, i) => li.classList.toggle("now", Math.abs(scene.moments[i].time - time) < 0.25));
+  [...$("log").children].forEach((li, i) => { li.classList.toggle("now", Math.abs(scene.moments[i].time - time) < 0.25); });
   if (choice !== shownChoice) { shownChoice = choice; panel(choice); }
 }
 function panel(choice) {
