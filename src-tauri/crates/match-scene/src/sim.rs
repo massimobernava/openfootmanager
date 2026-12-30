@@ -1,7 +1,7 @@
 //! The scene itself: its state, its clock and how it ends.
 
 use rand::Rng;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::ball::Ball;
@@ -20,7 +20,7 @@ const LONGEST_SCENE: f64 = 25.0;
 /// One that starts from the back has the whole pitch to cover.
 const LONGEST_FROM_THE_BACK: f64 = 50.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(rename = "SceneOutcome")]
 pub enum Outcome {
     Goal,

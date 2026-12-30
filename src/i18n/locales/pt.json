@@ -413,6 +413,21 @@
       "FriendlyCup": "Taça amigável"
     }
   },
+  "replays": {
+    "title": "Repetições",
+    "lastRound": "Última jornada",
+    "savedTitle": "Jogadas guardadas",
+    "save": "Guardar jogada",
+    "saved": "Guardada",
+    "remove": "Remover",
+    "match": "Jogo",
+    "score": "Resultado",
+    "scenes": "Jogadas",
+    "scene": "Jogada",
+    "savedOn": "Guardada em",
+    "noRound": "Ainda não há nada para ver. Os jogos da tua liga aparecem aqui depois de cada jornada, até à seguinte ou até fechares o jogo.",
+    "noneSaved": "Nenhuma jogada guardada. Enquanto vês uma, carrega em «Guardar jogada» para a manter aqui com a tua carreira."
+  },
   "youthAcademy": {
     "scoutedTitle": "Jovens observados",
     "scoutedHint": "Os jovens que os teus olheiros encontraram, até os contratares ou descartares.",
@@ -2900,6 +2915,8 @@
     "matchSoFar": "O jogo até agora",
     "pitch": "Campo",
     "scene": {
+      "seeAgain": "Rever",
+      "seek": "Ir para um ponto da jogada",
       "show": "Mostrar",
       "showGoals": "Golos",
       "showChances": "Oportunidades",
@@ -3192,6 +3209,7 @@
         "schemaVersionReadFailed": "Falha ao ler a versão do esquema dos dados da gravação.",
         "currentVersionReadFailed": "Falha ao validar a versão do esquema dos dados da gravação."
       },
+      "sceneNotKept": "Esta jogada já não está disponível.",
       "gamePersistence": {
         "gameMetaMissing": "A gravação não contém os metadados essenciais do jogo.",
         "invalidStartDate": "A gravação contém uma data de início inválida.",

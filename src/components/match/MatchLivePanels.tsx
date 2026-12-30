@@ -23,6 +23,7 @@ interface MatchLivePanelsProps {
   onOwnPlayer: (playerId: string) => void;
   /** The scenes of a match played by the experimental engine; without it there is no such panel. */
   pitch?: ReactNode;
+  replayButton?: (event: MatchEvent) => ReactNode;
 }
 
 /** The tabbed match history and the action that returns to the latest play. */
@@ -39,6 +40,7 @@ export function MatchLivePanels({
   ownSide,
   onOwnPlayer,
   pitch,
+  replayButton,
 }: MatchLivePanelsProps) {
   const { t } = useTranslation();
   const wasFollowing = useRef(isFollowingCommentary);
@@ -118,6 +120,7 @@ export function MatchLivePanels({
             events={importantEvents}
             snapshot={snapshot}
             playerJerseyMap={playerJerseyMap}
+            replayButton={replayButton}
           />
         )}
         {activePanel === "stats" && <MatchStats snapshot={snapshot} />}

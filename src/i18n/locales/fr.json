@@ -413,6 +413,21 @@
       "FriendlyCup": "Coupe amicale"
     }
   },
+  "replays": {
+    "title": "Ralentis",
+    "lastRound": "Dernière journée",
+    "savedTitle": "Actions enregistrées",
+    "save": "Enregistrer l'action",
+    "saved": "Enregistrée",
+    "remove": "Supprimer",
+    "match": "Match",
+    "score": "Score",
+    "scenes": "Actions",
+    "scene": "Action",
+    "savedOn": "Enregistrée le",
+    "noRound": "Rien à voir pour l'instant. Les matchs de votre championnat apparaissent ici après chaque journée, jusqu'à la suivante ou jusqu'à la fermeture du jeu.",
+    "noneSaved": "Aucune action enregistrée. Pendant que vous en regardez une, appuyez sur « Enregistrer l'action » pour la garder ici avec votre carrière."
+  },
   "youthAcademy": {
     "scoutedTitle": "Jeunes observés",
     "scoutedHint": "Les jeunes repérés par vos recruteurs, jusqu'à ce que vous les engagiez ou les écartiez.",
@@ -2900,6 +2915,8 @@
     "matchSoFar": "Le match jusqu'ici",
     "pitch": "Terrain",
     "scene": {
+      "seeAgain": "Revoir",
+      "seek": "Aller à un moment de l'action",
       "show": "Afficher",
       "showGoals": "Buts",
       "showChances": "Occasions",
@@ -3192,6 +3209,7 @@
         "schemaVersionReadFailed": "Impossible de lire la version du schéma des données de sauvegarde.",
         "currentVersionReadFailed": "Impossible de valider la version du schéma des données de sauvegarde."
       },
+      "sceneNotKept": "Cette action n'est plus disponible.",
       "gamePersistence": {
         "gameMetaMissing": "La sauvegarde ne contient pas les métadonnées de jeu essentielles.",
         "invalidStartDate": "La sauvegarde contient une date de début invalide.",

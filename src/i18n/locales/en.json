@@ -413,6 +413,21 @@
       "FriendlyCup": "Friendly Cup"
     }
   },
+  "replays": {
+    "title": "Replays",
+    "lastRound": "Last round",
+    "savedTitle": "Saved scenes",
+    "save": "Save scene",
+    "saved": "Saved",
+    "remove": "Remove",
+    "match": "Match",
+    "score": "Score",
+    "scenes": "Scenes",
+    "scene": "Scene",
+    "savedOn": "Saved on",
+    "noRound": "There is nothing to watch yet. The matches of your league appear here once a round is played, until the next one or until you close the game.",
+    "noneSaved": "No scenes saved. While watching one, press “Save scene” to keep it here with your career."
+  },
   "youthAcademy": {
     "scoutedTitle": "Scouted youngsters",
     "scoutedHint": "The youngsters your scouts have found, until you sign or discard them.",
@@ -2900,6 +2915,8 @@
     "matchSoFar": "Match so far",
     "pitch": "Pitch",
     "scene": {
+      "seeAgain": "Watch again",
+      "seek": "Go to a point of the scene",
       "show": "Show",
       "showGoals": "Goals",
       "showChances": "Chances",
@@ -3235,6 +3252,7 @@
         "schemaVersionReadFailed": "Failed to read the save data schema version.",
         "currentVersionReadFailed": "Failed to validate the save data schema version."
       },
+      "sceneNotKept": "This scene is no longer available.",
       "gamePersistence": {
         "gameMetaMissing": "Save data is missing core game metadata.",
         "invalidStartDate": "Save data has an invalid start date.",

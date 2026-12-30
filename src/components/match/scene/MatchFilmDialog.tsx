@@ -2,7 +2,6 @@ import { Pause, Play } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { getFilmScene } from "../../../services/matchSceneService";
 import type { FilmSummary } from "../../../store/generated/FilmSummary";
 import type { SceneClip } from "../../../store/generated/SceneClip";
 import type { SceneHeadline } from "../../../store/generated/SceneHeadline";
@@ -11,7 +10,8 @@ import { useSettingsStore } from "../../../store/settingsStore";
 import { Button, Dialog, DialogCloseButton, SegmentedControl } from "../../ui";
 import { useJerseyNumbers } from "../useJerseyNumbers";
 import { HighlightsControl } from "./HighlightsControl";
-import { isShownAt, SCENE_SPEED } from "./scenePlayback";
+import { SaveSceneButton } from "./SaveSceneButton";
+import { isShownAt, SCENE_SPEED, sceneInWords } from "./scenePlayback";
 import { SceneScreen, type SceneTeam } from "./SceneScreen";
 
 type FilmSpeed = keyof typeof SCENE_SPEED;
@@ -21,27 +21,43 @@ interface MatchFilmDialogProps {
   homeTeam: SceneTeam;
   awayTeam: SceneTeam;
   players: GameStateData["players"];
+  /** Asks for one of the scenes; null when it is no longer kept. */
+  getScene: (index: number) => Promise<SceneClip | null>;
+  /** The scene asked for: it alone plays, whatever level of detail it is of. */
+  startAt?: number;
+  /** The numbers worn, by player, when they are not those of today. */
+  numbersWorn?: Map<string, number>;
+  /** False for a scene that is kept already, which is let go from the list it is in. */
+  canSave?: boolean;
   onClose: () => void;
 }
 
-/** A match of the last round, to be watched scene by scene, one after another. */
+/** A match, over or still being played, to be watched scene by scene, one after another. */
 export function MatchFilmDialog({
   film,
   homeTeam,
   awayTeam,
   players,
+  getScene,
+  startAt,
+  numbersWorn,
+  canSave = true,
   onClose,
 }: MatchFilmDialogProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const speedId = useId();
   const { settings } = useSettingsStore();
-  const shirtNumbers = useJerseyNumbers(players);
+  const numbersToday = useJerseyNumbers(players);
+  const shirtNumbers = numbersWorn ?? numbersToday;
   const scenes = useMemo(
-    () => film.scenes.filter((scene) => isShownAt(settings.match_highlights, scene.detail)),
-    [film.scenes, settings.match_highlights],
+    () =>
+      film.scenes.filter(
+        (scene) => scene.index === startAt || isShownAt(settings.match_highlights, scene.detail),
+      ),
+    [film.scenes, settings.match_highlights, startAt],
   );
-  const [chosen, setChosen] = useState<number | null>(scenes[0]?.index ?? null);
+  const [chosen, setChosen] = useState<number | null>(startAt ?? scenes[0]?.index ?? null);
   const [clip, setClip] = useState<SceneClip | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -55,7 +71,7 @@ export function MatchFilmDialog({
       const request = asked.current;
       setChosen(index);
       setHasFailed(false);
-      getFilmScene(film.fixture_id, index)
+      getScene(index)
         .then((scene) => {
           // Another scene chosen in the meantime is the one to show.
           if (request !== asked.current) return;
@@ -69,11 +85,11 @@ export function MatchFilmDialog({
           if (request === asked.current) setHasFailed(true);
         });
     },
-    [film.fixture_id],
+    [getScene],
   );
 
   // The first scene plays by itself.
-  const first = scenes[0]?.index;
+  const first = startAt ?? scenes[0]?.index;
   const hasStarted = useRef(false);
   useEffect(() => {
     if (hasStarted.current || first === undefined) return;
@@ -82,7 +98,8 @@ export function MatchFilmDialog({
   }, [first, watch]);
 
   function goOn() {
-    const next = scenes.find((scene) => chosen !== null && scene.index > chosen);
+    const next =
+      startAt === undefined && scenes.find((scene) => chosen !== null && scene.index > chosen);
     if (next) return watch(next.index);
     setIsPlaying(false);
     setIsOver(true);
@@ -106,7 +123,7 @@ export function MatchFilmDialog({
         <DialogCloseButton onClose={onClose} />
       </div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <HighlightsControl />
+        {film.scenes.length > 1 && <HighlightsControl />}
         <div className="flex items-center gap-2">
           <span id={speedId} className="text-caption font-heading text-fg-muted">
             {t("match.scene.speed")}
@@ -133,16 +150,22 @@ export function MatchFilmDialog({
           awayTeam={awayTeam}
           shirtNumbers={shirtNumbers}
           onEnd={goOn}
+          onSeek={() => setIsOver(false)}
           idleText={hasFailed ? t("match.scene.notKept") : ""}
           action={
-            <Button
-              size="sm"
-              icon={isPlaying ? <Pause /> : <Play />}
-              onClick={togglePlay}
-              disabled={clip === null}
-            >
-              {isPlaying ? t("match.pause") : t("match.scene.play")}
-            </Button>
+            <div className="flex shrink-0 items-center gap-2">
+              {canSave && clip && (
+                <SaveSceneButton fixtureId={film.fixture_id} index={clip.scene.index} />
+              )}
+              <Button
+                size="sm"
+                icon={isPlaying ? <Pause /> : <Play />}
+                onClick={togglePlay}
+                disabled={clip === null}
+              >
+                {isPlaying ? t("match.pause") : t("match.scene.play")}
+              </Button>
+            </div>
           }
         />
         <SceneList
@@ -175,10 +198,6 @@ function SceneList({ scenes, chosen, homeTeam, awayTeam, onChoose }: SceneListPr
   return (
     <ol className="flex w-72 shrink-0 flex-col gap-1 overflow-y-auto">
       {scenes.map((scene) => {
-        const extras = [
-          scene.sent_off && t("match.scene.sentOff"),
-          scene.hurt && t("match.scene.injury"),
-        ].filter(Boolean);
         return (
           <li key={scene.index}>
             <button
@@ -197,13 +216,7 @@ function SceneList({ scenes, chosen, homeTeam, awayTeam, onChoose }: SceneListPr
                   {scene.home_goals}–{scene.away_goals}
                 </span>
               </span>
-              <span className="block">
-                {[
-                  t(`match.scene.began.${scene.began}`),
-                  t(`match.scene.outcome.${scene.outcome}`),
-                  ...extras,
-                ].join(" · ")}
-              </span>
+              <span className="block">{sceneInWords(scene, t)}</span>
             </button>
           </li>
         );

@@ -1,7 +1,8 @@
-import { memo, type RefObject, useImperativeHandle, useRef } from "react";
+import { memo, type RefObject, useImperativeHandle, useMemo, useRef } from "react";
 
 import type { SceneClip } from "../../../store/generated/SceneClip";
 import { readableInk } from "../../../lib/colorContrast";
+import { NAME, nameOnPitch, readableNames } from "./sceneNames";
 import type { Picture } from "./scenePlayback";
 
 /** What the player of a scene asks of the pitch: to draw one picture. */
@@ -20,6 +21,9 @@ interface ScenePitchProps {
 const move = (node: Element | null | undefined, [x, y]: readonly [number, number]) =>
   node?.setAttribute("transform", `translate(${x} ${y})`);
 
+/** How much is seen of a name that lies on another. */
+const DIMMED = "0.2";
+
 /** A goalkeeper has the kit of his side and a line of his own round it. */
 const outline = (keeper: boolean) =>
   keeper
@@ -34,8 +38,9 @@ const outline = (keeper: boolean) =>
 function ScenePitchView({ clip, kits, shirtNumbers, label, handle }: ScenePitchProps) {
   const ball = useRef<SVGCircleElement>(null);
   const ring = useRef<SVGCircleElement>(null);
-  const name = useRef<SVGTextElement>(null);
   const men = useRef<(SVGGElement | null)[]>([]);
+  const labels = useRef<(SVGTextElement | null)[]>([]);
+  const names = useMemo(() => clip?.players.map(({ name }) => nameOnPitch(name)) ?? [], [clip]);
   const players = clip?.players ?? [];
 
   useImperativeHandle(
@@ -47,16 +52,18 @@ function ScenePitchView({ clip, kits, shirtNumbers, label, handle }: ScenePitchP
         });
         move(ball.current, picture.ball);
         const { carrier } = picture;
-        for (const node of [ring.current, name.current]) {
-          node?.setAttribute("visibility", carrier === null ? "hidden" : "visible");
-          if (carrier !== null) move(node, picture.players[carrier]);
-        }
-        if (name.current) {
-          name.current.textContent = carrier === null ? "" : (players[carrier]?.name ?? "");
-        }
+        ring.current?.setAttribute("visibility", carrier === null ? "hidden" : "visible");
+        if (carrier !== null) move(ring.current, picture.players[carrier]);
+        readableNames(picture, names).forEach((isReadable, i) => {
+          const label = labels.current[i];
+          if (!label) return;
+          move(label, picture.players[i]);
+          label.style.opacity = isReadable ? "1" : DIMMED;
+          label.style.fill = i === carrier ? "var(--color-pitch-press)" : "";
+        });
       },
     }),
-    [players],
+    [names],
   );
 
   return (
@@ -113,15 +120,25 @@ function ScenePitchView({ clip, kits, shirtNumbers, label, handle }: ScenePitchP
           </g>
         );
       })}
-      <text
-        ref={name}
-        visibility="hidden"
-        dy={3.3}
-        textAnchor="middle"
-        fontSize={1.7}
-        fontWeight={700}
-        className="fill-white"
-      />
+      {/* Over everybody, so that no shirt hides whose name it is. */}
+      {players.map((player, i) => (
+        <text
+          key={player.id}
+          ref={(node) => {
+            labels.current[i] = node;
+          }}
+          dy={NAME.below}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontSize={NAME.size}
+          fontWeight={600}
+          strokeWidth={0.35}
+          style={{ paintOrder: "stroke" }}
+          className="fill-white stroke-navy-900 transition-opacity"
+        >
+          {names[i]}
+        </text>
+      ))}
       {clip && (
         <circle
           ref={ball}

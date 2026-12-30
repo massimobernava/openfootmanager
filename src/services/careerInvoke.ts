@@ -76,6 +76,8 @@ export const SCREEN_WRITE_COMMANDS = [
   "finish_live_match",
   "apply_team_talk",
   "submit_press_conference",
+  "save_scene",
+  "forget_saved_scene",
   "save_game",
 ] as const;
 

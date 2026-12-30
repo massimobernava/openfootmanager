@@ -1,10 +1,12 @@
 import type { ClipFrame } from "../../../store/generated/ClipFrame";
 import type { ClipMoment } from "../../../store/generated/ClipMoment";
 import type { SceneClip } from "../../../store/generated/SceneClip";
+import type { SceneHeadline } from "../../../store/generated/SceneHeadline";
 import type { SceneDetail } from "../../../store/generated/SceneDetail";
 import { contrastRatio, parseColor } from "../../../lib/colorContrast";
 import type { AppSettings } from "../../../store/settingsStore";
 import type { MatchPace } from "../MatchSpeedControl";
+import type { MatchEvent } from "../types";
 
 /** How much of a match is shown: the player's setting. */
 export type MatchHighlights = AppSettings["match_highlights"];
@@ -27,6 +29,32 @@ const DETAILS: readonly SceneDetail[] = ["Goals", "BigChances", "Chances", "Prom
 /** Whether a scene of this detail is shown to somebody who asks for `wanted`. */
 export function isShownAt(wanted: MatchHighlights, detail: SceneDetail): boolean {
   return DETAILS.indexOf(detail) <= DETAILS.indexOf(DETAIL_OF[wanted]);
+}
+
+/** A scene in a few words: how it began, how it ended, and what else came of it. */
+export function sceneInWords(scene: SceneHeadline, t: (key: string) => string): string {
+  return [
+    t(`match.scene.began.${scene.began}`),
+    t(`match.scene.outcome.${scene.outcome}`),
+    scene.sent_off && t("match.scene.sentOff"),
+    scene.hurt && t("match.scene.injury"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The scene that tells of an event of the report, if it was one worth keeping. */
+export function sceneOf(
+  event: Pick<MatchEvent, "minute" | "event_type" | "player_id">,
+  scenes: readonly SceneHeadline[],
+): SceneHeadline | undefined {
+  return scenes.find(
+    (scene) =>
+      scene.minute === event.minute &&
+      scene.tells.some(
+        ({ kind, player_id }) => kind === event.event_type && player_id === event.player_id,
+      ),
+  );
 }
 
 /** Seconds of the scene that go by in one, at each speed of the match. Max shows no scenes. */

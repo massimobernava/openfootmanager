@@ -1,7 +1,7 @@
 //! From one scene to the next: who has the ball after it, where, and how long it takes to start again.
 //! A match is a chain of scenes, so possession and the number of attacks come out of the play.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use rand::Rng;
@@ -14,7 +14,7 @@ use crate::shape::ENTRY;
 use crate::sim::{Outcome, SceneResult};
 
 /// How a scene began, in the words of the game.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Began {
     KickOff,

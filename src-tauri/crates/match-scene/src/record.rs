@@ -1,7 +1,7 @@
 //! What a scene looked like, for the viewer: positions ten times a second, the player on the ball's
 //! choices with what he saw and what he missed, and the moments worth a line of text.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::flow::Began;
@@ -115,7 +115,7 @@ pub struct Choice {
     pub chosen: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "SceneMomentKind")]
 pub enum MomentKind {
     Pass,

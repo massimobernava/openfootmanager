@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useRef, type JSX, type ReactNode } from 
 import {
   Users,
   Calendar as CalendarIcon,
+  Clapperboard,
   Mail,
   Settings,
   LayoutDashboard,
@@ -50,6 +51,8 @@ interface DashboardSidebarProps {
   onNavigateSettings: () => void;
   onExitClick: () => void;
   isUnemployed: boolean;
+  /** Whether there can be scenes to watch: with the experimental match engine alone. */
+  hasReplays?: boolean;
 }
 
 interface NavItemProps {
@@ -122,6 +125,7 @@ export default function DashboardSidebar({
   onNavigateSettings,
   onExitClick,
   isUnemployed,
+  hasReplays = false,
 }: DashboardSidebarProps): JSX.Element {
   const { t } = useTranslation();
   const managerNameId = useId();
@@ -147,6 +151,7 @@ export default function DashboardSidebar({
     { icon: <TrendingUp />, label: t("dashboard.transfers"), tab: "Transfers" },
   ];
   const worldItems: Array<{ icon: JSX.Element; label: string; tab: string }> = [
+    ...(hasReplays ? [{ icon: <Clapperboard />, label: t("replays.title"), tab: "Replays" }] : []),
     { icon: <Globe />, label: t("transfers.centre"), tab: "TransferCentre" },
     { icon: <Medal />, label: t("dashboard.hallOfFame"), tab: "HallOfFame" },
     { icon: <UsersRound />, label: t("dashboard.players"), tab: "Players" },

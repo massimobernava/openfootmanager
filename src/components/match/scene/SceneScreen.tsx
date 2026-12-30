@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import type { SceneClip } from "../../../store/generated/SceneClip";
 import { type PitchHandle, ScenePitch } from "./ScenePitch";
-import { kitsFor } from "./scenePlayback";
+import { kitsFor, lastTime } from "./scenePlayback";
 import { useScenePlayer } from "./useScenePlayer";
 
 export interface SceneTeam {
@@ -19,6 +19,8 @@ interface SceneScreenProps {
   awayTeam: SceneTeam;
   shirtNumbers: Map<string, number>;
   onEnd: () => void;
+  /** Shows the bar to go back and forth in the scene, and is told each time it is moved. */
+  onSeek?: () => void;
   /** Said under the pitch while no scene plays. */
   idleText: string;
   /** Whether a scene is on; without one the pitch waits, dimmed. */
@@ -36,13 +38,22 @@ export function SceneScreen({
   awayTeam,
   shirtNumbers,
   onEnd,
+  onSeek,
   idleText,
   isShowing,
   action,
 }: SceneScreenProps) {
   const { t } = useTranslation();
   const pitch = useRef<PitchHandle | null>(null);
-  const moment = useScenePlayer({ clip, isPlaying: isPlaying && isShowing, speed, pitch, onEnd });
+  const bar = useRef<HTMLInputElement | null>(null);
+  const { moment, seek } = useScenePlayer({
+    clip,
+    isPlaying: isPlaying && isShowing,
+    speed,
+    pitch,
+    bar,
+    onEnd,
+  });
   const kits = useMemo(() => kitsFor(homeTeam.colors, awayTeam.colors), [homeTeam, awayTeam]);
   const scene = clip?.scene;
   const how = scene
@@ -76,6 +87,22 @@ export function SceneScreen({
           handle={pitch}
         />
       </div>
+      {onSeek && clip && (
+        <input
+          ref={bar}
+          type="range"
+          min={0}
+          max={lastTime(clip)}
+          step={0.1}
+          defaultValue={0}
+          aria-label={t("match.scene.seek")}
+          onChange={(event) => {
+            seek(event.target.valueAsNumber);
+            onSeek();
+          }}
+          className="w-full shrink-0 accent-primary-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        />
+      )}
       <div className="flex h-row shrink-0 items-center justify-between gap-3">
         <p className="min-w-0 truncate text-sm text-fg">
           {isShowing ? (

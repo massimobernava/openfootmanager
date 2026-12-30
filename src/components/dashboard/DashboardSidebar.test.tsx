@@ -32,6 +32,20 @@ function renderSidebar(overrides: Partial<React.ComponentProps<typeof DashboardS
 
 describe("DashboardSidebar", () => {
   /**
+   * Given the usual match engine, and then the experimental one
+   * When the sidebar is drawn
+   * Then the replays are in it only with the second, the one that has scenes to watch.
+   */
+  it("has the replays only where there can be scenes to watch", () => {
+    const { unmount } = renderSidebar();
+    expect(screen.queryByRole("button", { name: "replays.title" })).not.toBeInTheDocument();
+    unmount();
+
+    renderSidebar({ hasReplays: true });
+    expect(screen.getByRole("button", { name: "replays.title" })).toBeInTheDocument();
+  });
+
+  /**
    * Given a club in a league
    * When the sidebar is expanded
    * Then the competition name shows under the club name, visible from every tab.

@@ -34,6 +34,7 @@ export function sceneClip(
       detail: "Goals",
       sent_off: false,
       hurt: false,
+      tells: [{ kind: "Goal", player_id: "Bruno" }],
       ...scene,
     },
     follows_on: false,

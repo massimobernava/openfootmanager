@@ -291,7 +291,9 @@
     "playerProfile.overview.axes.agility",
     "match.scene.began.corner",
     "match.scene.began.penalty",
-    "match.scene.outcome.Corner"
+    "match.scene.outcome.Corner",
+    "replays.match",
+    "replays.score"
   ],
   "it": [
     "teamSelect.steps.club",
@@ -489,7 +491,8 @@
     "playerProfile.overview.axes.composure",
     "playerProfile.overview.axes.reflexes",
     "playerProfile.overview.axes.agility",
-    "match.scene.showChances"
+    "match.scene.showChances",
+    "replays.title"
   ],
   "pt": [
     "settings.sidebarBehaviourOptions.normal",

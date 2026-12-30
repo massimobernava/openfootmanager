@@ -413,6 +413,21 @@
       "FriendlyCup": "Freundschaftsturnier"
     }
   },
+  "replays": {
+    "title": "Wiederholungen",
+    "lastRound": "Letzter Spieltag",
+    "savedTitle": "Gespeicherte Szenen",
+    "save": "Szene speichern",
+    "saved": "Gespeichert",
+    "remove": "Entfernen",
+    "match": "Spiel",
+    "score": "Ergebnis",
+    "scenes": "Szenen",
+    "scene": "Szene",
+    "savedOn": "Gespeichert am",
+    "noRound": "Noch nichts zu sehen. Die Spiele deiner Liga erscheinen hier nach jedem Spieltag, bis zum nächsten oder bis du das Spiel schließt.",
+    "noneSaved": "Keine Szenen gespeichert. Drücke beim Ansehen auf „Szene speichern“, um sie hier mit deiner Karriere zu behalten."
+  },
   "youthAcademy": {
     "scoutedTitle": "Gesichtete Talente",
     "scoutedHint": "Die Talente, die deine Scouts gefunden haben, bis du sie verpflichtest oder verwirfst.",
@@ -2900,6 +2915,8 @@
     "matchSoFar": "Das Spiel bisher",
     "pitch": "Spielfeld",
     "scene": {
+      "seeAgain": "Nochmal ansehen",
+      "seek": "Zu einer Stelle der Szene springen",
       "show": "Zeigen",
       "showGoals": "Tore",
       "showChances": "Chancen",
@@ -3192,6 +3209,7 @@
         "schemaVersionReadFailed": "Die Schemaversion der Speicherdaten konnte nicht gelesen werden.",
         "currentVersionReadFailed": "Die Schemaversion der Speicherdaten konnte nicht validiert werden."
       },
+      "sceneNotKept": "Diese Szene ist nicht mehr verfügbar.",
       "gamePersistence": {
         "gameMetaMissing": "Im Spielstand fehlen zentrale Spieldaten.",
         "invalidStartDate": "Der Spielstand enthält ein ungültiges Startdatum.",

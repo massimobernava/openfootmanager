@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import type { MatchSnapshot, MatchEvent, EnginePlayerData } from "./types";
@@ -11,10 +12,13 @@ export function EventFeed({
   events,
   snapshot,
   playerJerseyMap,
+  replayButton,
 }: {
   events: MatchEvent[];
   snapshot: MatchSnapshot;
   playerJerseyMap?: Map<string, number>;
+  /** Shows an event again on the pitch; nothing for one that cannot be. */
+  replayButton?: (event: MatchEvent) => ReactNode;
 }) {
   function displayName(playerId: string | null): string {
     const name = getPlayerName(snapshot, playerId);
@@ -96,6 +100,7 @@ export function EventFeed({
                   </>
                 )}
               </div>
+              {replayButton?.(evt)}
             </div>
           );
         })

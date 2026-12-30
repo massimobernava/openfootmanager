@@ -432,6 +432,21 @@
       "FriendlyCup": "Coppa amichevole"
     }
   },
+  "replays": {
+    "title": "Moviola",
+    "lastRound": "Ultima giornata",
+    "savedTitle": "Azioni salvate",
+    "save": "Salva nella moviola",
+    "saved": "Salvata",
+    "remove": "Elimina",
+    "match": "Partita",
+    "score": "Risultato",
+    "scenes": "Azioni",
+    "scene": "Azione",
+    "savedOn": "Salvata il",
+    "noRound": "Ancora niente da guardare. Le partite del tuo campionato compaiono qui dopo ogni giornata, fino alla successiva o finché non chiudi il gioco.",
+    "noneSaved": "Nessuna azione salvata. Mentre ne guardi una, premi “Salva nella moviola” per conservarla qui con la tua carriera."
+  },
   "youthAcademy": {
     "scoutedTitle": "Giovani osservati",
     "scoutedHint": "I giovani trovati dai tuoi osservatori, finché non li ingaggi o li scarti.",
@@ -2919,6 +2934,8 @@
     "matchSoFar": "La partita finora",
     "pitch": "Campo",
     "scene": {
+      "seeAgain": "Rivedi",
+      "seek": "Vai a un punto dell'azione",
       "show": "Mostra",
       "showGoals": "Gol",
       "showChances": "Occasioni",
@@ -3192,6 +3209,7 @@
         "schemaVersionReadFailed": "Impossibile leggere la versione dello schema dei dati di salvataggio.",
         "currentVersionReadFailed": "Impossibile convalidare la versione dello schema dei dati di salvataggio."
       },
+      "sceneNotKept": "Questa azione non è più disponibile.",
       "gamePersistence": {
         "gameMetaMissing": "Nel salvataggio mancano i metadati principali della partita.",
         "invalidStartDate": "Il salvataggio contiene una data di inizio non valida.",
