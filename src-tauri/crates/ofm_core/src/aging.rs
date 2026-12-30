@@ -246,6 +246,7 @@ mod tests {
             id: "group-1".to_string(),
             name: "Core".to_string(),
             focus: domain::team::TrainingFocus::Tactical,
+            intensity: None,
             player_ids: vec!["older-pro".to_string()],
         }];
         game.teams[0].match_roles.captain = Some("older-pro".to_string());

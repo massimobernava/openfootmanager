@@ -1098,7 +1098,9 @@
     },
     "groups": {
       "trainingGroups": "Grupos de Entrenamiento",
-      "trainingGroupsDesc": "Asigna jugadores a grupos con diferentes enfoques de entrenamiento. Los jugadores sin grupo usan el enfoque por defecto del equipo.",
+      "trainingGroupsDesc": "Asigna jugadores a grupos con su propio enfoque e intensidad. Los jugadores sin grupo entrenan como el equipo.",
+      "typeName": "Escribe un nombre…",
+      "teamIntensity": "Como el equipo ({{intensity}})",
       "addGroup": "Añadir Grupo",
       "groupName": "Nombre del Grupo",
       "groupFocus": "Enfoque",
@@ -1116,7 +1118,9 @@
         "1": "Centrocampistas",
         "2": "Delanteros",
         "3": "Cantera",
-        "4": "Recuperación"
+        "4": "Recuperación",
+        "5": "Titulares",
+        "6": "Suplentes"
       }
     }
   },

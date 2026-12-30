@@ -1098,7 +1098,9 @@
     },
     "groups": {
       "trainingGroups": "Grup Latihan",
-      "trainingGroupsDesc": "Tetapkan pemain ke grup dengan fokus latihan berbeda. Pemain tanpa grup menggunakan bawaan tim.",
+      "trainingGroupsDesc": "Tetapkan pemain ke grup dengan fokus dan intensitas sendiri. Pemain tanpa grup berlatih seperti tim.",
+      "typeName": "Ketik nama…",
+      "teamIntensity": "Seperti tim ({{intensity}})",
       "addGroup": "Tambah Grup",
       "groupName": "Nama Grup",
       "groupFocus": "Fokus",
@@ -1116,7 +1118,9 @@
         "1": "Para Gelandang",
         "2": "Para Penyerang",
         "3": "Pemain Muda",
-        "4": "Pemulihan"
+        "4": "Pemulihan",
+        "5": "Pemain Inti",
+        "6": "Pemain Cadangan"
       }
     }
   },

@@ -1098,7 +1098,9 @@
     },
     "groups": {
       "trainingGroups": "Groupes d'Entraînement",
-      "trainingGroupsDesc": "Assignez des joueurs à des groupes avec différents axes d'entraînement. Les joueurs sans groupe utilisent le focus par défaut de l'équipe.",
+      "trainingGroupsDesc": "Assignez des joueurs à des groupes ayant leur propre axe et leur propre intensité. Les joueurs sans groupe s'entraînent comme l'équipe.",
+      "typeName": "Saisir un nom…",
+      "teamIntensity": "Comme l'équipe ({{intensity}})",
       "addGroup": "Ajouter un Groupe",
       "groupName": "Nom du Groupe",
       "groupFocus": "Focus",
@@ -1116,7 +1118,9 @@
         "1": "Milieux",
         "2": "Attaquants",
         "3": "Jeunes",
-        "4": "Récupération"
+        "4": "Récupération",
+        "5": "Titulaires",
+        "6": "Remplaçants"
       }
     }
   },

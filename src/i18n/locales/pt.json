@@ -1098,7 +1098,9 @@
     },
     "groups": {
       "trainingGroups": "Grupos de Treino",
-      "trainingGroupsDesc": "Atribui jogadores a grupos com diferentes focos de treino. Jogadores sem grupo usam o foco padrão da equipa.",
+      "trainingGroupsDesc": "Atribui jogadores a grupos com foco e intensidade próprios. Jogadores sem grupo treinam como a equipa.",
+      "typeName": "Escrever um nome…",
+      "teamIntensity": "Como a equipa ({{intensity}})",
       "addGroup": "Adicionar Grupo",
       "groupName": "Nome do Grupo",
       "groupFocus": "Foco",
@@ -1116,7 +1118,9 @@
         "1": "Médios",
         "2": "Avançados",
         "3": "Jovens",
-        "4": "Recuperação"
+        "4": "Recuperação",
+        "5": "Titulares",
+        "6": "Suplentes"
       }
     }
   },

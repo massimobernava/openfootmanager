@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { Plus, Trash2, Users } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import {
@@ -11,6 +11,7 @@ import {
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
 import { condColor } from "../../lib/playerConditionDisplay";
 import { Card, CardBody, CardHeader, Select } from "../ui";
+import TrainingGroupEditor from "./TrainingGroupEditor";
 import {
   buildPlayerGroupMap,
   reassignPlayerTrainingGroup,
@@ -20,6 +21,9 @@ import { naturalPositionOf } from "../../lib/positions";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 
 type TrainingGroup = TrainingGroupData;
+
+/** The group names offered, in the order a new group takes the first one free. */
+const SUGGESTED_NAMES = ["5", "6", "3", "4", "0", "1", "2"] as const;
 
 interface TrainingGroupsCardProps {
   team: TeamData | null;
@@ -60,13 +64,15 @@ export default function TrainingGroupsCard({
     [onGameUpdate, setIsSaving],
   );
 
+  const suggestedNames = SUGGESTED_NAMES.map((id) => t(`training.groups.defaultGroupNames.${id}`));
+
   const addGroup = () => {
     if (groups.length >= 5) {
       return;
     }
 
-    const index = groups.length;
-    const defaultName = t(`training.groups.defaultGroupNames.${index}`);
+    const taken = new Set(groups.map((group) => group.name));
+    const defaultName = suggestedNames.find((name) => !taken.has(name)) ?? suggestedNames[0];
 
     saveGroups([
       ...groups,
@@ -83,12 +89,8 @@ export default function TrainingGroupsCard({
     saveGroups(groups.filter((group) => group.id !== groupId));
   };
 
-  const updateGroupFocus = (groupId: string, focus: string) => {
-    saveGroups(groups.map((group) => (group.id === groupId ? { ...group, focus } : group)));
-  };
-
-  const updateGroupName = (groupId: string, name: string) => {
-    saveGroups(groups.map((group) => (group.id === groupId ? { ...group, name } : group)));
+  const updateGroup = (groupId: string, change: Partial<TrainingGroup>) => {
+    saveGroups(groups.map((group) => (group.id === groupId ? { ...group, ...change } : group)));
   };
 
   const setPlayerFocus = async (playerId: string, focus: string) => {
@@ -131,56 +133,19 @@ export default function TrainingGroupsCard({
       <CardBody>
         {groups.length > 0 && (
           <div className="flex flex-wrap gap-2 mb-4">
-            {groups.map((group) => {
-              const count = group.player_ids.length;
-
-              return (
-                <div
-                  key={group.id}
-                  className="flex items-center gap-2 bg-gray-50 dark:bg-navy-700/50 border border-gray-200 dark:border-navy-600 rounded-lg px-3 py-1.5"
-                >
-                  <div className="text-gray-400 dark:text-gray-500">
-                    {trainingFocusIcons[group.focus] ? (
-                      <span className="[&>svg]:w-4 [&>svg]:h-4">
-                        {trainingFocusIcons[group.focus]}
-                      </span>
-                    ) : (
-                      <Users className="w-4 h-4" />
-                    )}
-                  </div>
-                  <input
-                    type="text"
-                    value={group.name}
-                    onChange={(event) => updateGroupName(group.id, event.target.value)}
-                    className="bg-transparent text-xs font-heading font-bold uppercase tracking-wider text-gray-800 dark:text-gray-200 border-none outline-none w-20"
-                  />
-                  <Select
-                    value={group.focus}
-                    onChange={(event) => updateGroupFocus(group.id, event.target.value)}
-                    disabled={isSaving}
-                    variant="muted"
-                    selectSize="xs"
-                    className="w-28"
-                  >
-                    {trainingFocusIds.map((focusId) => (
-                      <option key={focusId} value={focusId}>
-                        {t(`training.focuses.${focusId}.label`)}
-                      </option>
-                    ))}
-                  </Select>
-                  <span className="text-[10px] text-gray-400 tabular-nums">{count}</span>
-                  <button
-                    type="button"
-                    onClick={() => removeGroup(group.id)}
-                    disabled={isSaving}
-                    className="text-red-400 hover:text-red-500 transition-colors disabled:opacity-50"
-                    title={t("training.groups.removeGroup")}
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
-              );
-            })}
+            {groups.map((group) => (
+              <TrainingGroupEditor
+                key={group.id}
+                group={group}
+                suggestedNames={suggestedNames}
+                teamIntensity={team?.training_intensity || "Medium"}
+                isSaving={isSaving}
+                trainingFocusIds={trainingFocusIds}
+                icon={trainingFocusIcons[group.focus]}
+                onChange={(change) => updateGroup(group.id, change)}
+                onRemove={() => removeGroup(group.id)}
+              />
+            ))}
           </div>
         )}
 
