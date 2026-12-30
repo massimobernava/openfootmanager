@@ -316,7 +316,7 @@ impl SceneMatch {
     }
 
     /// Plays the next scene, works out what follows, and tells what happened.
-    fn play_on(&mut self, match_now: &Match<'_>, minute: u8) -> (Played, Vec<MatchEvent>) {
+    fn play_on(&mut self, match_now: &Match<'_>, minute: u8) -> (Played, report::Told) {
         let Turn { side, start } = self.turn;
         self.clock += start.stoppage();
         let seed: u64 = self.rng.random();
@@ -349,11 +349,15 @@ impl SceneMatch {
         };
         self.score[side as usize] += u32::from(played.is_a_goal());
         self.note_who_leaves(&played);
-        let events = report::events(&played, &moments);
-        self.highlights
-            .extend(Highlight::of(&played, self.scenes, self.score, &events));
+        let told = report::tell(&played, &moments);
+        self.highlights.extend(Highlight::of(
+            &played,
+            self.scenes,
+            self.score,
+            &told.events,
+        ));
         self.scenes += 1;
-        (played, events)
+        (played, told)
     }
 
     fn note_who_leaves(&mut self, played: &Played) {
@@ -376,17 +380,19 @@ impl SceneMatch {
     pub fn play_minute(&mut self, match_now: &Match<'_>, minute: u8) -> ToldMinute {
         self.minutes += 1;
         self.last_minute.clear();
-        let mut events = Vec::new();
+        let (mut events, mut craft) = (Vec::new(), Vec::new());
         let mut kept = [0.0; 2];
         while self.clock < 60.0 * f64::from(self.minutes) {
             let (played, told) = self.play_on(match_now, minute);
             kept[played.side as usize] += played.settling + played.result.stats.seconds;
-            events.extend(told);
+            events.extend(told.events);
+            craft.extend(told.craft);
             self.last_minute.push(played);
         }
         let Turn { side, start } = self.turn;
         ToldMinute {
             events,
+            craft,
             possession: kept.map(|seconds| seconds.round() as u32),
             on_the_ball: side,
             ball_zone: match start {

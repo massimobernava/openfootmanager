@@ -1,7 +1,7 @@
 //! What the match report hears of a scene: its moments as the engine's events, each against the name
 //! of whoever did it.
 
-use engine::{EventType, MatchEvent, Side, Zone};
+use engine::{Craft, EventType, MatchEvent, Side, Zone};
 use match_scene::flow::Start;
 use match_scene::model::{Opening, PITCH_LENGTH};
 use match_scene::record::{Moment, MomentKind};
@@ -23,22 +23,63 @@ pub(super) fn zone(attacking: Side, x: f64) -> Zone {
     }
 }
 
+/// What a scene tells the match: what happened, and how hard what each player tried in it was.
+#[derive(Debug, Default)]
+pub(super) struct Told {
+    pub events: Vec<MatchEvent>,
+    pub craft: Vec<(String, Craft)>,
+}
+
+/// Of a pass nobody weighed: about as many as arrive.
+const AN_ORDINARY_PASS: f64 = 0.8;
+
 /// Reads a scene's moments in their order.
 struct Reader<'a> {
     played: &'a Played,
-    events: Vec<MatchEvent>,
-    /// Who has played a ball that has not arrived yet.
-    pass: Option<usize>,
+    told: Told,
+    /// Who has played a ball that has not arrived yet, and how likely it was to.
+    pass: Option<(usize, f64)>,
     /// Who set up whoever has the ball now, while nobody of the other side has touched it since.
     maker: Option<usize>,
     shooter: Option<usize>,
+    /// How likely the last shot was to go in.
+    chance: f64,
 }
 
 impl Reader<'_> {
     fn note(&mut self, kind: EventType, side: Side, zone: Zone, by: Option<usize>) {
         let mut event = MatchEvent::new(self.played.minute, kind, side, zone);
         event.player_id = by.and_then(|index| self.played.id_of(index));
-        self.events.push(event);
+        self.told.events.push(event);
+    }
+
+    fn credit(&mut self, player: usize, craft: Craft) {
+        if let Some(id) = self.played.id_of(player) {
+            self.told.craft.push((id, craft));
+        }
+    }
+
+    /// Whoever set the shot up made the chance, whatever becomes of it.
+    fn takes_a_shot(&mut self, by: usize, moment: &Moment) {
+        (self.shooter, self.chance) = (Some(by), moment.likely.unwrap_or(0.0));
+        if let Some(maker) = self.maker.filter(|maker| *maker != by) {
+            let craft = Craft {
+                chances_made: self.chance as f32,
+                ..Craft::default()
+            };
+            self.credit(maker, craft);
+        }
+    }
+
+    /// Saved or wide. One a defender blocked was never as good as it looked.
+    fn wasted(&mut self) {
+        if let Some(shooter) = self.shooter {
+            let craft = Craft {
+                chances_wasted: self.chance as f32,
+                ..Craft::default()
+            };
+            self.credit(shooter, craft);
+        }
     }
 
     fn attack(&mut self, kind: EventType, by: usize) {
@@ -63,7 +104,12 @@ impl Reader<'_> {
 
     /// The ball played last has got there, or it has not.
     fn settle_the_pass(&mut self, received: bool) {
-        if let Some(passer) = self.pass.take() {
+        if let Some((passer, likely)) = self.pass.take() {
+            let craft = Craft {
+                passes_expected: likely as f32,
+                ..Craft::default()
+            };
+            self.credit(passer, craft);
             let kind = if received {
                 EventType::PassCompleted
             } else {
@@ -88,7 +134,8 @@ impl Reader<'_> {
             | MomentKind::LoftedPass
             | MomentKind::LongKick => {
                 self.settle_the_pass(false);
-                (self.pass, self.maker) = (Some(by), Some(by));
+                let likely = moment.likely.unwrap_or(AN_ORDINARY_PASS);
+                (self.pass, self.maker) = (Some((by, likely)), Some(by));
             }
             MomentKind::Cross => {
                 self.settle_the_pass(false);
@@ -115,13 +162,14 @@ impl Reader<'_> {
             MomentKind::Claimed => self.lose_it(),
             MomentKind::Shot => {
                 self.settle_the_pass(true);
-                self.shooter = Some(by);
+                self.takes_a_shot(by, moment);
             }
             MomentKind::Blocked => {
                 self.shot(EventType::ShotBlocked);
                 self.maker = None;
             }
             MomentKind::Saved => {
+                self.wasted();
                 self.shot(if penalty {
                     EventType::PenaltyMiss
                 } else {
@@ -129,11 +177,14 @@ impl Reader<'_> {
                 });
                 self.maker = None;
             }
-            MomentKind::OffTarget => self.shot(if penalty && self.shooter == Some(by) {
-                EventType::PenaltyMiss
-            } else {
-                EventType::ShotOffTarget
-            }),
+            MomentKind::OffTarget => {
+                self.wasted();
+                self.shot(if penalty && self.shooter == Some(by) {
+                    EventType::PenaltyMiss
+                } else {
+                    EventType::ShotOffTarget
+                });
+            }
             MomentKind::Goal => self.goal(by, penalty),
             // The outcome tells of fouls, with the card and who was hurt; the rest is for the viewer.
             MomentKind::Foul
@@ -155,7 +206,7 @@ impl Reader<'_> {
         let maker = self.maker.take().filter(|maker| *maker != scorer);
         if let (false, Some(maker)) = (from_the_spot, maker) {
             let maker = self.played.id_of(maker);
-            if let Some(goal) = self.events.last_mut() {
+            if let Some(goal) = self.told.events.last_mut() {
                 goal.secondary_player_id = maker;
             }
         }
@@ -163,7 +214,7 @@ impl Reader<'_> {
 
     fn saved_already(&self) -> bool {
         let missed = |event: &MatchEvent| event.event_type == EventType::PenaltyMiss;
-        self.events.iter().any(missed)
+        self.told.events.iter().any(missed)
     }
 
     fn how_it_started(&mut self) {
@@ -191,7 +242,7 @@ impl Reader<'_> {
         };
         let (side, at) = (self.played.side, self.ends_in());
         self.note(EventType::Foul, side.opposite(), at, Some(foul.by));
-        if let Some(event) = self.events.last_mut() {
+        if let Some(event) = self.told.events.last_mut() {
             event.secondary_player_id = self.played.id_of(foul.on);
         }
         let next = if self.played.next == Start::Penalty {
@@ -211,14 +262,15 @@ impl Reader<'_> {
     }
 }
 
-/// The events of one scene, in order.
-pub(super) fn events(played: &Played, moments: &[Moment]) -> Vec<MatchEvent> {
+/// What one scene tells, its events in order.
+pub(super) fn tell(played: &Played, moments: &[Moment]) -> Told {
     let mut reader = Reader {
         played,
-        events: Vec::new(),
+        told: Told::default(),
         pass: None,
         maker: None,
         shooter: None,
+        chance: 0.0,
     };
     reader.how_it_started();
     for moment in moments {
@@ -231,5 +283,5 @@ pub(super) fn events(played: &Played, moments: &[Moment]) -> Vec<MatchEvent> {
         let at = reader.ends_in();
         reader.note(EventType::Injury, side, at, played.result.hurt);
     }
-    reader.events
+    reader.told
 }

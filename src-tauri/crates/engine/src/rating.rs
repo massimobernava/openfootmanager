@@ -21,11 +21,39 @@ const DEFENDER_CLEAN_SHEET_BONUS: f32 = 0.4;
 /// A clean sheet is only his if he was there for most of it.
 const MIN_CLEAN_SHEET_MINUTES: u8 = 60;
 
+/// What a chance is worth to the man who made it, and what one not taken costs, for each goal it was
+/// expected to bring.
+const CHANCE_MADE: f32 = 1.0;
+const CHANCE_WASTED: f32 = 0.8;
+
+/// How hard what a player tried was, which counting does not say: a pass few would have got through
+/// and a missed open goal are not a stray pass and a hopeful shot. Only an engine that knows where
+/// everybody stood can tell it.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Craft {
+    /// How many of his passes were to arrive, by how hard each was.
+    pub passes_expected: f32,
+    /// The goals to be expected of the shots he set up, whether they went in or not.
+    pub chances_made: f32,
+    /// The goals to be expected of his own shots that were saved or went wide.
+    pub chances_wasted: f32,
+}
+
+impl Craft {
+    pub fn add(&mut self, other: Self) {
+        self.passes_expected += other.passes_expected;
+        self.chances_made += other.chances_made;
+        self.chances_wasted += other.chances_wasted;
+    }
+}
+
 /// What a player's team did while he was on, which his own stats cannot say.
 struct Appearance {
     result_bonus: f32,
     kept_clean_sheet: bool,
     position: Position,
+    /// None in a match nobody could tell it of.
+    craft: Option<Craft>,
 }
 
 impl MatchReport {
@@ -33,6 +61,19 @@ impl MatchReport {
     /// that side, including those substituted off, so each is judged by his
     /// own position and side.
     pub fn assign_ratings(&mut self, home: &[&PlayerData], away: &[&PlayerData]) {
+        self.assign_ratings_by_craft(home, away, &HashMap::new());
+    }
+
+    /// The same, with how hard what the players tried was: `craft` is empty in a match nobody could
+    /// tell it of, and otherwise has everybody who tried something.
+    pub fn assign_ratings_by_craft(
+        &mut self,
+        home: &[&PlayerData],
+        away: &[&PlayerData],
+        craft: &HashMap<String, Craft>,
+    ) {
+        let craft_of =
+            |id: &str| (!craft.is_empty()).then(|| craft.get(id).copied().unwrap_or_default());
         let home_result = match self.home_goals.cmp(&self.away_goals) {
             std::cmp::Ordering::Greater => 0.3,
             std::cmp::Ordering::Less => -0.3,
@@ -45,6 +86,7 @@ impl MatchReport {
         let appearances: HashMap<&str, Appearance> = sides
             .into_iter()
             .flat_map(|(players, result_bonus, kept_clean_sheet)| {
+                let craft_of = &craft_of;
                 players.iter().map(move |player| {
                     (
                         player.id.as_str(),
@@ -52,6 +94,7 @@ impl MatchReport {
                             result_bonus,
                             kept_clean_sheet,
                             position: player.position,
+                            craft: craft_of(&player.id),
                         },
                     )
                 })
@@ -82,12 +125,12 @@ fn rate(stats: &PlayerMatchStats, appearance: &Appearance) -> f32 {
         - card_penalty(stats)
         + clean_sheet_bonus(stats, appearance);
 
-    let attacking = stats.shots_on_target as f32 * 0.12
-        - stats.shots.saturating_sub(stats.shots_on_target) as f32 * 0.04;
     let defending = (stats.tackles_won + stats.interceptions) as f32 * 0.05;
-    let work = attacking + defending + passing_score(stats, share)
+    let work = attacking_score(stats, appearance.craft)
+        + defending
+        + passing_score(stats, share, appearance)
         - stats.fouls_committed as f32 * 0.06
-        - typical_work(appearance.position);
+        - typical_work(appearance);
 
     (BASE_RATING + work * share.min(1.0) + decisive + appearance.result_bonus * share)
         .clamp(MIN_RATING, MAX_RATING)
@@ -98,8 +141,16 @@ fn rate(stats: &PlayerMatchStats, appearance: &Appearance) -> f32 {
 /// position-specific (only forwards shoot, only midfielders assist), so without
 /// this a forward averages a point above a defender for doing his job.
 /// Re-measure when the engine's event mix changes.
-fn typical_work(position: Position) -> f32 {
-    match position {
+///
+/// A match with `craft` has another mix, and its own figures: measured over two seasons of a league
+/// played as scenes, so that each position averages the same there too.
+fn typical_work(appearance: &Appearance) -> f32 {
+    let with_craft = appearance.craft.is_some();
+    match appearance.position {
+        Position::Goalkeeper if with_craft => 0.35,
+        Position::Defender if with_craft => 0.0,
+        Position::Midfielder if with_craft => 0.05,
+        Position::Forward if with_craft => 0.11,
         Position::Goalkeeper => 0.0,
         Position::Defender => 0.04,
         Position::Midfielder => 0.30,
@@ -107,14 +158,32 @@ fn typical_work(position: Position) -> f32 {
     }
 }
 
-/// Accuracy against a competent baseline, weighted by how much he passed.
-fn passing_score(stats: &PlayerMatchStats, share: f32) -> f32 {
+/// His shots and, where the match tells it, the chances he made and the ones he did not take.
+fn attacking_score(stats: &PlayerMatchStats, craft: Option<Craft>) -> f32 {
+    let on_target = stats.shots_on_target as f32 * 0.12;
+    match craft {
+        Some(craft) => {
+            on_target + craft.chances_made * CHANCE_MADE - craft.chances_wasted * CHANCE_WASTED
+        }
+        None => on_target - stats.shots.saturating_sub(stats.shots_on_target) as f32 * 0.04,
+    }
+}
+
+/// Accuracy against a competent baseline, weighted by how much he passed. Where the match tells how
+/// hard his passes were, the baseline is what was to be expected of those; not for a goalkeeper, whose
+/// kicks say more of how hard his side is pressed than of him.
+fn passing_score(stats: &PlayerMatchStats, share: f32, appearance: &Appearance) -> f32 {
     if stats.passes_attempted == 0 {
         return 0.0;
     }
-    let accuracy = stats.passes_completed as f32 / stats.passes_attempted as f32;
+    let attempted = stats.passes_attempted as f32;
+    let accuracy = stats.passes_completed as f32 / attempted;
+    let craft = appearance
+        .craft
+        .filter(|_| appearance.position != Position::Goalkeeper);
+    let expected = craft.map_or(0.78, |craft| craft.passes_expected / attempted);
     let involvement = (stats.passes_attempted as f32 / (18.0 * share)).clamp(0.0, 2.0);
-    (accuracy - 0.78) * 3.0 * involvement
+    (accuracy - expected) * 3.0 * involvement
 }
 
 /// The report records a second yellow as two `yellow_cards` and a `red_cards`, and only a
@@ -178,6 +247,7 @@ mod tests {
             result_bonus: 0.0,
             kept_clean_sheet: false,
             position,
+            craft: None,
         }
     }
 
@@ -359,6 +429,64 @@ mod tests {
         booked.yellow_cards = 1;
         let quiet = stats(90);
         assert!((mid(&quiet) - mid(&booked) - YELLOW_PENALTY).abs() < 1e-4);
+    }
+
+    /// The mark of a midfielder whose match told `craft` of him.
+    fn mid_with(stats: &PlayerMatchStats, craft: Craft) -> f32 {
+        let told = Appearance {
+            craft: Some(craft),
+            ..appearance(Position::Midfielder)
+        };
+        rate(stats, &told)
+    }
+
+    /// Given a midfielder whose passes set up good chances nobody took, and one who set up none,
+    /// When both are rated,
+    /// Then the first has clearly the better mark, though neither has an assist.
+    #[test]
+    fn making_chances_raises_the_mark_without_an_assist() {
+        let maker = Craft {
+            chances_made: 0.6,
+            ..Craft::default()
+        };
+        let gain = mid_with(&stats(90), maker) - mid_with(&stats(90), Craft::default());
+        assert!((0.4..0.8).contains(&gain), "{gain}");
+    }
+
+    /// Given two players who each missed the target once, one with the goal open and one from afar,
+    /// When both are rated,
+    /// Then the first pays for it and the second hardly does.
+    #[test]
+    fn missing_a_good_chance_costs_more_than_a_hopeful_shot() {
+        let mut missed = stats(90);
+        missed.shots = 1;
+        let after = |chances_wasted| {
+            let craft = Craft {
+                chances_wasted,
+                ..Craft::default()
+            };
+            mid_with(&stats(90), Craft::default()) - mid_with(&missed, craft)
+        };
+        assert!(after(0.5) > 0.3, "{}", after(0.5));
+        assert!((0.0..0.05).contains(&after(0.02)), "{}", after(0.02));
+    }
+
+    /// Given two midfielders with 24 of 36 passes completed, one of whom tried the difficult ones,
+    /// When both are rated,
+    /// Then he is marked above the one who gave away easy balls.
+    #[test]
+    fn failing_a_hard_pass_costs_less_than_failing_an_easy_one() {
+        let mut passer = stats(90);
+        (passer.passes_attempted, passer.passes_completed) = (36, 24);
+        let expecting = |passes_expected| {
+            let craft = Craft {
+                passes_expected,
+                ..Craft::default()
+            };
+            mid_with(&passer, craft)
+        };
+        let (daring, careless) = (expecting(23.0), expecting(32.0));
+        assert!(daring > careless + 1.0, "{daring}, {careless}");
     }
 
     /// The threshold is a game rule, so its value is pinned once here.

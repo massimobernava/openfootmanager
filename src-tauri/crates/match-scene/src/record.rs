@@ -152,4 +152,7 @@ pub struct Moment {
     pub time: f64,
     pub kind: MomentKind,
     pub player: usize,
+    /// How likely it was to come off as he did it, 0 to 1: a pass to arrive, a shot to go in. Only for
+    /// those two, and only where somebody weighed it.
+    pub likely: Option<f64>,
 }

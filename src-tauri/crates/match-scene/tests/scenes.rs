@@ -7,7 +7,7 @@ use match_scene::record::{MomentKind, OptionKind};
 use match_scene::squads::{
     counter, even_side, from_the_back, high_press, in_midfield, setup, won_at,
 };
-use match_scene::{play, play_recorded, Outcome, Vec2};
+use match_scene::{play, play_and_tell, play_recorded, Outcome, Vec2};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
@@ -1316,4 +1316,27 @@ fn a_careful_side_plays_the_surer_pass() {
     };
     let (patient, bold) = (surely(1.3), surely(0.8));
     assert!(patient > bold + 0.02, "{bold:.3} -> {patient:.3}");
+}
+
+/// Given many attacks,
+/// When their passes and shots are marked with how likely each was to come off,
+/// Then about as many come off as that makes: a player's mark is weighed on it.
+#[test]
+fn what_is_said_to_be_likely_happens_about_as_often() {
+    let side = even_side(70.0);
+    let (mut said, mut done) = ([0.0; 2], [0.0; 2]);
+    for seed in 0..12_000 {
+        let scene = setup(&side, &side, seed as usize);
+        let (result, moments) = play_and_tell(&scene, &mut StdRng::seed_from_u64(seed));
+        for moment in &moments {
+            let shot = usize::from(moment.kind == MomentKind::Shot);
+            said[shot] += moment.likely.unwrap_or(0.0);
+        }
+        // Long kicks and crosses are not in `passes`, and none starts from here.
+        done[0] += f64::from(result.stats.passes_received);
+        done[1] += f64::from(u8::from(result.outcome == Outcome::Goal));
+    }
+    let [passes, shots] = [0, 1].map(|which| said[which] / done[which]);
+    assert!((0.9..1.2).contains(&passes), "passes {passes:.2}");
+    assert!((0.8..1.25).contains(&shots), "shots {shots:.2}");
 }

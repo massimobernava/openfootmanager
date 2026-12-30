@@ -552,7 +552,19 @@ impl<'a, R: Rng> Scene<'a, R> {
 
     pub(crate) fn mark_moment(&mut self, kind: MomentKind, player: usize) {
         let time = self.now + self.shown_late;
-        self.moments.push(Moment { time, kind, player });
+        self.moments.push(Moment {
+            time,
+            kind,
+            player,
+            likely: None,
+        });
+    }
+
+    /// How likely what was marked last was to come off.
+    pub(crate) fn was_likely(&mut self, likely: f64) {
+        if let Some(moment) = self.moments.last_mut() {
+            moment.likely = Some(likely);
+        }
     }
 
     pub(crate) fn record_frame(&mut self) {

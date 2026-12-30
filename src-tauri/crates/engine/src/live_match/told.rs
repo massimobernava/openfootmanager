@@ -5,6 +5,7 @@ use rand::Rng;
 
 use super::{LiveMatchState, MatchPhase, MinuteResult, SetPieceTakers};
 use crate::event::{EventDetail, EventType, MatchEvent};
+use crate::rating::Craft;
 use crate::types::{Side, Zone};
 
 /// A minute as it was played elsewhere.
@@ -12,6 +13,8 @@ use crate::types::{Side, Zone};
 pub struct ToldMinute {
     /// In the order they happened. Goals and cards count: nothing else has to be told of them.
     pub events: Vec<MatchEvent>,
+    /// How hard what the players tried in it was, for their marks: a player may come more than once.
+    pub craft: Vec<(String, Craft)>,
     /// Seconds each side had the ball, the home side first.
     pub possession: [u32; 2],
     /// Who has the ball at the end of it, and where it is.
@@ -45,6 +48,9 @@ impl LiveMatchState {
         self.away_possession_ticks += told.possession[1];
         self.possession = told.on_the_ball;
         self.ball_zone = told.ball_zone;
+        for (player_id, craft) in told.craft {
+            self.craft.entry(player_id).or_default().add(craft);
+        }
         let mut events = std::mem::take(&mut self.unreported_events);
         for event in told.events {
             events.push(self.count(event));

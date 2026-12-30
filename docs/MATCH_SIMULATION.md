@@ -458,6 +458,7 @@ with the side that lost the ball still in its attacking shape: that is a counter
 A third opening is from the back: the goalkeeper has the ball, his side spreads out to bring it up, and
 the other waits in its shape or presses (`Tactics::press_from`). Losing the ball costs more the nearer
 it is to one's own goal, so a pressed side kicks long.
+A side that waits puts at most two men on each of the forwards; the others hold their place in the block.
 The fourth is from midfield, with everybody in place: the ball is passed about until there is a way
 through, and a midfielder on his way back leaves his man to the back line instead of dropping behind it.
 Offside is judged where everybody stood when the ball was played, and whistled when the man touches it.
@@ -489,6 +490,13 @@ and shooting, a first-time one on composure. Sprinting costs breath, and a playe
 less, judges worse and defends later. Leaders steady the players near them, the captain the whole side. A
 leader also passes on part of what he does better, to a team-mate of any line: a defender when the
 side defends, a forward when it attacks, a midfielder something of both (`leading.rs`).
+
+**Marks.** The scenes know how likely each pass was to arrive and each shot to go in (`Moment::likely`), and
+tell it with the events (`engine::Craft`). The marks out of ten of such a match go by it: a failed pass
+costs what it was expected to bring, a chance made counts whether or not it goes in, and one saved or put
+wide costs its worth to whoever missed it. In a match on the zone engine nobody can tell, and the marks
+go by the counts alone (`engine/src/rating.rs`).
+
 From `src-tauri/`:
 
 - `cargo run --release -p match-scene -- view --out scenes.html` writes a page to watch scenes in,

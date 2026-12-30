@@ -557,6 +557,7 @@ impl<R: Rng> Scene<'_, R> {
             OptionKind::LongKick => {
                 if let Some(mate) = play.mate {
                     self.long_kick(index, mate, play.at);
+                    self.was_likely(play.arrives);
                 }
             }
             OptionKind::Pass | OptionKind::ThroughBall | OptionKind::LoftedPass => {
@@ -567,6 +568,7 @@ impl<R: Rng> Scene<'_, R> {
                     } else {
                         self.pass(index, mate, play.at, play.kind == OptionKind::ThroughBall);
                     }
+                    self.was_likely(play.arrives);
                 }
             }
         }

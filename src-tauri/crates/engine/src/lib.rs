@@ -16,6 +16,7 @@ pub use live_match::{
     LiveMatchState, MatchCommand, MatchPhase, MatchSnapshot, MinuteResult, PenaltyShootoutSnapshot,
     SetPieceTakers, ShootoutOrderSnapshot, SubstituteArrival, SubstitutionRecord, ToldMinute,
 };
+pub use rating::Craft;
 pub use report::{GoalDetail, GoalSource, MatchReport, PlayerMatchStats, TeamStats};
 pub use shared::role_has_match_effect;
 pub use types::{

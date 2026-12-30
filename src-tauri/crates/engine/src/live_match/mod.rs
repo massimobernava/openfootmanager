@@ -16,6 +16,7 @@ pub use substitution::SubstituteArrival;
 pub use told::ToldMinute;
 
 use crate::event::MatchEvent;
+use crate::rating::Craft;
 use crate::report::{MatchReport, TeamStats};
 use crate::types::{
     MatchConfig, PlayStyle, PlayerData, PlayerRole, Position, Side, TacticalDial, TeamData, Zone,
@@ -304,6 +305,9 @@ pub struct LiveMatchState {
 
     /// The minutes each player has stood in goal (`goalkeeper_in_goal`), for the clean sheet.
     minutes_in_goal: HashMap<String, u8>,
+    /// How hard what each player tried was, in a match told by somebody who knows. Empty in one
+    /// played here.
+    craft: HashMap<String, Craft>,
 
     // Substitutions
     home_subs_made: u8,
@@ -380,6 +384,7 @@ impl LiveMatchState {
             yellows: HashMap::new(),
             sent_off: HashSet::new(),
             minutes_in_goal: HashMap::new(),
+            craft: HashMap::new(),
             home_subs_made: 0,
             away_subs_made: 0,
             max_subs: 5,
@@ -535,7 +540,7 @@ impl LiveMatchState {
         for (id, stats) in report.player_stats.iter_mut() {
             stats.minutes_in_goal = Some(self.minutes_in_goal.get(id).copied().unwrap_or(0));
         }
-        report.assign_ratings(&home_squad, &away_squad);
+        report.assign_ratings_by_craft(&home_squad, &away_squad, &self.craft);
         report
     }
 

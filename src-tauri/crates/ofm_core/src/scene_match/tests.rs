@@ -1,8 +1,8 @@
 use super::*;
 use crate::live_match_manager::{LiveMatchSession, MatchMode, create_live_match};
-use crate::scene_match::report::events;
+use crate::scene_match::report::{Told, tell};
 use domain::player::PlayerAttributes;
-use engine::MatchCommand;
+use engine::{Craft, MatchCommand};
 use match_scene::record::{Moment, MomentKind};
 use match_scene::{Foul, SceneStats};
 
@@ -154,7 +154,12 @@ fn moment(kind: MomentKind, player: usize) -> Moment {
         time: 1.0,
         kind,
         player,
+        likely: None,
     }
+}
+
+fn events(played: &Played, moments: &[Moment]) -> Vec<MatchEvent> {
+    tell(played, moments).events
 }
 
 fn kinds(told: &[MatchEvent]) -> Vec<EventType> {
@@ -305,6 +310,70 @@ fn the_rebound_of_a_penalty_is_not_a_goal_from_the_spot() {
     ];
     let told = events(&played, &saved);
     assert_eq!(kinds(&told), [EventType::PenaltyMiss, EventType::Goal]);
+}
+
+/// What a scene told of one player, added up.
+fn craft_of(told: &Told, id: Option<String>) -> Craft {
+    let mut all = Craft::default();
+    for (player, craft) in &told.craft {
+        if Some(player) == id.as_ref() {
+            all.add(*craft);
+        }
+    }
+    all
+}
+
+fn likely(kind: MomentKind, player: usize, likely: f64) -> Moment {
+    Moment {
+        likely: Some(likely),
+        ..moment(kind, player)
+    }
+}
+
+/// Given a difficult pass that puts a man in front of goal, and his shot wide,
+/// When the report is told,
+/// Then the passer made the chance, the shooter wasted it, and the pass was a hard one.
+#[test]
+fn a_missed_chance_is_told_of_both_who_made_it_and_who_missed_it() {
+    let played = ending(&session(&[], MatchMode::Instant), None, None);
+    let told = tell(
+        &played,
+        &[
+            likely(MomentKind::ThroughBall, 5, 0.4),
+            moment(MomentKind::Received, 9),
+            likely(MomentKind::Shot, 9, 0.5),
+            moment(MomentKind::OffTarget, 9),
+        ],
+    );
+    let made = Craft {
+        passes_expected: 0.4,
+        chances_made: 0.5,
+        chances_wasted: 0.0,
+    };
+    let wasted = Craft {
+        chances_wasted: 0.5,
+        ..Craft::default()
+    };
+    assert_eq!(craft_of(&told, played.id_of(5)), made);
+    assert_eq!(craft_of(&told, played.id_of(9)), wasted);
+}
+
+/// Given one good chance scored and one a defender blocked,
+/// When the report is told,
+/// Then the shooter wasted neither.
+#[test]
+fn a_goal_and_a_blocked_shot_are_no_wasted_chances() {
+    let played = ending(&session(&[], MatchMode::Instant), None, None);
+    let told = tell(
+        &played,
+        &[
+            likely(MomentKind::Shot, 9, 0.5),
+            moment(MomentKind::Blocked, A_DEFENDER),
+            likely(MomentKind::Shot, 9, 0.5),
+            moment(MomentKind::Goal, 9),
+        ],
+    );
+    assert_eq!(craft_of(&told, played.id_of(9)), Craft::default());
 }
 
 /// Given matches between two clubs,

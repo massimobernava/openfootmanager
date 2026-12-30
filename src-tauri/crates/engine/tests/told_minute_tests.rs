@@ -5,8 +5,8 @@ mod common;
 
 use common::equal_side;
 use engine::{
-    EventType, LiveMatchState, MatchCommand, MatchConfig, MatchEvent, MatchPhase, PlayerRole,
-    Position, Side, ToldMinute, Zone,
+    Craft, EventType, LiveMatchState, MatchCommand, MatchConfig, MatchEvent, MatchPhase,
+    PlayerRole, Position, Side, ToldMinute, Zone,
 };
 use rand::SeedableRng;
 use rand::rngs::StdRng;
@@ -22,6 +22,7 @@ fn kicked_off(rng: &mut StdRng) -> LiveMatchState {
 fn told(events: Vec<MatchEvent>) -> ToldMinute {
     ToldMinute {
         events,
+        craft: Vec::new(),
         possession: [45, 15],
         on_the_ball: Side::Away,
         ball_zone: Zone::Midfield,
@@ -151,4 +152,36 @@ fn nobody_trades_places_with_a_man_who_is_not_on_the_pitch() {
         .map(|p| p.id.clone())
         .collect();
     assert_eq!(before, after);
+}
+
+/// Given two men who each set up a chance of the same worth, one of them in two different minutes,
+/// When the match is rated,
+/// Then what was told of a player adds up, and shows in his mark.
+#[test]
+fn what_is_told_of_a_players_craft_adds_up_in_his_mark() {
+    let made = |player: &str| {
+        let craft = Craft {
+            chances_made: 0.3,
+            ..Craft::default()
+        };
+        (player.to_string(), craft)
+    };
+    let mut rng = StdRng::seed_from_u64(3);
+    let mut state = kicked_off(&mut rng);
+    for minute in 0..45 {
+        let craft = match minute {
+            0 => vec![made("home_5"), made("home_6")],
+            1 => vec![made("home_5")],
+            _ => vec![],
+        };
+        let told = ToldMinute {
+            craft,
+            ..told(vec![])
+        };
+        state.step_minute_told(told, &mut rng);
+    }
+    let report = state.into_report();
+    let [twice, once, never] =
+        ["home_5", "home_6", "home_7"].map(|id| report.player_stats[id].rating);
+    assert!(twice > once && once > never, "{twice}, {once}, {never}");
 }

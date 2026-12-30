@@ -6,7 +6,7 @@ use crate::math::{chance, closest_on_segment, logistic, normal, Vec2};
 use crate::model::{GOAL, PITCH_LENGTH};
 use crate::record::MomentKind;
 use crate::sim::{Agent, Outcome, Scene};
-use crate::value::{shot_quality, GOAL_HALF_WIDTH};
+use crate::value::{scored_from, shot_quality, GOAL_HALF_WIDTH};
 
 const CROSSBAR: f64 = 2.44;
 
@@ -71,6 +71,8 @@ impl<R: Rng> Scene<'_, R> {
             .shot_blockers(from)
             .map(|(blocker, a)| (blocker, strike.blocked * (0.6 + 0.5 * a.skills.defending)))
             .collect();
+        let gets_through: f64 = blockers.iter().map(|(_, blocks)| 1.0 - blocks).product();
+        self.was_likely(scored_from(from) * gets_through.max(0.0));
         for (blocker, blocks) in blockers {
             if chance(self.rng, blocks) {
                 let in_the_way = self.agents[blocker].at;

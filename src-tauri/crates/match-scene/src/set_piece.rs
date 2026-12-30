@@ -408,6 +408,8 @@ impl<R: Rng> Scene<'_, R> {
 
     /// He picks a side and the goalkeeper guesses one.
     fn penalty(&mut self, taker: usize) -> Option<Outcome> {
+        /// How often one is scored.
+        const A_PENALTY: f64 = 0.77;
         let keeper = self.goalkeeper();
         let (his, theirs) = (self.agents[taker].skills, self.agents[keeper].skills);
         // The longest wait of the match: it is nerves as much as feet.
@@ -426,6 +428,7 @@ impl<R: Rng> Scene<'_, R> {
         self.stats.shots += 1;
         self.stats.penalties += 1;
         self.mark_moment(MomentKind::Shot, taker);
+        self.was_likely(A_PENALTY);
         let dives = if guessed { side } else { -side };
         let stretched = GOAL + Vec2::new(-0.5, dives * 2.2);
         let saved = !misses && guessed && chance(self.rng, reaches.min(0.9));
