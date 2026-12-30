@@ -16,6 +16,18 @@ pub fn get_live_scenes(
     match_scenes::live_scenes(&state, detail)
 }
 
+/// The scenes of the live match so far, in a line each; `null` as for [`get_live_scenes`].
+#[tauri::command]
+pub fn get_live_film(state: State<'_, Arc<StateManager>>) -> Option<FilmSummary> {
+    match_scenes::live_film(&state)
+}
+
+/// One of those scenes, to be seen again.
+#[tauri::command]
+pub fn get_live_film_scene(state: State<'_, Arc<StateManager>>, index: u32) -> Option<SceneClip> {
+    match_scenes::live_film_scene(&state, index)
+}
+
 /// The matches of the last league round that can be watched, each with its scenes in a line.
 #[tauri::command]
 pub fn get_round_films(state: State<'_, Arc<StateManager>>) -> Vec<FilmSummary> {

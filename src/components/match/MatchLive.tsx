@@ -16,6 +16,7 @@ import { type ActivePanel, MatchLivePanels } from "./MatchLivePanels";
 import { useMatchStepping } from "./useMatchStepping";
 import { LiveScenes } from "./scene/LiveScenes";
 import { useLiveScenes } from "./scene/useLiveScenes";
+import { useSceneReplay } from "./scene/useSceneReplay";
 
 interface MatchLiveProps {
   snapshot: MatchSnapshot;
@@ -62,11 +63,7 @@ export default function MatchLive({
     initialPace,
     onPreferredSpeedChange,
   );
-  const scenes = useLiveScenes({
-    pace,
-    highlights: settings.match_highlights,
-    isWatching: activePanel === "pitch",
-  });
+  const scenes = useLiveScenes({ pace, highlights: settings.match_highlights });
   const isShowingScenes = scenes.isShowing;
   // A match with scenes opens on them, unless the user has chosen otherwise.
   const hasChosenPanel = useRef(preferredPanel !== null);
@@ -77,8 +74,12 @@ export default function MatchLive({
     hasChosenPanel.current = true;
     setActivePanel(panel);
     onPreferredPanelChange?.(panel);
+    // Whoever turns away from a scene has seen enough of it.
+    if (panel !== "pitch") scenes.leave();
   };
-  const shownPanel = activePanel === "pitch" && !scenes.isSceneMatch ? "events" : activePanel;
+  const chosenPanel = activePanel === "pitch" && !scenes.isSceneMatch ? "events" : activePanel;
+  // A scene is shown wherever the user is, who is back there when it is over.
+  const shownPanel = isShowingScenes ? "pitch" : chosenPanel;
   const {
     panelRef: matchPanelRef,
     isFollowing: isFollowingCommentary,
@@ -117,6 +118,15 @@ export default function MatchLive({
 
   const playerJerseyMap = useJerseyNumbers(gameState.players);
 
+  const sceneReplay = useSceneReplay({
+    film: scenes.film,
+    homeTeam,
+    awayTeam,
+    players: gameState.players,
+    pause,
+  });
+  const isDialogOpen = showSubPanel || sceneReplay.isReplaying;
+
   const isFinished = snapshot.phase === "Finished";
   // The engine refuses substitutions from the final whistle of extra time on (#1043), so the control
   // closes with it rather than opening a panel whose every change comes back refused.
@@ -128,7 +138,7 @@ export default function MatchLive({
     currentMinute: snapshot.current_minute,
     phase: snapshot.phase,
     isFinished,
-    showSubPanel,
+    showSubPanel: isDialogOpen,
     pause,
     showScenes: scenes.show,
     isShowingScenes,
@@ -176,17 +186,19 @@ export default function MatchLive({
           onBackToLive={backToLive}
           ownSide={subsClosed || isFinished || isSpectator ? null : userSide}
           onOwnPlayer={openSubPanelOn}
+          replayButton={sceneReplay.replayButton}
           pitch={
             scenes.isSceneMatch ? (
               <LiveScenes
                 clip={scenes.clip}
                 isShowing={isShowingScenes}
-                isPlaying={(isRunning || isSteppedByHand) && !showSubPanel}
+                isPlaying={(isRunning || isSteppedByHand) && !isDialogOpen}
                 pace={pace}
                 homeTeam={homeTeam}
                 awayTeam={awayTeam}
                 shirtNumbers={playerJerseyMap}
                 onNext={scenes.next}
+                onReplay={sceneReplay.replay}
               />
             ) : null
           }
@@ -202,7 +214,7 @@ export default function MatchLive({
           isRunning={isRunning}
           transitioning={transitioning}
           isFinished={isFinished}
-          showSubPanel={showSubPanel}
+          showSubPanel={isDialogOpen}
           subsClosed={subsClosed}
           onTogglePause={togglePause}
           onSelectPace={selectPace}
@@ -213,6 +225,8 @@ export default function MatchLive({
           shapeFailure={shapeFailure}
         />
       </div>
+
+      {sceneReplay.dialog}
 
       {showSubPanel && userSide && !subsClosed && (
         <LiveSubstitutionsDialog

@@ -2900,6 +2900,8 @@
     "matchSoFar": "El partido hasta ahora",
     "pitch": "Campo",
     "scene": {
+      "seeAgain": "Volver a ver",
+      "seek": "Ir a un punto de la jugada",
       "show": "Mostrar",
       "showGoals": "Goles",
       "showChances": "Ocasiones",

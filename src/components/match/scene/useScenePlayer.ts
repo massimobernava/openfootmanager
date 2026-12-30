@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 
 import type { SceneClip } from "../../../store/generated/SceneClip";
 import type { PitchHandle } from "./ScenePitch";
@@ -11,6 +11,8 @@ interface UseScenePlayerArgs {
   /** Seconds of the scene that go by in one. */
   speed: number;
   pitch: RefObject<PitchHandle | null>;
+  /** The bar that says how far the scene has gone; written to directly, as the pitch is. */
+  bar?: RefObject<HTMLInputElement | null>;
   /** The scene is over, its last picture held long enough to be taken in. */
   onEnd: () => void;
 }
@@ -18,14 +20,22 @@ interface UseScenePlayerArgs {
 /** The most one picture may take, so a window left in the background does not jump on. */
 const LONGEST_STEP = 0.1;
 
-/** Plays a scene on the pitch, and says which of its moments has come. */
-export function useScenePlayer({ clip, isPlaying, speed, pitch, onEnd }: UseScenePlayerArgs) {
+/** Plays a scene on the pitch, says which of its moments has come, and goes to any other of them. */
+export function useScenePlayer({ clip, isPlaying, speed, pitch, bar, onEnd }: UseScenePlayerArgs) {
   const [moment, setMoment] = useState<SceneClip["moments"][number] | null>(null);
   const time = useRef(0);
   const lead = useRef<Lead | null>(null);
   const shown = useRef<SceneClip | null>(null);
   const end = useRef(onEnd);
   end.current = onEnd;
+
+  const draw = useCallback(
+    (scene: SceneClip) => {
+      pitch.current?.draw(pictureAt(scene, time.current, lead.current));
+      if (bar?.current) bar.current.value = String(Math.max(0, time.current));
+    },
+    [pitch, bar],
+  );
 
   useEffect(() => {
     if (!clip) return;
@@ -36,8 +46,8 @@ export function useScenePlayer({ clip, isPlaying, speed, pitch, onEnd }: UseScen
       shown.current = clip;
       setMoment(null);
     }
-    pitch.current?.draw(pictureAt(clip, time.current, lead.current));
-  }, [clip, pitch]);
+    draw(clip);
+  }, [clip, draw]);
 
   useEffect(() => {
     if (!clip || !isPlaying) return;
@@ -47,14 +57,24 @@ export function useScenePlayer({ clip, isPlaying, speed, pitch, onEnd }: UseScen
       const passed = last === null ? 0 : Math.min(LONGEST_STEP, (now - last) / 1000);
       last = now;
       time.current += passed * speed;
-      pitch.current?.draw(pictureAt(clip, time.current, lead.current));
+      draw(clip);
       setMoment(momentAt(clip, time.current));
       if (time.current >= lastTime(clip) + HOLD_SECONDS) end.current();
       else request = requestAnimationFrame(step);
     };
     request = requestAnimationFrame(step);
     return () => cancelAnimationFrame(request);
-  }, [clip, isPlaying, speed, pitch]);
+  }, [clip, isPlaying, speed, draw]);
 
-  return moment;
+  const seek = useCallback(
+    (seconds: number) => {
+      if (!clip) return;
+      time.current = seconds;
+      draw(clip);
+      setMoment(momentAt(clip, seconds));
+    },
+    [clip, draw],
+  );
+
+  return { moment, seek };
 }

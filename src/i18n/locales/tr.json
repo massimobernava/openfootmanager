@@ -2900,6 +2900,8 @@
     "matchSoFar": "Maç şimdiye kadar",
     "pitch": "Saha",
     "scene": {
+      "seeAgain": "Tekrar izle",
+      "seek": "Pozisyonun bir anına git",
       "show": "Göster",
       "showGoals": "Goller",
       "showChances": "Pozisyonlar",

@@ -499,3 +499,35 @@ fn a_round_can_be_watched_until_the_next_one() {
     crate::turn::simulate_other_matches(&mut game, "2025-06-22", None);
     assert_eq!(watchable(&game), ["next"]);
 }
+
+/// Given a match played as scenes to its end,
+/// When the scene of each goal in the report is looked for by who scored it and when,
+/// Then there is one, and it ends in a goal.
+#[test]
+fn every_goal_in_the_report_leads_to_its_scene() {
+    let mut goals = 0;
+    for seed in 1..=6 {
+        let mut game = game(&[]);
+        game.seed = seed;
+        let mut session = create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
+        session.play_as_scenes();
+        while !session.step().is_finished {}
+        let film = film::MatchFilm::of(&session).unwrap().summary();
+        let report = session.match_state.into_report();
+        for goal in &report.events {
+            if goal.event_type != EventType::Goal {
+                continue;
+            }
+            let of_it = |event: &film::SceneEvent| {
+                event.kind == EventType::Goal && event.player_id == goal.player_id
+            };
+            let scene = film
+                .scenes
+                .iter()
+                .find(|scene| scene.minute == goal.minute && scene.tells.iter().any(of_it));
+            assert_eq!(scene.expect("a goal nobody can see").outcome, Outcome::Goal);
+            goals += 1;
+        }
+    }
+    assert!(goals > 0, "nobody scored in six matches");
+}

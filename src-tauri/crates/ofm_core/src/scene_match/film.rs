@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use engine::Side;
+use engine::{EventType, MatchEvent, Side};
 use match_scene::flow::Began;
 pub use match_scene::highlight::Detail;
 use match_scene::highlight::rating_in_a_match;
@@ -28,11 +28,18 @@ pub struct Highlight {
     score: [u32; 2],
     detail: Detail,
     played: Played,
+    tells: Vec<SceneEvent>,
 }
 
 impl Highlight {
-    /// The scene, if it is worth keeping. `score` is the one after it.
-    pub(super) fn of(played: &Played, index: u32, score: [u32; 2]) -> Option<Self> {
+    /// The scene, if it is worth keeping. `score` is the one after it, `events` what the report
+    /// heard of it.
+    pub(super) fn of(
+        played: &Played,
+        index: u32,
+        score: [u32; 2],
+        events: &[MatchEvent],
+    ) -> Option<Self> {
         let goals = |side: Side| i64::from(score[side as usize]);
         let his = goals(played.side) - i64::from(played.is_a_goal());
         let ahead_by = his - goals(played.side.opposite());
@@ -42,6 +49,7 @@ impl Highlight {
             score,
             detail: Detail::of(rating)?,
             played: played.clone(),
+            tells: events.iter().filter_map(SceneEvent::of).collect(),
         })
     }
 
@@ -60,7 +68,30 @@ impl Highlight {
                 .who_is_booked()
                 .is_some_and(|(_, _, card)| card.sends_off()),
             hurt: played.who_is_hurt().is_some(),
+            tells: self.tells.clone(),
         }
+    }
+}
+
+/// An event of the match report that a scene tells of, so that the report can lead back to it.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+pub struct SceneEvent {
+    #[ts(type = "string")]
+    pub kind: EventType,
+    pub player_id: Option<String>,
+}
+
+impl SceneEvent {
+    /// Nobody looks for a scene by its passes.
+    fn of(event: &MatchEvent) -> Option<Self> {
+        let is_a_pass = matches!(
+            event.event_type,
+            EventType::PassCompleted | EventType::PassIntercepted
+        );
+        (!is_a_pass).then(|| Self {
+            kind: event.event_type.clone(),
+            player_id: event.player_id.clone(),
+        })
     }
 }
 
@@ -81,6 +112,7 @@ pub struct SceneHeadline {
     pub detail: Detail,
     pub sent_off: bool,
     pub hurt: bool,
+    pub tells: Vec<SceneEvent>,
 }
 
 /// A scene to be watched. Places are metres on the pitch as the home side attacks it, to the right,
@@ -193,7 +225,7 @@ pub fn clips(highlights: &[Highlight], detail: Detail) -> Vec<SceneClip> {
         .collect()
 }
 
-/// A match played to its end, as it can still be watched.
+/// A match as far as it has been played, as it can still be watched.
 #[derive(Debug)]
 pub struct MatchFilm {
     competition_id: String,

@@ -2900,6 +2900,8 @@
     "matchSoFar": "比赛至今",
     "pitch": "球场",
     "scene": {
+      "seeAgain": "重看",
+      "seek": "跳到片段的某一时刻",
       "show": "显示",
       "showGoals": "进球",
       "showChances": "机会",

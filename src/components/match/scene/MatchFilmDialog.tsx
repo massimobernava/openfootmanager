@@ -2,7 +2,6 @@ import { Pause, Play } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { getFilmScene } from "../../../services/matchSceneService";
 import type { FilmSummary } from "../../../store/generated/FilmSummary";
 import type { SceneClip } from "../../../store/generated/SceneClip";
 import type { SceneHeadline } from "../../../store/generated/SceneHeadline";
@@ -21,15 +20,21 @@ interface MatchFilmDialogProps {
   homeTeam: SceneTeam;
   awayTeam: SceneTeam;
   players: GameStateData["players"];
+  /** Asks for one of the scenes; null when it is no longer kept. */
+  getScene: (index: number) => Promise<SceneClip | null>;
+  /** The scene asked for: it alone plays, whatever level of detail it is of. */
+  startAt?: number;
   onClose: () => void;
 }
 
-/** A match of the last round, to be watched scene by scene, one after another. */
+/** A match, over or still being played, to be watched scene by scene, one after another. */
 export function MatchFilmDialog({
   film,
   homeTeam,
   awayTeam,
   players,
+  getScene,
+  startAt,
   onClose,
 }: MatchFilmDialogProps) {
   const { t } = useTranslation();
@@ -38,10 +43,13 @@ export function MatchFilmDialog({
   const { settings } = useSettingsStore();
   const shirtNumbers = useJerseyNumbers(players);
   const scenes = useMemo(
-    () => film.scenes.filter((scene) => isShownAt(settings.match_highlights, scene.detail)),
-    [film.scenes, settings.match_highlights],
+    () =>
+      film.scenes.filter(
+        (scene) => scene.index === startAt || isShownAt(settings.match_highlights, scene.detail),
+      ),
+    [film.scenes, settings.match_highlights, startAt],
   );
-  const [chosen, setChosen] = useState<number | null>(scenes[0]?.index ?? null);
+  const [chosen, setChosen] = useState<number | null>(startAt ?? scenes[0]?.index ?? null);
   const [clip, setClip] = useState<SceneClip | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -55,7 +63,7 @@ export function MatchFilmDialog({
       const request = asked.current;
       setChosen(index);
       setHasFailed(false);
-      getFilmScene(film.fixture_id, index)
+      getScene(index)
         .then((scene) => {
           // Another scene chosen in the meantime is the one to show.
           if (request !== asked.current) return;
@@ -69,11 +77,11 @@ export function MatchFilmDialog({
           if (request === asked.current) setHasFailed(true);
         });
     },
-    [film.fixture_id],
+    [getScene],
   );
 
   // The first scene plays by itself.
-  const first = scenes[0]?.index;
+  const first = startAt ?? scenes[0]?.index;
   const hasStarted = useRef(false);
   useEffect(() => {
     if (hasStarted.current || first === undefined) return;
@@ -82,7 +90,8 @@ export function MatchFilmDialog({
   }, [first, watch]);
 
   function goOn() {
-    const next = scenes.find((scene) => chosen !== null && scene.index > chosen);
+    const next =
+      startAt === undefined && scenes.find((scene) => chosen !== null && scene.index > chosen);
     if (next) return watch(next.index);
     setIsPlaying(false);
     setIsOver(true);
@@ -133,6 +142,7 @@ export function MatchFilmDialog({
           awayTeam={awayTeam}
           shirtNumbers={shirtNumbers}
           onEnd={goOn}
+          onSeek={() => setIsOver(false)}
           idleText={hasFailed ? t("match.scene.notKept") : ""}
           action={
             <Button

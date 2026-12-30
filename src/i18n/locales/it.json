@@ -2919,6 +2919,8 @@
     "matchSoFar": "La partita finora",
     "pitch": "Campo",
     "scene": {
+      "seeAgain": "Rivedi",
+      "seek": "Vai a un punto dell'azione",
       "show": "Mostra",
       "showGoals": "Gol",
       "showChances": "Occasioni",

@@ -383,6 +383,8 @@ pub fn run() {
             get_match_snapshot,
             get_live_player_status,
             get_live_scenes,
+            get_live_film,
+            get_live_film_scene,
             get_round_films,
             get_film_scene,
             get_live_match_user_side,

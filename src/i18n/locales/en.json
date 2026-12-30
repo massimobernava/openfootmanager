@@ -2900,6 +2900,8 @@
     "matchSoFar": "Match so far",
     "pitch": "Pitch",
     "scene": {
+      "seeAgain": "Watch again",
+      "seek": "Go to a point of the scene",
       "show": "Show",
       "showGoals": "Goals",
       "showChances": "Chances",

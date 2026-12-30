@@ -2900,6 +2900,8 @@
     "matchSoFar": "Le match jusqu'ici",
     "pitch": "Terrain",
     "scene": {
+      "seeAgain": "Revoir",
+      "seek": "Aller à un moment de l'action",
       "show": "Afficher",
       "showGoals": "Buts",
       "showChances": "Occasions",

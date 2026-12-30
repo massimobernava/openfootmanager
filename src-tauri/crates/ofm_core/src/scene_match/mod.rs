@@ -348,11 +348,11 @@ impl SceneMatch {
             settling,
         };
         self.score[side as usize] += u32::from(played.is_a_goal());
-        self.highlights
-            .extend(Highlight::of(&played, self.scenes, self.score));
-        self.scenes += 1;
         self.note_who_leaves(&played);
         let events = report::events(&played, &moments);
+        self.highlights
+            .extend(Highlight::of(&played, self.scenes, self.score, &events));
+        self.scenes += 1;
         (played, events)
     }
 

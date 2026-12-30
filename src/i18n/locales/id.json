@@ -2900,6 +2900,8 @@
     "matchSoFar": "Pertandingan sejauh ini",
     "pitch": "Lapangan",
     "scene": {
+      "seeAgain": "Tonton lagi",
+      "seek": "Pergi ke suatu titik dalam aksi",
       "show": "Tampilkan",
       "showGoals": "Gol",
       "showChances": "Peluang",

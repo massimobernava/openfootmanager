@@ -1,7 +1,7 @@
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { getRoundFilms } from "../../../services/matchSceneService";
+import { getFilmScene, getRoundFilms } from "../../../services/matchSceneService";
 import type { GameStateData } from "../../../store/gameStore";
 import type { FilmSummary } from "../../../store/generated/FilmSummary";
 import { MatchFilmDialog } from "./MatchFilmDialog";
@@ -38,6 +38,10 @@ export function useRoundFilms(gameState: GameStateData): RoundFilms {
 
   const byFixture = useMemo(() => new Map(films.map((film) => [film.fixture_id, film])), [films]);
   const watched = watchedId ? byFixture.get(watchedId) : undefined;
+  const getScene = useCallback(
+    (index: number) => (watchedId ? getFilmScene(watchedId, index) : Promise.resolve(null)),
+    [watchedId],
+  );
   const teamOf = (id: string) => gameState.teams.find((team) => team.id === id) ?? { name: id };
 
   return {
@@ -58,6 +62,7 @@ export function useRoundFilms(gameState: GameStateData): RoundFilms {
         homeTeam={teamOf(watched.home_team_id)}
         awayTeam={teamOf(watched.away_team_id)}
         players={gameState.players}
+        getScene={getScene}
         onClose={() => setWatchedId(null)}
       />
     ) : null,

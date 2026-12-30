@@ -1,7 +1,7 @@
 //! The scenes of a match played by the experimental engine, for a screen to show. What is asked for
 //! is taken out of the state first and played again after: making the pictures holds no lock.
 
-use ofm_core::scene_match::film::{clips, Detail, FilmSummary, SceneClip};
+use ofm_core::scene_match::film::{clips, Detail, FilmSummary, MatchFilm, SceneClip};
 use ofm_core::state::StateManager;
 
 /// The scenes of the last step of the live match for somebody who asks for this much. `None` when
@@ -11,6 +11,19 @@ pub fn live_scenes(state: &StateManager, detail: Detail) -> Option<Vec<SceneClip
         .with_live_match(|session| Some(session.scenes()?.new_highlights().to_vec()))
         .flatten()?;
     Some(clips(&new, detail))
+}
+
+/// The live match so far, for somebody who wants to see something of it again. `None` as for
+/// [`live_scenes`].
+pub fn live_film(state: &StateManager) -> Option<FilmSummary> {
+    let film = state.with_live_match(|session| MatchFilm::of(session))??;
+    Some(film.summary())
+}
+
+/// One scene of the live match so far.
+pub fn live_film_scene(state: &StateManager, index: u32) -> Option<SceneClip> {
+    let film = state.with_live_match(|session| MatchFilm::of(session))??;
+    film.clip(index)
 }
 
 /// The matches of the last round that can still be watched.
