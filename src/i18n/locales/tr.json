@@ -1177,7 +1177,6 @@
     "groups": {
       "trainingGroups": "Antrenman Grupları",
       "trainingGroupsDesc": "Oyuncuları kendi odağı ve yoğunluğu olan gruplara ayırın. Grupsuz oyuncular takım gibi çalışır.",
-      "chooseName": "Bir ad seç…",
       "teamIntensity": "Takım gibi ({{intensity}})",
       "addGroup": "Grup Ekle",
       "groupName": "Grup Adı",

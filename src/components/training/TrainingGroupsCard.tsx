@@ -28,7 +28,7 @@ const MAX_TRAINING_GROUPS = 5;
 /** The intensities a group can train at, from the lightest. */
 const INTENSITIES: readonly TrainingIntensity[] = ["Low", "Medium", "High"];
 
-/** The group names offered, in the order a new group takes the first one free. */
+/** The names a new group is given: the first one no other group has. */
 const SUGGESTED_NAMES = ["5", "6", "3", "4", "0", "1", "2"] as const;
 
 interface TrainingGroupsCardProps {
@@ -47,7 +47,6 @@ type EditGroups = (
 
 interface TrainingGroupEditorProps {
   group: TrainingGroup;
-  suggestedNames: readonly string[];
   /** What the group trains at while it sets no intensity of its own. */
   teamIntensity: TrainingIntensity;
   icon: React.ReactNode;
@@ -58,7 +57,6 @@ interface TrainingGroupEditorProps {
 
 function TrainingGroupEditor({
   group,
-  suggestedNames,
   teamIntensity,
   icon,
   trainingFocusIds,
@@ -82,25 +80,6 @@ function TrainingGroupEditor({
         )}
       </div>
       <GroupNameInput name={group.name} onRename={(name) => updateGroup({ name })} />
-      <Select
-        aria-label={`${t("training.groups.chooseName")} — ${group.name}`}
-        value=""
-        onChange={(event) => {
-          const name = event.target.value;
-          if (name && name !== group.name) void updateGroup({ name });
-        }}
-        disabled={isSaving}
-        variant="muted"
-        selectSize="xs"
-        className="w-36"
-      >
-        <option value="">{t("training.groups.chooseName")}</option>
-        {suggestedNames.map((name) => (
-          <option key={name} value={name}>
-            {name}
-          </option>
-        ))}
-      </Select>
       <Select
         aria-label={`${t("training.groups.groupFocus")} — ${group.name}`}
         value={group.focus}
@@ -232,7 +211,6 @@ export default function TrainingGroupsCard({
               <TrainingGroupEditor
                 key={`${careerEpoch}/${team?.id}/${group.id}`}
                 group={group}
-                suggestedNames={suggestedNames}
                 teamIntensity={team?.training_intensity ?? "Medium"}
                 icon={trainingFocusIcons[group.focus]}
                 trainingFocusIds={trainingFocusIds}

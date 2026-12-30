@@ -1177,7 +1177,6 @@
     "groups": {
       "trainingGroups": "Grupos de Entrenamiento",
       "trainingGroupsDesc": "Asigna jugadores a grupos con su propio enfoque e intensidad. Los jugadores sin grupo entrenan como el equipo.",
-      "chooseName": "Elegir un nombre…",
       "teamIntensity": "Como el equipo ({{intensity}})",
       "addGroup": "Añadir Grupo",
       "groupName": "Nombre del Grupo",
