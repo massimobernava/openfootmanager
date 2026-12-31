@@ -68,6 +68,9 @@ fn a_veteran_finishes_his_own_league_before_retiring() {
         .unwrap()
         .goals += 2;
     final_day(&mut game);
+    // His last match is really played, so he may add to his 30 before the season and 2 in it.
+    let goals = 30 + player(&game, "star").stats.goals;
+    assert!(goals >= 32);
 
     assert_eq!(player(&game, "star").team_id.as_deref(), Some("bra-a"));
     advance_in_may(&mut game, 2027);
@@ -78,9 +81,15 @@ fn a_veteran_finishes_his_own_league_before_retiring() {
         .find(|p| p.id == "star")
         .unwrap();
     assert_eq!(record.retired_on, "2027-05-20");
-    assert_eq!(record.career.iter().map(|row| row.goals).sum::<u32>(), 32);
+    assert_eq!(
+        record.career.iter().map(|row| row.goals).sum::<u32>(),
+        goals
+    );
     assert!(game.managers.iter().any(|m| m.id == "mgr_retired_star"));
-    assert_eq!(top_scorer(recorded(&game, "bra-1", 2026)), ("star", 32.0));
+    assert_eq!(
+        top_scorer(recorded(&game, "bra-1", 2026)),
+        ("star", f64::from(goals))
+    );
     assert!(game.world_history.departed_contenders.is_empty());
 }
 
