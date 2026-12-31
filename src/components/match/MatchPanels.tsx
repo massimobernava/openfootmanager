@@ -7,6 +7,7 @@ import { getEventDisplay, getEventTypeLabel, getPlayerName } from "./helpers";
 import { getCommentary } from "./commentary";
 import { Badge, TONE_TRACK, toneFillClass } from "../ui";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
+import { INSET_FOCUS_RING } from "../ui/focusRing";
 import { homeShare } from "./statShare";
 
 export function EventFeed({
@@ -181,7 +182,7 @@ function LineupName({
     <button
       type="button"
       onClick={onOpen}
-      className={`${className} rounded-xs text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus`}
+      className={`${className} rounded-xs text-left hover:underline ${INSET_FOCUS_RING}`}
     >
       {name}
     </button>

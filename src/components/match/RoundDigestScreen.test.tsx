@@ -57,6 +57,10 @@ vi.mock("./helpers", () => ({
   makeTeamFallback: (name: string) => ({ name, short_name: name.slice(0, 3) }),
 }));
 
+/** The match reports asked for; the screen also asks which matches there are to watch. */
+const reportCalls = () =>
+  vi.mocked(invoke).mock.calls.filter(([command]) => command === "get_match_report");
+
 function makeSnapshot(): MatchSnapshot {
   return {
     phase: "FullTime",
@@ -668,7 +672,7 @@ describe("RoundDigestScreen", () => {
     render(<RoundDigestScreen {...defaultProps} />);
 
     expect(await screen.findByText(reportSummary)).toBeInTheDocument();
-    expect(mockedInvoke.mock.calls).toEqual([
+    expect(reportCalls()).toEqual([
       ["get_match_report", { careerToken: 7, competitionId: "league1", fixtureId: "fix2" }],
     ]);
   });
@@ -698,7 +702,7 @@ describe("RoundDigestScreen", () => {
     );
 
     expect(await screen.findByText(reportSummary)).toBeInTheDocument();
-    expect(mockedInvoke.mock.calls).toEqual([
+    expect(reportCalls()).toEqual([
       ["get_match_report", { careerToken: 7, competitionId: "cup", fixtureId: "tie-other" }],
     ]);
   });
@@ -796,7 +800,7 @@ describe("RoundDigestScreen", () => {
     await act(async () => undefined);
 
     expect(screen.getByText("Gamma FC 4 – 0 Beta FC")).toBeInTheDocument();
-    expect(mockedInvoke).not.toHaveBeenCalled();
+    expect(reportCalls()).toEqual([]);
   });
 
   /**

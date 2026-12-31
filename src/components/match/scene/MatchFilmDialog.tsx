@@ -12,6 +12,7 @@ import { useJerseyNumbers } from "../useJerseyNumbers";
 import { HighlightsControl } from "./HighlightsControl";
 import { SaveSceneButton } from "./SaveSceneButton";
 import { isShownAt, SCENE_SPEED, sceneInWords } from "./scenePlayback";
+import { INSET_FOCUS_RING } from "../../ui/focusRing";
 import { SceneScreen, type SceneTeam } from "./SceneScreen";
 
 type FilmSpeed = keyof typeof SCENE_SPEED;
@@ -204,7 +205,7 @@ function SceneList({ scenes, chosen, homeTeam, awayTeam, onChoose }: SceneListPr
               type="button"
               aria-current={scene.index === chosen}
               onClick={() => onChoose(scene.index)}
-              className={`w-full rounded-lg px-3 py-2 text-left text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
+              className={`w-full rounded-lg px-3 py-2 text-left text-xs transition-colors ${INSET_FOCUS_RING} ${
                 scene.index === chosen
                   ? "bg-primary-700 text-on-brand"
                   : "text-fg hover:bg-gray-100 dark:hover:bg-navy-700"

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { SceneClip } from "../../../store/generated/SceneClip";
 import { type PitchHandle, ScenePitch } from "./ScenePitch";
 import { kitsFor, lastTime } from "./scenePlayback";
+import { PANEL_FOCUS_RING } from "../../ui/focusRing";
 import { useScenePlayer } from "./useScenePlayer";
 
 export interface SceneTeam {
@@ -100,7 +101,7 @@ export function SceneScreen({
             seek(event.target.valueAsNumber);
             onSeek();
           }}
-          className="w-full shrink-0 accent-primary-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          className={`w-full shrink-0 accent-primary-500 ${PANEL_FOCUS_RING}`}
         />
       )}
       <div className="flex h-row shrink-0 items-center justify-between gap-3">
