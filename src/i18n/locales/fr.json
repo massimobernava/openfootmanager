@@ -2184,7 +2184,7 @@
     "skipShootoutPicker": "Passer l’Ordre des Tireurs",
     "skipShootoutPickerDesc": "Lancer les séances de tirs au but dans l’ordre automatique, sans vous demander de le choisir",
     "experimentalMatchEngine": "Moteur de Match Expérimental",
-    "experimentalMatchEngineDesc": "Jouer les matchs de votre championnat avec le nouveau moteur, encore en test. Les coupes et les autres championnats gardent le moteur habituel",
+    "experimentalMatchEngineDesc": "Jouer tous les matchs de clubs du monde avec le nouveau moteur, encore en test. Une journée que vous ne regardez pas prend quelques secondes de plus",
     "savesData": "Sauvegardes et Données",
     "autoSave": "Sauvegarde Auto",
     "autoSaveDesc": "Sauvegarder automatiquement chaque semaine",

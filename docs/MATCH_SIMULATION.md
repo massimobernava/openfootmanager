@@ -437,24 +437,27 @@ For live matches, `live_match_manager.rs` provides:
 
 ## Experimental engine: Attack Scenes
 
-With the experimental match engine on in Settings (`experimental_match_engine`, off by default), the
-matches of the user's own league are played as a chain of scenes; cups and the other leagues keep the
-zone engine. `StateManager` puts the setting on `Game::scene_matches` (never saved) at every write, and
+With the experimental match engine on in Settings (`experimental_match_engine`, off by default), every
+club match in the world, leagues and cups, is played as a chain of scenes. National teams keep their own
+engine (`national_team`). `StateManager` puts the setting on `Game::scene_matches` (never saved) at every write, and
 `Game::plays_as_scenes` is the one rule.
 
 - `ofm_core::scene_match` turns both sides into the scenes' own players, plays the scenes of each
   minute one from where the last ended, and tells them as engine events (`report.rs`).
 - `LiveMatchState::step_minute_told` takes that minute in place of playing it. The clock, the players'
-  legs, the half-time interval, the substitutions, the AI managers and the report stay the engine's; the goals, the
+  legs, the intervals, the shootout, the substitutions, the AI managers and the report stay the engine's; the goals, the
   cards and the injuries are the scenes'.
 - A man hurt on an AI side is replaced by whoever on the bench does best in his very slot; with no
   change left his side plays without him. The user's man stays on until the user changes him.
-- A round's matches run side by side (`play_out_side_by_side`), each on its own seed, and their results
-  are applied in fixture order, so a round replays.
+- The day's matches are played ahead of it, on several threads (`turn/ahead.rs`): behind the user's own
+  match while they watch it, or all at once when the day needs them. The day still kicks each match off
+  itself and takes the one played ahead only if it kicked off exactly alike
+  (`LiveMatchSession::kicks_off_like`); otherwise it plays the match again. Results are applied in fixture
+  order, so a day is the same with these matches or without them, and it replays.
 - `scene_match/film.rs` keeps the scenes worth watching: how each was set up and its dice, played again
   when a screen asks. The live match shows those of its last step before the minute is told
-  (`useLiveScenes`), and `Game::round_films` holds those of the whole round until the next one, never
-  saved.
+  (`useLiveScenes`), and `Game::round_films` holds those of the user's whole round until the next one,
+  never saved.
 
 `crates/match-scene` is the spatial simulation itself. It plays one attack in tenths of a second with
 all twenty-two on the pitch, every one of them thinking for himself. A scene opens settled, with the ball arriving in the final third, or on a turnover,

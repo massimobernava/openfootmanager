@@ -129,7 +129,7 @@ impl MatchCommand {
 // SubstitutionRecord — tracks a substitution that was made
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SubstitutionRecord {
     pub minute: u8,
     pub side: Side,
@@ -141,7 +141,7 @@ pub struct SubstitutionRecord {
 // SetPieceTakers — designated set piece takers for a side
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct SetPieceTakers {
     pub free_kick_taker: Option<String>,
     pub corner_taker: Option<String>,
@@ -246,7 +246,7 @@ pub struct ShootoutOrderSnapshot {
 // PenaltyShootoutState — tracks penalty shootout progress
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[allow(dead_code)]
 struct PenaltyShootoutState {
     round: u8,
@@ -269,6 +269,7 @@ struct PenaltyShootoutState {
 // LiveMatchState — the core step-by-step simulation engine
 // ---------------------------------------------------------------------------
 
+#[derive(Clone, PartialEq)]
 pub struct LiveMatchState {
     // Teams (owned — subs mutate the player list)
     home: TeamData,

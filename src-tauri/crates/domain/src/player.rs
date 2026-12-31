@@ -3,7 +3,7 @@ use crate::negotiation::ClubMood;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq)]
 pub struct Player {
     pub id: String,
     pub match_name: String,
@@ -494,7 +494,7 @@ fn default_fitness() -> u8 {
     75
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq)]
 pub struct Injury {
     pub name: String,
     pub days_remaining: u32,
@@ -788,7 +788,7 @@ impl PlayerMovementEntry {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq)]
 pub struct TransferOffer {
     pub id: String,
     pub from_team_id: String,
@@ -838,7 +838,7 @@ pub enum TransferRegistrationFailureReason {
     RegistrationBlocked,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq)]
 pub struct LoanOffer {
     pub id: String,
     pub from_team_id: String,

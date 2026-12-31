@@ -46,7 +46,7 @@ fn squad_player(id: String, club: &str, position: Slot, defending: u8) -> SquadP
 
 /// A game with one match to play, "home" against "away", each a 4-4-2 with `bench` to come on:
 /// (position, how good he is at defending), named "home-b0", "home-b1"...
-fn game(bench: &[(Slot, u8)]) -> crate::game::Game {
+pub(crate) fn game(bench: &[(Slot, u8)]) -> crate::game::Game {
     use chrono::{TimeZone, Utc};
     use domain::league::{Fixture, FixtureStatus, League};
     let (mut teams, mut players) = (Vec::new(), Vec::new());
@@ -471,31 +471,73 @@ fn the_users_hurt_man_waits_for_the_user() {
     assert!(scene.everybody().any(|p| p.id == "home-4"));
 }
 
-/// Given the user's league taken out of the competitions, as it is while its day is played,
-/// When its match kicks off with the experimental engine off, and on,
+/// Given a club match,
+/// When it kicks off with the experimental engine off, and on,
 /// Then it is played as scenes only with it on.
 #[test]
-fn the_users_league_is_played_as_scenes_only_when_asked() {
+fn a_match_is_played_as_scenes_only_when_asked() {
     let mut game = game(&[]);
-    game.competitions = vec![domain::league::League::default()];
     assert!(!is_played_as_scenes(&game));
     game.scene_matches = true;
     assert!(is_played_as_scenes(&game));
 }
 
 /// Given the experimental engine on,
-/// When the user's club plays a cup, and when two other clubs play a league,
-/// Then neither match is played as scenes.
+/// When two clubs the user has nothing to do with play in a league,
+/// Then their match is played as scenes too.
 #[test]
-fn cups_and_other_leagues_keep_the_zone_engine() {
+fn a_league_far_from_the_user_is_played_as_scenes() {
     let mut game = game(&[]);
     game.scene_matches = true;
-    game.league.as_mut().unwrap().kind = domain::league::CompetitionType::Cup;
-    assert!(!is_played_as_scenes(&game));
-
-    game.league.as_mut().unwrap().kind = domain::league::CompetitionType::League;
     game.manager.team_id = Some("elsewhere".into());
-    assert!(!is_played_as_scenes(&game));
+    assert!(is_played_as_scenes(&game));
+}
+
+/// Given the experimental engine on,
+/// When a cup and a tournament of national teams are asked how they are played,
+/// Then the cup is played as scenes and the national teams are not.
+#[test]
+fn a_cup_is_played_as_scenes_and_national_teams_are_not() {
+    use domain::league::CompetitionType;
+    let mut game = game(&[]);
+    game.scene_matches = true;
+    let mut competition = domain::league::League {
+        kind: CompetitionType::Cup,
+        ..Default::default()
+    };
+    assert!(game.plays_as_scenes(&competition));
+    competition.kind = CompetitionType::InternationalNation;
+    assert!(!game.plays_as_scenes(&competition));
+}
+
+/// Given cup ties that must have a winner, played as scenes,
+/// When they are level after ninety minutes,
+/// Then the scenes go on in extra time, and a tie still level is settled on penalties.
+#[test]
+fn a_level_cup_tie_goes_to_extra_time_and_penalties() {
+    let (mut extra_time, mut shootouts) = (0, 0);
+    for seed in 1..=24 {
+        let mut game = game(&[]);
+        (game.scene_matches, game.seed) = (true, seed);
+        let mut session = create_live_match(&game, 0, MatchMode::Instant, true).unwrap();
+        let mut scenes_after_ninety = 0;
+        while !session.step().is_finished {
+            let minute = session.scenes().unwrap().last_minute();
+            scenes_after_ninety += minute.iter().filter(|p| p.minute > 100).count();
+        }
+        let report = session.match_state.into_report();
+        extra_time += usize::from(scenes_after_ninety > 0);
+        if report.home_goals == report.away_goals {
+            assert!(scenes_after_ninety > 0, "penalties with no extra time");
+            assert_ne!(report.home_penalties, report.away_penalties);
+            shootouts += 1;
+        }
+    }
+    assert!(
+        extra_time > shootouts && shootouts > 0,
+        "{extra_time} {shootouts}"
+    );
+    assert!(extra_time < 24, "every tie went to extra time");
 }
 
 fn is_played_as_scenes(game: &crate::game::Game) -> bool {
@@ -590,6 +632,21 @@ fn a_round_can_be_watched_until_the_next_one() {
     assert_eq!(watchable(&game), ["fixture"]);
     crate::turn::simulate_other_matches(&mut game, "2025-06-22", None);
     assert_eq!(watchable(&game), ["next"]);
+}
+
+/// Given a round played as scenes in a league the user's club is not in,
+/// When the films are asked for,
+/// Then there are none: those of the user's own round stay.
+#[test]
+fn a_round_far_from_the_user_leaves_no_film() {
+    let mut game = game(&[]);
+    game.scene_matches = true;
+    game.manager.team_id = Some("elsewhere".into());
+    game.league.as_mut().unwrap().fixtures[0].date = "2025-06-15".into();
+    crate::turn::simulate_other_matches(&mut game, "2025-06-15", None);
+    let played = &game.league.as_ref().unwrap().fixtures[0];
+    assert!(played.result.is_some());
+    assert!(game.round_films.is_empty());
 }
 
 /// Given a match played as scenes to its end,

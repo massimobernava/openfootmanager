@@ -425,6 +425,7 @@ impl GamePersistenceReader {
             legacy_tactics_imported: meta.legacy_tactics_imported,
             scene_matches: false,
             round_films: Vec::new(),
+            matches_ahead: None,
             saved_scenes: saved_scene_repo::load_saved_scenes(conn)?,
             gate_settled_from: meta.gate_settled_from.clone(),
             last_season_rollover_on: meta.last_season_rollover_on.clone(),

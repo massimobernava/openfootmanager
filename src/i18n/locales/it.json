@@ -2203,7 +2203,7 @@
     "skipShootoutPicker": "Salta la scelta dei rigoristi",
     "skipShootoutPickerDesc": "Avvia i calci di rigore nell'ordine automatico, senza chiederti di impostarlo",
     "experimentalMatchEngine": "Motore di gioco sperimentale",
-    "experimentalMatchEngineDesc": "Gioca le partite del tuo campionato con il nuovo motore, ancora in prova. Le coppe e gli altri campionati restano con quello abituale",
+    "experimentalMatchEngineDesc": "Gioca tutte le partite di club del mondo con il nuovo motore, ancora in prova. Una giornata che non guardi richiede qualche secondo in più",
     "savesData": "Salvataggi e dati",
     "autoSave": "Salvataggio automatico",
     "autoSaveDesc": "Salva automaticamente la partita ogni settimana",

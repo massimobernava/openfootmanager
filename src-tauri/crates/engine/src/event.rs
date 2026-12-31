@@ -2,7 +2,7 @@ use crate::types::{Side, Zone};
 use serde::{Deserialize, Serialize};
 
 /// A single event that occurred during the match.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct MatchEvent {
     pub minute: u8,
     pub event_type: EventType,

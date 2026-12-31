@@ -404,6 +404,7 @@ fn start_selected_fixture(
             game.sync_legacy_league();
         }
     }
+    ofm_core::turn::play_the_rest_meanwhile(game, &session.fixture_id);
 
     Ok((snapshot, session))
 }

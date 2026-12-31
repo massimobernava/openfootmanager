@@ -2184,7 +2184,7 @@
     "skipShootoutPicker": "Skip the Penalty Order Picker",
     "skipShootoutPickerDesc": "Start penalty shootouts in the automatic order, without asking you to set it",
     "experimentalMatchEngine": "Experimental Match Engine",
-    "experimentalMatchEngineDesc": "Play your league's matches with the new engine, still being tested. Cups and other leagues keep the usual one",
+    "experimentalMatchEngineDesc": "Play every club match in the world with the new engine, still being tested. A matchday you don't watch takes a few seconds longer",
     "savesData": "Saves & Data",
     "autoSave": "Auto-Save",
     "autoSaveDesc": "Automatically save your game every week",

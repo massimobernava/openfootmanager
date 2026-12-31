@@ -147,7 +147,7 @@ impl PlayerRole {
 // PlayerData — a snapshot of a player for engine consumption
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PlayerData {
     pub id: String,
     pub name: String,
@@ -468,7 +468,7 @@ impl TacticalDial {
 // TeamData — everything the engine needs to know about one side
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TeamData {
     pub id: String,
     pub name: String,
@@ -580,7 +580,7 @@ impl TeamData {
 // MatchConfig — tuneable simulation parameters
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct MatchConfig {
     /// Multiplier applied to the home team's ratings (e.g. 1.08 = 8% boost).
     pub home_advantage: f64,

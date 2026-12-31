@@ -57,7 +57,7 @@ pub enum AiPersonality {
 // AI Manager profile — drives decision-making style
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct AiProfile {
     /// Team reputation 0–1000. Higher = more sophisticated decisions.
     pub reputation: u32,

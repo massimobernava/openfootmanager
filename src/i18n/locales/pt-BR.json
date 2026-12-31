@@ -2184,7 +2184,7 @@
     "skipShootoutPicker": "Pular a Ordem de Cobranças",
     "skipShootoutPickerDesc": "Começa as disputas de pênaltis na ordem automática, sem pedir que você a defina",
     "experimentalMatchEngine": "Motor de Partida Experimental",
-    "experimentalMatchEngineDesc": "Joga as partidas da sua liga com o novo motor, ainda em testes. As copas e as outras ligas continuam com o habitual",
+    "experimentalMatchEngineDesc": "Joga todas as partidas de clubes do mundo com o novo motor, ainda em testes. Uma rodada que você não assiste leva alguns segundos a mais",
     "savesData": "Saves e Dados",
     "autoSave": "Salvar Automaticamente",
     "autoSaveDesc": "Salvar automaticamente toda semana",

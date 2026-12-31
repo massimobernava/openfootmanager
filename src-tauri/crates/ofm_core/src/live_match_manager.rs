@@ -138,12 +138,13 @@ const NOT_YOUR_SIDE: &str = "be.error.liveMatch.notYourSide";
 /// The slots a side fields, as its club set them when the match was built: its formation's, each
 /// moved within its line where the manager moved it (`team_slots_for`). Held with the formation they
 /// were taken for, because a formation changed in play is the formation's own again.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 struct SideSlots {
     formation: String,
     slots: Vec<DomainPosition>,
 }
 
+#[derive(Clone)]
 pub struct LiveMatchSession {
     pub match_state: LiveMatchState,
     pub rng: ChaCha12Rng,
@@ -221,6 +222,27 @@ impl LiveMatchSession {
         }
 
         result
+    }
+
+    /// Whether this match and `other`, both about to kick off, would be the same one played: the
+    /// same sides, managers and dice. The table and what the boards expect are not part of it.
+    pub(crate) fn kicks_off_like(&self, other: &Self) -> bool {
+        let managers = |session: &Self| {
+            (
+                session.ai_home.clone(),
+                session.ai_away.clone(),
+                session.user_side,
+            )
+        };
+        self.match_state == other.match_state
+            && self.rng == other.rng
+            && managers(self) == managers(other)
+            && self.squad_players == other.squad_players
+            && self.saved_roles == other.saved_roles
+            && self.intended_roles == other.intended_roles
+            && self.home_slots == other.home_slots
+            && self.away_slots == other.away_slots
+            && self.scenes.is_some() == other.scenes.is_some()
     }
 
     /// Has the match played as scenes from its kick-off on.
@@ -1330,7 +1352,7 @@ fn create_live_match_with(
         expected_points,
         scenes: None,
     };
-    if game.plays_as_scenes(league) && !allows_extra_time {
+    if game.plays_as_scenes(league) {
         session.play_as_scenes();
     }
     Ok(session)

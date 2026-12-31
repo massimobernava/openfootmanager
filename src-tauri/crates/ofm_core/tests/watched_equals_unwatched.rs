@@ -16,7 +16,7 @@ use ofm_core::live_match_manager::{
     LiveMatchSession, MatchMode, kick_off_live_match, play_unwatched_fixture,
 };
 use ofm_core::matchday::fixture_allows_extra_time;
-use ofm_core::turn::simulate_other_matches;
+use ofm_core::turn::{play_the_rest_meanwhile, process_day, simulate_other_matches};
 use ofm_core::world::start_date_for_year;
 use serde_json::Value;
 
@@ -262,4 +262,44 @@ fn a_round_played_as_scenes_side_by_side_replays() {
     assert!(first.len() > 1);
     assert!(first.iter().all(|result| !result.is_null()));
     assert_eq!(first, results());
+}
+
+/// Given a Saturday of England's divisions with the experimental engine on,
+/// When its matches are played while the user is busy, and when the day plays them itself,
+/// Then the world is the same after both.
+#[test]
+fn matches_played_meanwhile_change_nothing() {
+    let mut game = england(7);
+    game.scene_matches = true;
+    let day = game.league.as_ref().expect("a league").fixtures[0]
+        .date
+        .clone();
+    game.clock.current_date = chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d")
+        .unwrap()
+        .and_hms_opt(12, 0, 0)
+        .unwrap()
+        .and_utc();
+    let world_after = |mut game: Game| {
+        process_day(&mut game);
+        assert!(game.matches_ahead.is_none(), "yesterday's matches are kept");
+        let results: Vec<_> = game
+            .competitions
+            .iter()
+            .flat_map(|competition| &competition.fixtures)
+            .filter(|fixture| fixture.date == day)
+            .map(|fixture| serde_json::to_value(fixture).unwrap())
+            .collect();
+        (results, serde_json::to_value(&game.players).unwrap())
+    };
+    let mut busy = game.clone();
+    play_the_rest_meanwhile(&mut busy, "none of them");
+    assert!(busy.matches_ahead.is_some());
+
+    let (results, players) = world_after(busy);
+
+    assert!(results.len() > 1 && results.iter().all(|fixture| !fixture["result"].is_null()));
+    assert!(
+        (results, players) == world_after(game),
+        "the two worlds differ"
+    );
 }

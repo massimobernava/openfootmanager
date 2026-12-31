@@ -217,7 +217,7 @@ pub struct Game {
     /// `game_meta.last_season_rollover_on`.
     #[serde(default)]
     pub last_season_rollover_on: Option<String>,
-    /// Whether the matches of the user's own league are played as scenes (the experimental engine).
+    /// Whether the world's club matches are played as scenes (the experimental engine).
     /// The player's setting, not the career's: `StateManager` puts it here at every write, and it is
     /// never saved.
     #[serde(skip)]
@@ -226,6 +226,9 @@ pub struct Game {
     /// saved: a career loaded has none until its next round.
     #[serde(skip)]
     pub round_films: Vec<std::sync::Arc<crate::scene_match::film::MatchFilm>>,
+    /// Today's matches already played, or being played, for when the day comes to them. Never saved.
+    #[serde(skip)]
+    pub matches_ahead: Option<std::sync::Arc<crate::turn::MatchesAhead>>,
     /// The scenes the user has kept, in the order he kept them. Saved in a table of their own; the
     /// screen asks for them apart, so that they do not travel with every answer.
     #[serde(skip)]
@@ -382,6 +385,7 @@ impl Game {
             custom_tactics: Vec::new(),
             scene_matches: false,
             round_films: Vec::new(),
+            matches_ahead: None,
             saved_scenes: Vec::new(),
             legacy_tactics_imported: false,
             gate_settled_from: None,
@@ -584,7 +588,7 @@ impl Game {
     }
 
     /// Whether the user's club takes part in `competition`. `false` when they manage nobody.
-    fn user_club_takes_part_in(&self, competition: &League) -> bool {
+    pub(crate) fn user_club_takes_part_in(&self, competition: &League) -> bool {
         let Some(team_id) = self.manager.team_id.as_deref() else {
             return false;
         };
@@ -647,14 +651,10 @@ impl Game {
             })
     }
 
-    /// Whether a match of `competition` is played as scenes: with the experimental engine on, those
-    /// of the user's own league are. The other leagues keep the fast engine, which nobody watches.
-    /// Asked of the competition itself, not of [`Self::user_league`]: while a competition's day is
-    /// played it is out of [`Self::competitions`].
+    /// Whether a match of `competition` is played as scenes: with the experimental engine on, every
+    /// club match in the world is. National teams have an engine of their own.
     pub fn plays_as_scenes(&self, competition: &League) -> bool {
-        self.scene_matches
-            && competition.kind == CompetitionType::League
-            && self.user_club_takes_part_in(competition)
+        self.scene_matches && competition.kind != CompetitionType::InternationalNation
     }
 
     /// The competition the user's club plays in, preferring its domestic league.

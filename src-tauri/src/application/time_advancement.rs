@@ -163,6 +163,7 @@ fn advance_live_matchday(
             game.sync_legacy_league();
         }
     }
+    ofm_core::turn::play_the_rest_meanwhile(game, &fixture_id);
     let round_summary = round_context
         .as_ref()
         .and_then(|context| build_round_summary_dto(game, context));

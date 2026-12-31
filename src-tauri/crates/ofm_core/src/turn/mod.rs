@@ -1,3 +1,4 @@
+mod ahead;
 mod calendar_sweep;
 pub(crate) mod cup_renewal;
 mod cup_round_summary;
@@ -17,11 +18,12 @@ use crate::scouting;
 use crate::training;
 use crate::transfers;
 use chrono::Datelike;
-use domain::league::FixtureStatus;
+use domain::league::{FixtureStatus, League};
 use domain::stats::StatsState;
 use log::{debug, info};
 
 // Re-export public items
+pub use ahead::{MatchesAhead, play_the_rest_meanwhile};
 pub use cup_round_summary::{CupRoundSummary, CupTieResult, build_cup_round_summaries};
 pub use news::generate_matchday_news;
 #[cfg(test)]
@@ -88,6 +90,7 @@ where
     if !game.competitions.is_empty() {
         game.league = None;
     }
+    ahead::have_them_played(game, today);
     // What a match asks of the whole world is asked once for the day; the lookups are told when a
     // match changed what they hold.
     let mut lookups = matchday_lookups::MatchdayLookups::of(game);
@@ -100,6 +103,7 @@ where
             on_capture,
         );
     }
+    game.matches_ahead = None;
     game.sync_legacy_league();
 }
 
@@ -857,20 +861,27 @@ fn play_together_with_capture<F>(
 ) where
     F: FnMut(StatsState),
 {
-    let (mut kicked_off, mut sessions) = (Vec::new(), Vec::new());
+    let ahead = game.matches_ahead.clone();
+    let (mut played, mut to_play) = (Vec::new(), Vec::new());
     for &idx in fixture_indices {
         match live_match_manager::kick_off_unwatched_fixture(game, idx, Some(lookups)) {
-            Ok(session) => {
-                kicked_off.push(idx);
-                sessions.push(session);
-            }
+            Ok(session) => match ahead.as_ref().and_then(|ahead| ahead.take(&session)) {
+                Some(fixture) => played.push((idx, fixture)),
+                None => to_play.push((idx, session)),
+            },
             Err(error) => settle_by_scoreline(game, idx, &error),
         }
     }
+    let (indices, mut sessions): (Vec<_>, Vec<_>) = to_play.into_iter().unzip();
     live_match_manager::play_out_side_by_side(&mut sessions);
-    for (idx, session) in kicked_off.into_iter().zip(sessions) {
-        let played = live_match_manager::UnwatchedFixture::of(session);
-        apply_unwatched(game, idx, &played, Some(lookups), on_capture);
+    let just_played = sessions
+        .into_iter()
+        .map(live_match_manager::UnwatchedFixture::of);
+    played.extend(indices.into_iter().zip(just_played));
+    // In the fixtures' own order, whoever played them, so that a round replays.
+    played.sort_by_key(|(idx, _)| *idx);
+    for (idx, fixture) in played {
+        apply_unwatched(game, idx, &fixture, Some(lookups), on_capture);
         lookups.after_match_applied(game);
     }
 }
@@ -884,7 +895,10 @@ fn apply_unwatched<F>(
 ) where
     F: FnMut(StatsState),
 {
-    crate::scene_match::film::keep(&mut game.round_films, played.film.clone());
+    let is_the_users = |league: &League| game.user_club_takes_part_in(league);
+    if game.league.as_ref().is_some_and(is_the_users) {
+        crate::scene_match::film::keep(&mut game.round_films, played.film.clone());
+    }
     post_match::apply_match_report_in(
         game,
         idx,

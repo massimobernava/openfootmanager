@@ -202,7 +202,7 @@ struct Turn {
 }
 
 /// A match under way.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct SceneMatch {
     absences: Absences,
     score: [u32; 2],
@@ -418,4 +418,4 @@ pub(crate) fn hurt_in(events: &[MatchEvent]) -> Vec<(Side, String)> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
