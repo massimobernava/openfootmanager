@@ -140,8 +140,26 @@ pub(crate) fn expected_contract_years(player: &Player, current_date: NaiveDate) 
     1
 }
 
+/// A computer club must count a free agent it signs to fill a gap. In late
+/// December the first June can already be inside its renewal horizon.
+/// The user's club has no such review, even after an emergency signing.
+pub(crate) fn squad_signing_years(
+    player: &Player,
+    current_date: NaiveDate,
+    is_users_club: bool,
+) -> Option<u32> {
+    let expected = expected_contract_years(player, current_date);
+    if is_users_club {
+        return Some(expected);
+    }
+    (expected..=MAX_CONTRACT_YEARS).find(|&years| {
+        contract_end_after(current_date, years)
+            .is_some_and(|end| (end - current_date).num_days() > RENEWAL_HORIZON_DAYS)
+    })
+}
+
 /// Renewals honour the player's preferred length without offering an end that
-/// fails to extend the existing deal. New signings keep the age-only model.
+/// fails to extend the existing deal.
 pub(crate) fn expected_renewal_years(player: &Player, current_date: NaiveDate) -> Option<u32> {
     minimum_renewal_years(current_date, player.contract_end())
         .map(|minimum| expected_contract_years(player, current_date).max(minimum))
@@ -400,6 +418,38 @@ mod tests {
             ],
             [14_500, 14_000]
         );
+    }
+
+    /// Given the same 27-year-old, when morale crosses 50, then the premium ends at 51.
+    #[test]
+    fn the_wage_premium_includes_neutral_match_morale() {
+        let mut player = rated_and_paid("1999-01-01", 65, 100_000);
+        let asks = [49, 50, 51].map(|morale| {
+            player.morale = morale;
+            expected_wage(&player, &club_of_standing(), first_of_august())
+        });
+        assert_eq!(asks, [14_500, 14_500, 13_500]);
+    }
+
+    /// Given an open renewal, when only morale varies, then tension drops at 41 and 61.
+    #[test]
+    fn renewal_pressure_keeps_both_of_its_own_steps() {
+        let mut player = on_the_books("1999-01-01", 10_000, 100_000);
+        player.morale_core.manager_trust = 50;
+        let tensions = [40, 41, 60, 61].map(|morale| {
+            player.morale = morale;
+            crate::contracts::renewals::build_renewal_feedback(
+                &player,
+                first_of_august(),
+                RenewalDecision::Rejected,
+                RenewalSessionStatus::Open,
+                1,
+                10_000,
+                false,
+            )
+            .tension
+        });
+        assert_eq!(tensions, [62, 50, 50, 38]);
     }
 
     /// Given wages of 12,249.6 and 12,250 (either side of the halfway point between 12,000 and 12,500)

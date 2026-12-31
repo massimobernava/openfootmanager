@@ -24,6 +24,7 @@ import ScoutingYouthRecruitmentCard from "../scouting/ScoutingYouthRecruitmentCa
 import { naturalPositionOf } from "../../lib/positions";
 import YouthShortlist from "./YouthShortlist";
 import YouthProspects from "./YouthProspects";
+import { SUNKEN_FOCUS_RING } from "../ui/focusRing";
 
 interface YouthAcademyTabProps {
   gameState: GameStateData | null;
@@ -268,7 +269,7 @@ export default function YouthAcademyTab({
                         <button
                           type="button"
                           onClick={() => onSelectPlayer?.(player.id)}
-                          className="text-left font-heading font-bold text-sm text-gray-800 dark:text-gray-100 hover:text-primary-500 transition-colors truncate block"
+                          className={`text-left font-heading font-bold text-sm text-gray-800 dark:text-gray-100 hover:text-selected transition-colors truncate block rounded-sm ${SUNKEN_FOCUS_RING}`}
                         >
                           {player.full_name}
                         </button>
