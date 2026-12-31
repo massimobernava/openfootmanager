@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::discipline::Card;
+use crate::discipline::{in_the_area, Card};
 use crate::sim::{Outcome, SceneResult};
 
 /// How much a viewer asks to see. Each takes in the ones before it. There is no level for everything:
@@ -54,10 +54,12 @@ pub fn levels() -> Vec<(Detail, u8)> {
 }
 
 /// What a match is remembered by is worth this much however it ends and whatever the score: a penalty
-/// or a sending-off nearly as much as a goal, a man carried off as much as a chance.
+/// or a sending-off nearly as much as a goal, a man carried off as much as a chance. The foul that gives
+/// a penalty goes with it: whoever sees the kick asks what it was for.
 fn at_least(result: &SceneResult) -> u8 {
     let card = result.foul.and_then(|foul| foul.card);
-    if result.stats.penalties > 0 || card.is_some_and(Card::sends_off) {
+    let gives_a_penalty = result.outcome == Outcome::Foul && in_the_area(result.ended_at);
+    if result.stats.penalties > 0 || gives_a_penalty || card.is_some_and(Card::sends_off) {
         88
     } else if result.hurt.is_some() {
         Detail::Chances.from()
@@ -183,6 +185,20 @@ mod tests {
         assert!(rating_in_a_match(&penalty, 20, 4) >= Detail::BigChances.from());
         assert!(rating_in_a_match(&red, 20, 4) >= Detail::BigChances.from());
         assert_eq!(rating(&hurt), Detail::Chances.from());
+    }
+
+    /// Given a man brought down in the area and another just outside it, neither with a card,
+    /// When each is rated,
+    /// Then the first is worth as much as the penalty it gives, and the second is not.
+    #[test]
+    fn the_foul_that_gives_a_penalty_is_shown_with_it() {
+        let foul_at = |x: f64| SceneResult {
+            ended_at: Vec2 { x, y: 34.0 },
+            ..scene(Outcome::Foul, |stats| stats.reached_the_box = 1)
+        };
+        let penalty = rating(&scene(Outcome::Saved, |stats| stats.penalties = 1));
+        assert_eq!(rating_in_a_match(&foul_at(95.0), 20, 4), penalty);
+        assert!(rating(&foul_at(85.0)) < Detail::Chances.from());
     }
 
     /// Given the same chance,

@@ -154,9 +154,9 @@ fn typical_work(appearance: &Appearance) -> f32 {
     let with_craft = appearance.craft.is_some();
     match appearance.position {
         Position::Goalkeeper if with_craft => 0.70,
-        Position::Defender if with_craft => 0.0,
-        Position::Midfielder if with_craft => 0.05,
-        Position::Forward if with_craft => 0.11,
+        Position::Defender if with_craft => 0.14,
+        Position::Midfielder if with_craft => 0.07,
+        Position::Forward if with_craft => 0.07,
         Position::Goalkeeper => 0.0,
         Position::Defender => 0.04,
         Position::Midfielder => 0.30,

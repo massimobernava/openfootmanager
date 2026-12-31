@@ -33,6 +33,14 @@ pub(super) struct Told {
 /// Of a pass nobody weighed: about as many as arrive.
 const AN_ORDINARY_PASS: f64 = 0.8;
 
+/// How often a pass arrives that its passer took to be this `likely` to. A sure one goes astray more
+/// than he thinks, and of the hopeless about half fall to one of his side all the same: measured over
+/// a season of a league (`sim-bench --real-league`), 290,000 passes. Read as they are, the sure ones
+/// would cost a man of many simple passes half a mark.
+fn arrives_as_often_as(likely: f64) -> f64 {
+    (likely - 0.09).max(0.49)
+}
+
 /// Reads a scene's moments in their order.
 struct Reader<'a> {
     played: &'a Played,
@@ -134,7 +142,7 @@ impl Reader<'_> {
             | MomentKind::LoftedPass
             | MomentKind::LongKick => {
                 self.settle_the_pass(false);
-                let likely = moment.likely.unwrap_or(AN_ORDINARY_PASS);
+                let likely = moment.likely.map_or(AN_ORDINARY_PASS, arrives_as_often_as);
                 (self.pass, self.maker) = (Some((by, likely)), Some(by));
             }
             MomentKind::Cross => {

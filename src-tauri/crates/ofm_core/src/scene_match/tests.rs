@@ -346,7 +346,7 @@ fn a_missed_chance_is_told_of_both_who_made_it_and_who_missed_it() {
         ],
     );
     let made = Craft {
-        passes_expected: 0.4,
+        passes_expected: 0.49,
         chances_made: 0.5,
         ..Craft::default()
     };
@@ -356,6 +356,26 @@ fn a_missed_chance_is_told_of_both_who_made_it_and_who_missed_it() {
     };
     assert_eq!(craft_of(&told, played.id_of(5)), made);
     assert_eq!(craft_of(&told, played.id_of(9)), wasted);
+}
+
+/// Given a pass the passer took for all but certain, and one he took for hopeless,
+/// When the report is told,
+/// Then each was expected to arrive as often as such passes do, not as he saw it.
+#[test]
+fn a_pass_is_expected_to_arrive_as_often_as_such_passes_do() {
+    let played = ending(&session(&[], MatchMode::Instant), None, None);
+    let expected = |arrives: f64| {
+        let told = tell(
+            &played,
+            &[
+                likely(MomentKind::Pass, 5, arrives),
+                moment(MomentKind::Received, 9),
+            ],
+        );
+        craft_of(&told, played.id_of(5)).passes_expected
+    };
+    assert!((expected(0.98) - 0.89).abs() < 0.02, "{}", expected(0.98));
+    assert!((expected(0.03) - 0.49).abs() < 0.08, "{}", expected(0.03));
 }
 
 /// Given a shot saved and the rebound put in,
