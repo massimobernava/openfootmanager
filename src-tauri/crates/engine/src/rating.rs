@@ -25,6 +25,8 @@ const MIN_CLEAN_SHEET_MINUTES: u8 = 60;
 /// expected to bring.
 const CHANCE_MADE: f32 = 1.0;
 const CHANCE_WASTED: f32 = 0.8;
+/// What a save is worth for each goal it kept out: a shot straight at him next to nothing.
+const CHANCE_SAVED: f32 = 0.8;
 
 /// How hard what a player tried was, which counting does not say: a pass few would have got through
 /// and a missed open goal are not a stray pass and a hopeful shot. Only an engine that knows where
@@ -37,6 +39,8 @@ pub struct Craft {
     pub chances_made: f32,
     /// The goals to be expected of his own shots that were saved or went wide.
     pub chances_wasted: f32,
+    /// The goals to be expected of the shots he saved, for whoever stood in goal.
+    pub chances_saved: f32,
 }
 
 impl Craft {
@@ -44,6 +48,7 @@ impl Craft {
         self.passes_expected += other.passes_expected;
         self.chances_made += other.chances_made;
         self.chances_wasted += other.chances_wasted;
+        self.chances_saved += other.chances_saved;
     }
 }
 
@@ -125,7 +130,8 @@ fn rate(stats: &PlayerMatchStats, appearance: &Appearance) -> f32 {
         - card_penalty(stats)
         + clean_sheet_bonus(stats, appearance);
 
-    let defending = (stats.tackles_won + stats.interceptions) as f32 * 0.05;
+    let saves = appearance.craft.map_or(0.0, |craft| craft.chances_saved);
+    let defending = (stats.tackles_won + stats.interceptions) as f32 * 0.05 + saves * CHANCE_SAVED;
     let work = attacking_score(stats, appearance.craft)
         + defending
         + passing_score(stats, share, appearance)
@@ -147,7 +153,7 @@ fn rate(stats: &PlayerMatchStats, appearance: &Appearance) -> f32 {
 fn typical_work(appearance: &Appearance) -> f32 {
     let with_craft = appearance.craft.is_some();
     match appearance.position {
-        Position::Goalkeeper if with_craft => 0.35,
+        Position::Goalkeeper if with_craft => 0.70,
         Position::Defender if with_craft => 0.0,
         Position::Midfielder if with_craft => 0.05,
         Position::Forward if with_craft => 0.11,
@@ -469,6 +475,26 @@ mod tests {
         };
         assert!(after(0.5) > 0.3, "{}", after(0.5));
         assert!((0.0..0.05).contains(&after(0.02)), "{}", after(0.02));
+    }
+
+    /// Given a goalkeeper who kept out shots that should have been a goal and more, and one who only
+    /// had easy ones to save,
+    /// When both are rated,
+    /// Then the first has clearly the better mark.
+    #[test]
+    fn hard_saves_raise_a_goalkeepers_mark() {
+        let after = |chances_saved| {
+            let told = Appearance {
+                craft: Some(Craft {
+                    chances_saved,
+                    ..Craft::default()
+                }),
+                ..appearance(Position::Goalkeeper)
+            };
+            rate(&stats(90), &told)
+        };
+        let gain = after(1.2) - after(0.1);
+        assert!((0.6..1.2).contains(&gain), "{gain}");
     }
 
     /// Given two midfielders with 24 of 36 passes completed, one of whom tried the difficult ones,

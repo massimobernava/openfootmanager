@@ -498,7 +498,7 @@ side defends, a forward when it attacks, a midfielder something of both (`leadin
 **Marks.** The scenes know how likely each pass was to arrive and each shot to go in (`Moment::likely`), and
 tell it with the events (`engine::Craft`). The marks out of ten of such a match go by it: a failed pass
 costs what it was expected to bring, a chance made counts whether or not it goes in, and one saved or put
-wide costs its worth to whoever missed it. In a match on the zone engine nobody can tell, and the marks
+wide costs its worth to whoever missed it. A goalkeeper is marked up for each save by how good the chance was. In a match on the zone engine nobody can tell, and the marks
 go by the counts alone (`engine/src/rating.rs`).
 
 From `src-tauri/`:

@@ -348,7 +348,7 @@ fn a_missed_chance_is_told_of_both_who_made_it_and_who_missed_it() {
     let made = Craft {
         passes_expected: 0.4,
         chances_made: 0.5,
-        chances_wasted: 0.0,
+        ..Craft::default()
     };
     let wasted = Craft {
         chances_wasted: 0.5,
@@ -356,6 +356,29 @@ fn a_missed_chance_is_told_of_both_who_made_it_and_who_missed_it() {
     };
     assert_eq!(craft_of(&told, played.id_of(5)), made);
     assert_eq!(craft_of(&told, played.id_of(9)), wasted);
+}
+
+/// Given a shot saved and the rebound put in,
+/// When the report is told,
+/// Then the goalkeeper kept out the first chance, and is credited with nothing for the second.
+#[test]
+fn a_save_is_told_of_the_goalkeeper_by_how_good_the_chance_was() {
+    const THE_GOALKEEPER: usize = 21;
+    let played = ending(&session(&[], MatchMode::Instant), None, None);
+    let told = tell(
+        &played,
+        &[
+            likely(MomentKind::Shot, 9, 0.3),
+            moment(MomentKind::Saved, THE_GOALKEEPER),
+            likely(MomentKind::Shot, 8, 0.6),
+            moment(MomentKind::Goal, 8),
+        ],
+    );
+    let saved = Craft {
+        chances_saved: 0.3,
+        ..Craft::default()
+    };
+    assert_eq!(craft_of(&told, played.id_of(THE_GOALKEEPER)), saved);
 }
 
 /// Given one good chance scored and one a defender blocked,

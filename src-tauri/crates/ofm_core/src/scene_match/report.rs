@@ -170,6 +170,11 @@ impl Reader<'_> {
             }
             MomentKind::Saved => {
                 self.wasted();
+                let saved = Craft {
+                    chances_saved: self.chance as f32,
+                    ..Craft::default()
+                };
+                self.credit(by, saved);
                 self.shot(if penalty {
                     EventType::PenaltyMiss
                 } else {
