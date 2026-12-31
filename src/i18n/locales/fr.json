@@ -1174,8 +1174,7 @@
     },
     "groups": {
       "trainingGroups": "Groupes d'Entraînement",
-      "trainingGroupsDesc": "Assignez des joueurs à des groupes ayant leur propre axe et leur propre intensité. Les joueurs sans groupe s'entraînent comme l'équipe.",
-      "teamIntensity": "Comme l'équipe ({{intensity}})",
+      "trainingGroupsDesc": "Assignez des joueurs à des groupes avec différents axes d'entraînement. Les joueurs sans groupe utilisent le focus par défaut de l'équipe.",
       "addGroup": "Ajouter un Groupe",
       "groupName": "Nom du Groupe",
       "groupFocus": "Focus",

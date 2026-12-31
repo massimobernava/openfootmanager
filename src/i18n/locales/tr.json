@@ -1174,8 +1174,7 @@
     },
     "groups": {
       "trainingGroups": "Antrenman Grupları",
-      "trainingGroupsDesc": "Oyuncuları kendi odağı ve yoğunluğu olan gruplara ayırın. Grupsuz oyuncular takım gibi çalışır.",
-      "teamIntensity": "Takım gibi ({{intensity}})",
+      "trainingGroupsDesc": "Oyuncuları farklı antrenman odaklarına sahip gruplara ayırın. Grupsuz oyuncular takım varsayılanını kullanır.",
       "addGroup": "Grup Ekle",
       "groupName": "Grup Adı",
       "groupFocus": "Odak",

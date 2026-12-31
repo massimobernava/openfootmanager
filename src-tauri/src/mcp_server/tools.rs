@@ -1064,12 +1064,12 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // training_set_groups
     custom_tool!(
         "training_set_groups",
-        "Set training groups with per-group focus and intensity overrides",
+        "Set training groups with per-group focus overrides",
         build_schema(
             &[(
                 "groups_json",
                 "string",
-                "JSON array of TrainingGroup objects: id, name, focus, player_ids, and optionally intensity (Low, Medium, High; the team's when absent)"
+                "JSON array of TrainingGroup objects"
             )],
             &["groups_json"]
         ),

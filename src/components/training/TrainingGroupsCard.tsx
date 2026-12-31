@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 import { Plus, Trash2, Users } from "lucide-react";
 
 import type { TrainingFocus } from "../../store/generated/TrainingFocus";
-import type { TrainingIntensity } from "../../store/generated/TrainingIntensity";
 import { useGameStore, type PlayerData, type TeamData } from "../../store/gameStore";
 import {
   setPlayerTrainingFocus,
@@ -26,9 +25,6 @@ import { PANEL_FOCUS_RING } from "../ui/focusRing";
 type TrainingGroup = TrainingGroupData;
 const MAX_TRAINING_GROUPS = 5;
 
-/** The intensities a group can train at, from the lightest. */
-const INTENSITIES: readonly TrainingIntensity[] = ["Low", "Medium", "High"];
-
 /** The names a new group is given: the first one no other group has. */
 const SUGGESTED_NAMES = ["5", "6", "3", "4", "0", "1", "2"] as const;
 
@@ -48,8 +44,6 @@ type EditGroups = (
 
 interface TrainingGroupEditorProps {
   group: TrainingGroup;
-  /** What the group trains at while it sets no intensity of its own. */
-  teamIntensity: TrainingIntensity;
   icon: React.ReactNode;
   trainingFocusIds: readonly TrainingFocus[];
   isSaving: boolean;
@@ -58,21 +52,20 @@ interface TrainingGroupEditorProps {
 
 function TrainingGroupEditor({
   group,
-  teamIntensity,
   icon,
   trainingFocusIds,
   isSaving,
   editGroups,
 }: TrainingGroupEditorProps) {
   const { t } = useTranslation();
-  const updateGroup = (change: Partial<Pick<TrainingGroup, "name" | "focus" | "intensity">>) =>
+  const updateGroup = (change: Pick<TrainingGroup, "name"> | Pick<TrainingGroup, "focus">) =>
     editGroups(
       (saved) => saved.map((item) => (item.id === group.id ? { ...item, ...change } : item)),
       "name" in change ? "rename" : "edit",
     );
 
   return (
-    <div className="flex flex-wrap items-center gap-2 bg-sunken border border-line rounded-lg px-3 py-1.5">
+    <div className="flex items-center gap-2 bg-sunken border border-line rounded-lg px-3 py-1.5">
       <div className="text-fg-muted">
         {icon ? (
           <span className="[&>svg]:w-4 [&>svg]:h-4">{icon}</span>
@@ -93,28 +86,6 @@ function TrainingGroupEditor({
         {trainingFocusIds.map((focusId) => (
           <option key={focusId} value={focusId}>
             {t(`training.focuses.${focusId}.label`)}
-          </option>
-        ))}
-      </Select>
-      <Select
-        aria-label={`${t("training.intensity")} — ${group.name}`}
-        value={group.intensity ?? ""}
-        onChange={(event) =>
-          updateGroup({ intensity: (event.target.value as TrainingIntensity | "") || null })
-        }
-        disabled={isSaving}
-        variant="muted"
-        selectSize="xs"
-        className="w-52"
-      >
-        <option value="">
-          {t("training.groups.teamIntensity", {
-            intensity: t(`training.intensities.${teamIntensity}.label`),
-          })}
-        </option>
-        {INTENSITIES.map((intensity) => (
-          <option key={intensity} value={intensity}>
-            {t(`training.intensities.${intensity}.label`)}
           </option>
         ))}
       </Select>
@@ -212,7 +183,6 @@ export default function TrainingGroupsCard({
               <TrainingGroupEditor
                 key={`${careerEpoch}/${team?.id}/${group.id}`}
                 group={group}
-                teamIntensity={team?.training_intensity ?? "Medium"}
                 icon={trainingFocusIcons[group.focus]}
                 trainingFocusIds={trainingFocusIds}
                 isSaving={isSaving}

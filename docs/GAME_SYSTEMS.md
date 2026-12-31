@@ -112,9 +112,6 @@ Only the session intensity changes. Individual focus still takes priority over
 group focus, then the team default. A player doing Recovery pays no condition
 cost and gains no attributes, even at High.
 
-A training group can set its own intensity; its players then train at it instead of the team's, and
-it is eased before a match just as the team's is. A group that sets none trains as the team does.
-
 ### Training Schedule
 
 | Schedule | Training Days | Rest Days | Days/Week |

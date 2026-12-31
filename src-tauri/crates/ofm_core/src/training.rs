@@ -217,14 +217,6 @@ fn tapering_teams(game: &Game) -> std::collections::HashMap<String, Taper> {
     tapering
 }
 
-/// What a training group sets for its players.
-#[derive(Clone)]
-struct GroupTraining {
-    focus: TrainingFocus,
-    /// `None` trains as hard as the team does.
-    intensity: Option<TrainingIntensity>,
-}
-
 /// Per-team data collected before mutating players.
 struct TeamTrainingPlan {
     starters: std::collections::HashSet<String>,
@@ -233,8 +225,8 @@ struct TeamTrainingPlan {
     schedule: TrainingSchedule,
     bonus: TeamCoachingBonus,
     medical_facility_mult: f64,
-    /// player_id → his group's training (players not in any group train as the team does)
-    group_overrides: std::collections::HashMap<String, GroupTraining>,
+    /// player_id → group focus override (players not in any group use default_focus)
+    group_overrides: std::collections::HashMap<String, TrainingFocus>,
     /// Why today's session runs at reduced load, if it does.
     taper: Option<Taper>,
 }
@@ -244,7 +236,7 @@ struct TeamTrainingPlan {
 /// A club's players train according to its current focus, intensity and
 /// schedule. Rest days (determined by the weekly schedule) give full condition
 /// recovery with no training cost. Players assigned to a training group use that
-/// group's focus, and its intensity if it sets one, instead of the team's.
+/// group's focus instead of the team default.
 ///
 /// Clubs with a fixture today are skipped, and only those clubs: whether the
 /// training ground opens is a question about *this* club's calendar, not the
@@ -281,13 +273,7 @@ pub(crate) fn process_training_with_squads(
             let mut group_overrides = std::collections::HashMap::new();
             for group in &t.training_groups {
                 for pid in &group.player_ids {
-                    group_overrides.insert(
-                        pid.clone(),
-                        GroupTraining {
-                            focus: group.focus.clone(),
-                            intensity: group.intensity.clone(),
-                        },
-                    );
+                    group_overrides.insert(pid.clone(), group.focus.clone());
                 }
             }
             Some((
@@ -337,19 +323,14 @@ fn player_training_session(
 ) -> PlayerTrainingSession {
     let is_training_day = plan.schedule.is_training_day(weekday_num);
 
-    let group = plan.group_overrides.get(&player.id);
-    let standing_intensity = group
-        .and_then(|group| group.intensity.as_ref())
-        .unwrap_or(&plan.intensity);
-
     // The taper: with a fixture close, today's session runs one step lighter than
-    // the manager's standing setting, the group's as much as the team's. The setting itself is untouched — the club's
+    // the manager's standing setting. The setting itself is untouched — the club's
     // stored plan is the manager's, and a taper is not a change of plan.
     let intensity = match plan.taper {
         _ if is_training_day && reserves::trains_at_high(player, plan) => TrainingIntensity::High,
         Some(Taper::Congested) if is_training_day => TrainingIntensity::Low,
-        Some(Taper::NearMatch) if is_training_day => downgrade_intensity(standing_intensity),
-        _ => standing_intensity.clone(),
+        Some(Taper::NearMatch) if is_training_day => downgrade_intensity(&plan.intensity),
+        _ => plan.intensity.clone(),
     };
     let intensity_mult = match &intensity {
         TrainingIntensity::Low => 0.5,
@@ -380,7 +361,7 @@ fn player_training_session(
         player
             .training_focus
             .as_ref()
-            .or_else(|| group.map(|group| &group.focus))
+            .or_else(|| plan.group_overrides.get(&player.id))
             .unwrap_or(&plan.default_focus)
     };
 
@@ -854,13 +835,8 @@ mod tests {
         let mut player = keeper("team1");
         player.training_focus = Some(TrainingFocus::Technical);
         let mut plan = plan(TrainingFocus::Physical);
-        plan.group_overrides.insert(
-            player.id.clone(),
-            GroupTraining {
-                focus: TrainingFocus::Defending,
-                intensity: None,
-            },
-        );
+        plan.group_overrides
+            .insert(player.id.clone(), TrainingFocus::Defending);
         session(&mut player, &plan, 0);
         assert_eq!(player.attributes.handling, 50);
         assert_eq!(player.attributes.reflexes, 54);
@@ -873,13 +849,8 @@ mod tests {
     fn a_group_focus_takes_precedence_for_a_goalkeeper() {
         let mut player = keeper("team1");
         let mut plan = plan(TrainingFocus::Physical);
-        plan.group_overrides.insert(
-            player.id.clone(),
-            GroupTraining {
-                focus: TrainingFocus::Defending,
-                intensity: None,
-            },
-        );
+        plan.group_overrides
+            .insert(player.id.clone(), TrainingFocus::Defending);
         session(&mut player, &plan, 0);
         assert_eq!(player.attributes.handling, 50);
         assert_eq!(player.attributes.reflexes, 54);
@@ -1755,62 +1726,6 @@ mod tests {
             intensity,
             ..plan(TrainingFocus::Technical)
         }
-    }
-
-    /// The team's plan at `team` intensity, with the keeper in a group at `group` intensity.
-    fn grouped_plan(
-        team: TrainingIntensity,
-        group: Option<TrainingIntensity>,
-        taper: Option<Taper>,
-    ) -> TeamTrainingPlan {
-        let mut plan = intensity_plan(team);
-        plan.taper = taper;
-        plan.group_overrides.insert(
-            keeper("team1").id,
-            GroupTraining {
-                focus: TrainingFocus::Technical,
-                intensity: group,
-            },
-        );
-        plan
-    }
-
-    /// Given a club that trains at medium intensity, and a keeper in a group set to high
-    /// When a session is worked out for him, and for him in a group that sets none
-    /// Then the first is the harder one, for growth and for fatigue, and the second the club's
-    #[test]
-    fn a_group_with_its_own_intensity_trains_harder_than_the_club() {
-        let player = keeper("team1");
-        let high = Some(TrainingIntensity::High);
-
-        let harder = grouped_plan(TrainingIntensity::Medium, high, None);
-        let as_the_club = grouped_plan(TrainingIntensity::Medium, None, None);
-
-        let harder = player_training_session(&player, &harder, 0);
-        assert_eq!((harder.intensity_mult, harder.condition_cost), (1.5, 10));
-        let as_the_club = player_training_session(&player, &as_the_club, 0);
-        assert_eq!(
-            (as_the_club.intensity_mult, as_the_club.condition_cost),
-            (1.0, 6)
-        );
-    }
-
-    /// Given a group set to high intensity in a club that trains at low
-    /// When the club has a match near, and then a crowded week
-    /// Then the group eases off as a club would: to medium, and to recovery
-    #[test]
-    fn a_group_with_its_own_intensity_still_eases_off_before_a_match() {
-        let player = keeper("team1");
-        let eased = |taper| {
-            let high = Some(TrainingIntensity::High);
-            let plan = grouped_plan(TrainingIntensity::Low, high, Some(taper));
-            player_training_session(&player, &plan, 0)
-        };
-
-        assert_eq!(eased(Taper::NearMatch).intensity_mult, 1.0);
-        assert_eq!(eased(Taper::NearMatch).focus, TrainingFocus::Technical);
-        assert_eq!(eased(Taper::Congested).intensity_mult, 0.5);
-        assert_eq!(eased(Taper::Congested).focus, TrainingFocus::Recovery);
     }
 
     /// Given a young keeper trained 4,000 times at high intensity (1.5) and at low (0.5), on the

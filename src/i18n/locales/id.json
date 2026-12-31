@@ -1174,8 +1174,7 @@
     },
     "groups": {
       "trainingGroups": "Grup Latihan",
-      "trainingGroupsDesc": "Tetapkan pemain ke grup dengan fokus dan intensitas sendiri. Pemain tanpa grup berlatih seperti tim.",
-      "teamIntensity": "Seperti tim ({{intensity}})",
+      "trainingGroupsDesc": "Tetapkan pemain ke grup dengan fokus latihan berbeda. Pemain tanpa grup menggunakan bawaan tim.",
       "addGroup": "Tambah Grup",
       "groupName": "Nama Grup",
       "groupFocus": "Fokus",

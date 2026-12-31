@@ -1174,8 +1174,7 @@
     },
     "groups": {
       "trainingGroups": "训练小组",
-      "trainingGroupsDesc": "将球员分配到有各自训练重点和强度的小组。未分组球员按球队设置训练。",
-      "teamIntensity": "与球队一致（{{intensity}}）",
+      "trainingGroupsDesc": "将球员分配到具有不同训练重点的小组。未分组球员使用球队默认设置。",
       "addGroup": "添加小组",
       "groupName": "小组名称",
       "groupFocus": "重点",

@@ -1174,8 +1174,7 @@
     },
     "groups": {
       "trainingGroups": "Grupos de Treino",
-      "trainingGroupsDesc": "Atribui jogadores a grupos com foco e intensidade próprios. Jogadores sem grupo treinam como a equipa.",
-      "teamIntensity": "Como a equipa ({{intensity}})",
+      "trainingGroupsDesc": "Atribui jogadores a grupos com diferentes focos de treino. Jogadores sem grupo usam o foco padrão da equipa.",
       "addGroup": "Adicionar Grupo",
       "groupName": "Nome do Grupo",
       "groupFocus": "Foco",

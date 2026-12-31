@@ -215,7 +215,7 @@ function delayNextSave(reply?: GameStateData | Error) {
 async function changeFocusSlowly() {
   const editor = editGroup();
   const finish = delayNextSave();
-  const focus = screen.getByRole("combobox", { name: /groupFocus.*Keepers/ });
+  const focus = screen.getByRole("combobox", { name: /Keepers/ });
   await editor.user.click(focus);
   await editor.user.click(screen.getByRole("option", { name: "Recovery.label" }));
   expect(focus).toBeDisabled();
@@ -223,7 +223,7 @@ async function changeFocusSlowly() {
 }
 
 async function chooseFocusAfterTyping({ user, input }: ReturnType<typeof editGroup>) {
-  const focus = screen.getByRole("combobox", { name: /groupFocus.*Keepers/ });
+  const focus = screen.getByRole("combobox", { name: /Keepers/ });
   await user.type(input, " B");
   await user.click(focus);
   expect(focus).toBeEnabled();
@@ -322,7 +322,7 @@ describe("TrainingGroupsCard", () => {
       expect(screen.getAllByRole("textbox", { name: "Group Name" })).toHaveLength(5);
       expect(screen.queryByRole("button", { name: "Add Group" })).not.toBeInTheDocument();
       expect(screen.getByRole("status")).toHaveTextContent("Maximum 5 training groups allowed.");
-      expect(screen.getByRole("combobox", { name: /groupFocus.*Reserves/ })).toBeEnabled();
+      expect(screen.getByRole("combobox", { name: /Reserves/ })).toBeEnabled();
     } finally {
       act(() => useGameStore.setState(previous));
     }
@@ -532,7 +532,7 @@ describe("TrainingGroupsCard", () => {
       act(() => useGameStore.setState({ careerEpoch: careerEpoch + 1 }));
       await act(async () => finish());
       expect(setTrainingGroupsMock).toHaveBeenCalledTimes(1);
-      expect(screen.getByRole("combobox", { name: /groupFocus.*Keepers/ })).toHaveTextContent(
+      expect(screen.getByRole("combobox", { name: /Keepers/ })).toHaveTextContent(
         "Technical.label",
       );
     } finally {
@@ -595,7 +595,7 @@ describe("TrainingGroupsCard", () => {
       "invalid args `groups` for command `set_training_groups`: unknown variant `Finishing`, expected one of `Physical`, `Technical`, `Tactical`, `Defending`, `Attacking`, `Recovery`",
     );
     const update = renderGroup(["Technical", finishing]);
-    const control = screen.getByRole("combobox", { name: /groupFocus.*Keepers/ });
+    const control = screen.getByRole("combobox", { name: /Keepers/ });
     fireEvent.click(control);
     fireEvent.click(screen.getByRole("option", { name: "Finishing.label" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/^Something went wrong$/);
@@ -680,24 +680,5 @@ describe("TrainingGroupsCard", () => {
       expect(setTrainingGroupsMock).toHaveBeenCalledTimes(1);
       expect(onGameUpdate).toHaveBeenCalledWith(updatedState);
     });
-  });
-
-  /**
-   * Given a group that trains as the club does
-   * When high intensity is chosen for it, and then the team's again
-   * Then the group is saved with it, and then with none, and with nothing else changed.
-   */
-  it("saves the intensity chosen for a group, and lets it go back to the team's", async () => {
-    const { user } = editGroup();
-    const intensity = screen.getByRole("combobox", { name: "training.intensity — Keepers" });
-
-    await user.click(intensity);
-    await user.click(screen.getByRole("option", { name: "training.intensities.High.label" }));
-    expect(setTrainingGroupsMock).toHaveBeenLastCalledWith([{ ...keepers, intensity: "High" }]);
-
-    await user.click(intensity);
-    await user.click(screen.getByRole("option", { name: "training.groups.teamIntensity" }));
-    expect(setTrainingGroupsMock).toHaveBeenLastCalledWith([{ ...keepers, intensity: null }]);
-    expect(setTrainingGroupsMock).toHaveBeenCalledTimes(2);
   });
 });

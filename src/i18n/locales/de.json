@@ -1174,8 +1174,7 @@
     },
     "groups": {
       "trainingGroups": "Trainingsgruppen",
-      "trainingGroupsDesc": "Weise Spieler Gruppen mit eigenem Fokus und eigener Intensität zu. Spieler ohne Gruppe trainieren wie das Team.",
-      "teamIntensity": "Wie das Team ({{intensity}})",
+      "trainingGroupsDesc": "Weise Spieler Gruppen mit unterschiedlichem Trainingsfokus zu. Spieler ohne Gruppe nutzen den Teamstandard.",
       "addGroup": "Gruppe hinzufügen",
       "groupName": "Gruppenname",
       "groupFocus": "Fokus",

@@ -321,17 +321,13 @@ impl TrainingSchedule {
     }
 }
 
-/// A named training group with its own focus and, when it sets one, its own intensity. Players in
-/// a group train with those instead of the team-wide defaults.
+/// A named training group with its own focus. Players in a group train
+/// with the group's focus instead of the team-wide default.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct TrainingGroup {
     pub id: String,
     pub name: String,
     pub focus: TrainingFocus,
-    /// How hard the group trains; as the team does when `None`, as in saves older than the field.
-    #[serde(default)]
-    #[ts(optional = nullable)]
-    pub intensity: Option<TrainingIntensity>,
     pub player_ids: Vec<String>,
 }
 
