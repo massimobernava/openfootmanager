@@ -367,6 +367,25 @@ describe("the squad list's attribute columns", () => {
   });
 
   /**
+   * Given a list sorted by a pace column that the user then took away
+   * When the user asks for the column again
+   * Then the list stays in its first order until it is sorted anew.
+   */
+  it("does not take up an old sort again when its column comes back", () => {
+    renderSquad(["pace"]);
+    sortBy("pace");
+    openColumns();
+    const pace = screen.getByRole("checkbox", { name: "common.attributes.pace" });
+
+    fireEvent.click(pace);
+    fireEvent.click(pace);
+
+    expect(header("pace")).toBeInTheDocument();
+    expect(byPositionHeader()).toHaveAttribute("aria-sort", "ascending");
+    expect(order()).toEqual(["D1", "M1", "F1"]);
+  });
+
+  /**
    * Given a pace column whose choice is still being saved, and the list sorted by it
    * When the save fails and the settings put the earlier choice back
    * Then the list is back in its first order, though the user took no column away.
@@ -419,13 +438,7 @@ describe("the squad list's attribute columns", () => {
     );
   });
 
-  /**
-   * Given a table too narrow for any attribute, with pace chosen
-   * When the user sorts by pace
-   * Then the sort control that stands in for the header orders the list, and pace is in the row's
-   *      details.
-   */
-  it("keeps an attribute that does not fit in the row's details, still to sort by", () => {
+  const tableIsWide = (width: number) => {
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -433,9 +446,33 @@ describe("the squad list's attribute columns", () => {
         disconnect(): void {}
       },
     );
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
-      width: 640,
-    } as DOMRect);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width } as DOMRect);
+  };
+
+  /**
+   * Given a table with room for the three attributes chosen but not for the contract
+   * When the list opens
+   * Then the sort control stands in for the contract's header.
+   */
+  it("still sorts by a column of its own that does not fit", () => {
+    tableIsWide(62 * 16);
+    renderSquad(["pace", "passing", "vision"]);
+    expect(header("pace")).not.toHaveClass("hidden");
+    expect(screen.getByRole("columnheader", { name: "common.contract" })).toHaveClass("hidden");
+
+    fireEvent.click(screen.getByRole("combobox", { name: "common.sortBy" }));
+
+    expect(screen.getByRole("option", { name: "common.contract" })).toBeInTheDocument();
+  });
+
+  /**
+   * Given a table too narrow for any attribute, with pace chosen
+   * When the user sorts by pace
+   * Then the sort control that stands in for the header orders the list, and pace is in the row's
+   *      details.
+   */
+  it("keeps an attribute that does not fit in the row's details, still to sort by", () => {
+    tableIsWide(640);
     renderSquad(["pace"]);
 
     fireEvent.click(screen.getByRole("combobox", { name: "common.sortBy" }));

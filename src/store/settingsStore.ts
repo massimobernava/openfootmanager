@@ -141,6 +141,11 @@ let changedDuringLoad: Partial<AppSettings> | null = null;
  */
 let inFlightLoad: Promise<void> | null = null;
 
+/** Saves can overlap: which was asked for last, how many are not settled, and what was last written. */
+let latestSave = 0;
+let savesInFlight = 0;
+let lastSaved: Pick<SettingsStore, "settings" | "currency" | "supportedCurrencies"> | null = null;
+
 export const useSettingsStore = create<SettingsStore>((set, get) => ({
   settings: mergeWithDefaultSettings(),
   currency: DEFAULT_CURRENCY,
@@ -186,13 +191,16 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   updateSettings: async (partial) => {
     if (changedDuringLoad) Object.assign(changedDuringLoad, partial);
     const previousState = get();
-    const previousSettings = previousState.settings;
-    const merged = mergeWithDefaultSettings({ ...previousSettings, ...partial });
+    if (savesInFlight === 0) lastSaved = previousState;
+    const merged = mergeWithDefaultSettings({ ...previousState.settings, ...partial });
     const currency = resolveCurrency(merged.currency, previousState.supportedCurrencies);
 
     set({ settings: merged, currency });
+    const thisSave = ++latestSave;
+    savesInFlight += 1;
     try {
       await persistSettings(merged);
+      lastSaved = { ...previousState, settings: merged, currency };
     } catch (err) {
       // A change that was not saved must not be re-applied by a load that is still in flight.
       if (changedDuringLoad) {
@@ -200,12 +208,15 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
           if (changedDuringLoad[key] === partial[key]) delete changedDuringLoad[key];
         }
       }
-      set({
-        settings: previousSettings,
-        currency: previousState.currency,
-        supportedCurrencies: previousState.supportedCurrencies,
-      });
+      // A save writes every setting, so a newer one still carries this change: only the latest save
+      // has something to put back.
+      if (thisSave === latestSave && lastSaved) {
+        const { settings, currency, supportedCurrencies } = lastSaved;
+        set({ settings, currency, supportedCurrencies });
+      }
       console.error("Failed to save settings:", err);
+    } finally {
+      savesInFlight -= 1;
     }
   },
 }));

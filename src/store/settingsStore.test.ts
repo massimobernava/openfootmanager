@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { useSettingsStore } from "./settingsStore";
 
@@ -205,6 +205,84 @@ describe("useSettingsStore", () => {
     expect(consoleError).toHaveBeenCalledWith("Failed to save settings:", error);
 
     consoleError.mockRestore();
+  });
+});
+
+describe("overlapping saves", () => {
+  /** The saves waiting for the backend, in the order they were asked for. */
+  function pendingSaves() {
+    const saves: Array<{ succeed: () => void; fail: () => void }> = [];
+    vi.mocked(invoke).mockImplementation(
+      () =>
+        new Promise((resolve, reject) => {
+          saves.push({
+            succeed: () => resolve(undefined),
+            fail: () => reject(new Error("disk full")),
+          });
+        }),
+    );
+    return saves;
+  }
+  const columns = () => useSettingsStore.getState().settings.squad_attribute_columns;
+  const choose = (chosen: string[]) =>
+    useSettingsStore.getState().updateSettings({ squad_attribute_columns: chosen });
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.mocked(console.error).mockRestore();
+  });
+
+  /**
+   * Given two choices made before the first is saved
+   * When the first save fails and the second succeeds
+   * Then the second choice stands, as it is the one written.
+   */
+  it("keeps a newer choice when the save before it fails", async () => {
+    const saves = pendingSaves();
+    const both = [choose(["pace"]), choose(["pace", "dribbling"])];
+
+    saves[0].fail();
+    await both[0];
+    expect(columns()).toEqual(["pace", "dribbling"]);
+    saves[1].succeed();
+    await both[1];
+
+    expect(columns()).toEqual(["pace", "dribbling"]);
+  });
+
+  /**
+   * Given two choices made before the first is saved
+   * When both saves fail
+   * Then the settings are the ones last written, not the first choice, which never was.
+   */
+  it("goes back to what was last written when every save fails", async () => {
+    const saves = pendingSaves();
+    const both = [choose(["pace"]), choose(["pace", "dribbling"])];
+
+    for (const save of saves) save.fail();
+    await Promise.all(both);
+
+    expect(columns()).toEqual([]);
+  });
+
+  /**
+   * Given two choices made before the first is saved
+   * When the first save succeeds and the second fails
+   * Then the first choice is back, as it is the one written.
+   */
+  it("goes back to the choice before when only the newer save fails", async () => {
+    const saves = pendingSaves();
+    const both = [choose(["pace"]), choose(["pace", "dribbling"])];
+
+    saves[0].succeed();
+    await both[0];
+    saves[1].fail();
+    await both[1];
+
+    expect(columns()).toEqual(["pace"]);
   });
 });
 
